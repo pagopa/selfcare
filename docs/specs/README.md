@@ -43,6 +43,12 @@ of the same initiative.
 
 This folder has no `SECURITY.md`.
 
+## SERVICE_TOKEN: Auth service tokens for onboarding
+
+| File | Summary |
+|------|---------|
+| [ADR.md](./SERVICE_TOKEN/ADR.md) | ADR: onboarding-cdc and onboarding-functions use Auth `/token/service` tokens; call inventory, trust boundary, checks required in recipients. |
+
 ## MULTITENANT: one backend for AR and PNPG
 
 Summary of the whole initiative and its implementation status: [../multitenancy.md](../multitenancy.md).
