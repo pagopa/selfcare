@@ -17,7 +17,7 @@ MongoDB, PDV or product storage. The API response models do not expose the inter
 | JWT public key | `JWT_PUBLIC_KEY_<ID>` in the registry; `JWT-PUBLIC-KEY` remains a legacy fallback |
 | PDV API key | `USER_REGISTRY_API_KEY_<ID>` in the default registry |
 | Product blob authentication | Connection-string or managed-identity environment variable **names**, specified in the registry |
-| Legacy data compatibility | `SELFCARE_TENANT_STRICT_DATA_ISOLATION` (default `false`) |
+| Legacy data compatibility | `SELFCARE_TENANT_STRICT_DATA_ISOLATION` (default `false`; `true` in deployed stacks) |
 | Tenant enforcement | `TENANT_ENFORCEMENT_ENABLED` (default `true`; do not disable in deployed stacks) |
 
 `<ID>` is `AR` or `PNPG`. Registry entries reference secret variable names, never secret values.
@@ -25,9 +25,9 @@ See `src/main/resources/application.properties` for the registry structure and
 [the app documentation](../../docs/apps/user-ms.md) for deployment settings.
 
 All six Terraform stacks still enable **one tenant per Container App**, using the existing database,
-storage account, identity and Key Vault. With strict mode disabled, reads include `tenantId=null`
+storage account, identity and Key Vault. They run in strict mode: `tenantId=null` documents are
+not visible. With strict mode disabled (the application default), reads include `tenantId=null`
 documents **only in that tenant's database**. Do not mix untagged AR and PNPG data in one database.
-Enable strict mode only after the documented backfill verification.
 
 Product catalogues are loaded at startup and refreshed every minute. Lookups read the published
 tenant snapshot without storage I/O or waiting for refresh. A failed refresh is logged and keeps

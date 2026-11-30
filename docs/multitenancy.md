@@ -109,7 +109,7 @@ onboarding-bff (all six environments) and registry-proxy (three environments).
 
 - `tenant_registries` define `frontend_uri`, `api_uri`, `allowed_origins`, `authentication_provider`
   (`ONE_IDENTITY` for AR, `HUB_SPID_LOGIN` for PNPG), `auth_enabled` (AR `true`, PNPG `false`) and `jwt_audience`.
-- `strict_tenant_data_isolation` is `false` in dev, uat and prod.
+- `strict_tenant_data_isolation` is `false` in dev, uat and prod. user-ms does not use it: its six stacks set `SELFCARE_TENANT_STRICT_DATA_ISOLATION = "true"`.
 - Per-tenant credential secrets: `TENANT_<ID>_ONE_IDENTITY_CLIENT_ID/SECRET` and `USER_REGISTRY_API_KEY_<ID>`.
 
 **External APIs** (`infra/resources/_modules/apim_external_api`): the `tenant_registry` variable
