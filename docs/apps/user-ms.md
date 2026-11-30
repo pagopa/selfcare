@@ -78,7 +78,7 @@ From `src/main/resources/application.properties` (secrets come from Key Vault in
 
 | Group | Env vars |
 |---|---|
-| Registry / isolation | `TENANT_SUPPORTED_TENANTS`, `TENANT_REGISTRY_JSON`, `TENANT_ENFORCEMENT_ENABLED` (true), `SELFCARE_TENANT_STRICT_DATA_ISOLATION` (false) |
+| Registry / isolation | `TENANT_SUPPORTED_TENANTS`, `TENANT_REGISTRY_JSON`, `TENANT_ENFORCEMENT_ENABLED` (true), `SELFCARE_TENANT_STRICT_DATA_ISOLATION` (app default false; `true` in all six stacks) |
 | Security / DB / PDV | Registry references `JWT_PUBLIC_KEY_<ID>`, `MONGODB_CONNECTION_STRING_<ID>`, `USER_REGISTRY_API_KEY_<ID>`; `JWT-PUBLIC-KEY` remains a legacy JWT fallback |
 | Product storage | Logical key `products` in the registry; deployed stacks use managed identity via `PRODUCTS_STORAGE_MANAGED_IDENTITY_CLIENT_ID_<ID>` |
 | Event Hub | Global AR endpoint/authentication (`EVENT_HUB_BASE_PATH`, `EVENT_HUB_SC_USERS_TOPIC`, `SHARED_ACCESS_KEY_NAME`, `EVENTHUB_SENDER_MANAGED_IDENTITY_CLIENT_ID`); enablement `TENANT_<ID>_EVENTHUB_USERS_ENABLED` |
@@ -99,7 +99,7 @@ the application still logs request metadata and the outcome of each OneMail atte
 ## Multitenancy
 
 - The registry routes Mongo, products and PDV credentials per tenant; the same process supports both tenants. All six deployed stacks still expose only their own tenant and retain separate resources.
-- The repository applies `tenantId=T OR tenantId IS NULL` by default, or `tenantId=T` in strict mode. New/replaced documents are tagged; conflicting writes are rejected atomically. Legacy fallback is safe only while untagged data remains in separate tenant databases.
+- The repository applies `tenantId=T OR tenantId IS NULL` by default, or `tenantId=T` in strict mode, which all deployed stacks use. New/replaced documents are tagged; conflicting writes are rejected atomically. Legacy fallback is safe only while untagged data remains in separate tenant databases.
 - `X-Tenant-Id` is required (query fallback disabled), normalized and checked against the supported registry. JWT/header mismatches are rejected by the security SDK; a claim-less SPID token uses `DEFAULT_TENANT` (default PNPG). `tenantId` is not added to public response DTOs.
 - Service Bus callbacks trust the receiver's tenant, dead-letter conflicting payloads and always clear the context. Health probes and catalogue refreshes select resources explicitly, without relying on an HTTP request.
 - Future deployment consolidation still needs cross-Key-Vault secret provisioning, downstream URL routing or consolidation, APIM changes and a separate user-cdc assessment. Event Hub publishing remains AR-only; enabling it for PNPG fails startup.
@@ -140,7 +140,7 @@ retains its existing ten-minute interval.
 - PR: `.github/workflows/pr_user_ms.yml`, `.github/workflows/pr_user_ms_infra.yml`; integration tests: `.github/workflows/integration_tests_user_ms.yml`.
 - Release: `.github/workflows/trigger_release_user_ms.yml` → `release_app.yml` for `ar` and `pnpg`; DEV auto-release via `trigger_deploy_after_merge.yml`.
 - Release institution-send-mail-scheduler first (`USER_MS_TENANT_ID=AR` by default) and verify its technical token; then deploy user-ms code and Terraform together. Container App secret environment names changed, not the existing Key Vault secret names.
-- Do not enable strict isolation until `backfill_tenant_id.py --verify` succeeds on both tenant databases. Deployment, real-token checks and backfill remain operational tasks, not effects of this implementation.
+- Strict isolation is enabled in all six stacks (`SELFCARE_TENANT_STRICT_DATA_ISOLATION = "true"`), independently of the shared `strict_tenant_data_isolation` flag, because `selcUser.userInstitutions` is fully tagged in every environment. An untagged document (restored backup, manual fixture) is invisible to user-ms: tag it, or set the variable back to `false` in the affected stack.
 
 ## References
 
