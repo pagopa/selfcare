@@ -36,15 +36,19 @@ public class ActionMapRetrieverTest {
     }
 
     @Test
-    void retrieveActionsMap_updateContractOnlyForPagopaManagerDelegateAndSubDelegate() {
+    void retrieveActionsMap_updateContractOnlyForPagopaAndIoManagerDelegateAndSubDelegate() {
 
         ActionMapRetriever actionMapRetriever = new ActionMapRetriever();
         Set<String> allowedRoles = Set.of(PartyRole.MANAGER.name(), PartyRole.DELEGATE.name(), PartyRole.SUB_DELEGATE.name());
+        Set<String> allowedProducts = Set.of("prod-pagopa", "prod-io");
 
         actionMapRetriever.getUserActionsMap().forEach((role, productActions) ->
-                productActions.forEach((productId, actions) -> assertEquals(
-                        allowedRoles.contains(role) && "prod-pagopa".equals(productId),
-                        actions.contains("Selc:UpdateContract"),
-                        "Unexpected Selc:UpdateContract mapping for role " + role + " and product " + productId)));
+                productActions.forEach((productId, actions) -> {
+                    boolean expected = allowedRoles.contains(role) && allowedProducts.contains(productId);
+                    assertEquals(expected, actions.contains("Selc:ViewContract"),
+                            "Unexpected Selc:ViewContract mapping for role " + role + " and product " + productId);
+                    assertEquals(expected, actions.contains("Selc:UpdateContract"),
+                            "Unexpected Selc:UpdateContract mapping for role " + role + " and product " + productId);
+                }));
     }
 }
