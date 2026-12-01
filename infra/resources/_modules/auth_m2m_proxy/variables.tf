@@ -42,3 +42,9 @@ variable "tags" {
   description = "Tags assigned to the proxy Container App."
   type        = map(string)
 }
+
+variable "workload_profile_name" {
+  description = "Workload profile of the proxy; use null in Consumption-only environments."
+  type        = string
+  default     = "Consumption"
+}

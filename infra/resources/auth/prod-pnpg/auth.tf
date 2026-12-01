@@ -6,7 +6,7 @@ module "local" {
   domain                         = "pnpg"
   dns_zone_prefix                = "pnpg.selfcare"
   api_dns_zone_prefix            = "api-pnpg.selfcare"
-  private_dns_name_domain        = "blackhill-644148c0.westeurope.azurecontainerapps.io"
+  private_dns_name_domain        = "calmmoss-0be48755.westeurope.azurecontainerapps.io"
   container_app_environment_name = "selc-p-pnpg-cae-cp"
   ca_resource_group_name         = "selc-p-container-app-rg"
   container_app_min_replicas     = 1
@@ -76,6 +76,7 @@ module "container_app_auth_ms" {
     TENANT_PNPG_JWT_SESSION_KEY_ID        = "jwt-kid"
     TENANT_PNPG_M2M_IAM_UID               = "auth-m2m-iam-uid-pnpg"
   }
+  workload_profile_name         = null
   key_vault_resource_group_name = module.local.config.key_vault_resource_group_name
   key_vault_name                = module.local.config.key_vault_name
   probes                        = module.local.config.quarkus_health_probes
@@ -93,6 +94,7 @@ module "auth_m2m_proxy" {
   function_subnet_name           = "${module.local.config.project}-pnpg-onboarding-fn-snet"
   auth_container_app_name        = module.container_app_auth_ms.container_app_name
   image                          = module.container_app_auth_ms.container_image
+  workload_profile_name          = null
   tags                           = module.local.config.tags
 
   depends_on = [module.container_app_auth_ms]
