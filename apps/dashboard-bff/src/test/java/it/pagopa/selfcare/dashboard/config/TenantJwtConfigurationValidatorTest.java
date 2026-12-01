@@ -16,9 +16,10 @@ class TenantJwtConfigurationValidatorTest {
                 {"AR":{"storages":{}},"PNPG":{"jwt":{"publicKeyEnvVar":"JWT_PUBLIC_KEY_PNPG"}}}
                 """, "AR,PNPG");
 
+        TenantJwtConfigurationValidator validator = new TenantJwtConfigurationValidator(registry);
         IllegalStateException exception = assertThrows(
                 IllegalStateException.class,
-                () -> new TenantJwtConfigurationValidator(registry).validateTenantKeys());
+                validator::validateTenantKeys);
 
         assertEquals("Missing JWT verification key configuration for tenant AR", exception.getMessage());
         new ApplicationContextRunner()

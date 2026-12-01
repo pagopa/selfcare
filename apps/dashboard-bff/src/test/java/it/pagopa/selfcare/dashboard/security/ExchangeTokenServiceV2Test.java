@@ -420,8 +420,9 @@ class ExchangeTokenServiceV2Test {
         tenantContext.setTenantId("PNPG");
 
         TestSecurityContextHolder.setAuthentication(new TestingAuthenticationToken(SelfCareUser.builder(userId).build(), credential));
-        when(institutionService.getInstitutionById(institutionId))
-                .thenReturn(mock(it.pagopa.selfcare.dashboard.model.institution.Institution.class));
+        var institution = mock(it.pagopa.selfcare.dashboard.model.institution.Institution.class);
+        Product product = mock(Product.class);
+        when(institutionService.getInstitutionById(institutionId)).thenReturn(institution);
         when(iamExternalRestClient._getIAMProductRolePermissionsList(userId, productId, "PNPG"))
                 .thenReturn(ResponseEntity.ok(new ProductRolePermissionsList()));
         when(jwtService.getClaims(credential, "PNPG"))
@@ -430,7 +431,7 @@ class ExchangeTokenServiceV2Test {
                         .setSubject("subject")
                         .setIssuedAt(new Date())
                         .setExpiration(Date.from(Instant.now().plusSeconds(5))));
-        when(productService.getProduct(productId)).thenReturn(mock(Product.class));
+        when(productService.getProduct(productId)).thenReturn(product);
 
         ExchangedToken result = exchangeTokenServiceV2.exchangeBackofficeAdmin(institutionId, productId, Optional.empty());
 
