@@ -6,7 +6,7 @@ module "local" {
   domain                         = "pnpg"
   dns_zone_prefix                = "pnpg.selfcare"
   api_dns_zone_prefix            = "api-pnpg.selfcare"
-  private_dns_name_domain        = "blackhill-644148c0.westeurope.azurecontainerapps.io"
+  private_dns_name_domain        = "calmmoss-0be48755.westeurope.azurecontainerapps.io"
   container_app_environment_name = "selc-p-pnpg-cae-cp"
   ca_resource_group_name         = "selc-p-container-app-rg"
   container_app_min_replicas     = 1
