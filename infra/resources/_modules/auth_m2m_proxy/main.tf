@@ -30,7 +30,7 @@ resource "azurerm_container_app" "proxy" {
   container_app_environment_id = data.azurerm_container_app_environment.environment.id
   resource_group_name          = var.resource_group_name
   revision_mode                = "Single"
-  workload_profile_name        = "Consumption"
+  workload_profile_name        = var.workload_profile_name
   tags                         = var.tags
 
   ingress {
