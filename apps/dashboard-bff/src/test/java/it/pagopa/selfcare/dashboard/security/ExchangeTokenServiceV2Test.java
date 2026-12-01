@@ -119,6 +119,7 @@ class ExchangeTokenServiceV2Test {
 
     @AfterEach
     void tearDown() {
+        TestSecurityContextHolder.clearContext();
         tenantContext.clear();
     }
 
