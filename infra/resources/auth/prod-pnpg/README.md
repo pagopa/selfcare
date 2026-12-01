@@ -45,7 +45,7 @@ No resources.
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
-| <a name="input_image_tag"></a> [image\_tag](#input\_image\_tag) | Image tag to use for auth | `string` | `"sha-9b064df"` | no |
+| <a name="input_image_tag"></a> [image\_tag](#input\_image\_tag) | Image tag to use for auth | `string` | `"sha-93bb9a9"` | no |
 
 ## Outputs
 

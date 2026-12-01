@@ -21,7 +21,7 @@ for the trust boundary, deployment order and required connectivity checks.
 
 | Name | Version |
 | ---- | ------- |
-| <a name="provider_azurerm"></a> [azurerm](#provider\_azurerm) | 4.81.0 |
+| <a name="provider_azurerm"></a> [azurerm](#provider\_azurerm) | >= 4.0, < 5.0 |
 
 ## Modules
 
@@ -50,6 +50,7 @@ No modules.
 | <a name="input_tags"></a> [tags](#input\_tags) | Tags assigned to the proxy Container App. | `map(string)` | n/a | yes |
 | <a name="input_virtual_network_name"></a> [virtual\_network\_name](#input\_virtual\_network\_name) | Virtual network containing the Function integration subnet. | `string` | n/a | yes |
 | <a name="input_vnet_resource_group_name"></a> [vnet\_resource\_group\_name](#input\_vnet\_resource\_group\_name) | Resource group containing the virtual network and private DNS zone. | `string` | n/a | yes |
+| <a name="input_workload_profile_name"></a> [workload\_profile\_name](#input\_workload\_profile\_name) | Workload profile of the proxy; use null in Consumption-only environments. | `string` | `"Consumption"` | no |
 
 ## Outputs
 

@@ -93,6 +93,7 @@ module "auth_m2m_proxy" {
   function_subnet_name           = "${module.local.config.project}-pnpg-onboarding-fn-snet"
   auth_container_app_name        = module.container_app_auth_ms.container_app_name
   image                          = module.container_app_auth_ms.container_image
+  workload_profile_name          = null
   tags                           = module.local.config.tags
 
   depends_on = [module.container_app_auth_ms]
