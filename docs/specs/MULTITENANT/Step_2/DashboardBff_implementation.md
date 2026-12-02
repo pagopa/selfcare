@@ -42,9 +42,13 @@ la parte Mongo, l'ownership dei documenti e il backfill.
 
 ### 4. Catalogo prodotti
 
-- `config/TenantProductCatalogService` (copia di quello di `institution-ms`): una cache
+- `config/TenantProductCatalogService` (derivato da quello di `institution-ms`): una cache
   `ProductServiceCacheable` per tenant, storage key `products`. I servizi che usano `ProductService`
   non cambiano.
+- Come in `institution-ms`, le chiamate non sono sincronizzate. `ProductServiceCacheable`
+  controlla `lastModified` via HTTP a ogni lettura, e un lock metterebbe in coda tutte le letture del
+  tenant dietro quella chiamata. Si mantiene il comportamento precedente: in caso di race, al massimo
+  il catalogo viene ricaricato due volte.
 - Rimossi `productBlobClient`, i campi storage di `DashboardConfig` e le env `PRODUCT_*`.
 
 ### 5. Loghi delle istituzioni
