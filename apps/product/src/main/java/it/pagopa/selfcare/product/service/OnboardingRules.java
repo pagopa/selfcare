@@ -232,63 +232,68 @@ public class OnboardingRules {
     if (Objects.isNull(groups) || groups.isEmpty()) {
       return;
     }
-    Set<InstitutionType> matrixTypes = new LinkedHashSet<>();
+    Set<String> allowed = allowedInstitutionTypeNames(product);
     Set<Set<InstitutionType>> seenGroups = new HashSet<>();
-    Set<String> allowed =
-        Optional.ofNullable(product.getInstitutionTypesAllowed()).orElse(List.of()).stream()
-            .map(type -> type.toUpperCase(Locale.ROOT))
-            .collect(Collectors.toSet());
+    Set<InstitutionType> matrixTypes = EnumSet.noneOf(InstitutionType.class);
+
     for (List<InstitutionType> group : groups) {
-      if (Objects.isNull(group) || group.size() < 2) {
-        problems.add("compatibleInstitutionTypes group " + group + " must have at least 2 types");
+      String structuralProblem = structuralProblem(group);
+      if (Objects.nonNull(structuralProblem)) {
+        problems.add(matrixProblem("group " + group + " " + structuralProblem));
         continue;
       }
-      // unknown values are deserialized as DEFAULT, so DEFAULT here means an invalid type
-      if (group.stream().anyMatch(type -> normalize(type) == InstitutionType.DEFAULT)) {
-        problems.add(
-            "compatibleInstitutionTypes group "
-                + group
-                + " contains a missing, unknown or DEFAULT institution type");
-        continue;
-      }
-      Set<InstitutionType> distinct = EnumSet.copyOf(group);
-      if (distinct.size() != group.size()) {
-        problems.add("compatibleInstitutionTypes group " + group + " contains duplicated types");
-        continue;
-      }
-      if (!seenGroups.add(distinct)) {
-        problems.add("compatibleInstitutionTypes group " + group + " is duplicated");
+      Set<InstitutionType> types = EnumSet.copyOf(group);
+      if (!seenGroups.add(types)) {
+        problems.add(matrixProblem("group " + group + " is duplicated"));
       }
       if (!allowed.isEmpty()) {
-        group.stream()
+        types.stream()
             .filter(type -> !allowed.contains(type.name()))
             .forEach(
                 type ->
                     problems.add(
-                        "compatibleInstitutionTypes type "
-                            + type
-                            + " is not in institutionTypesAllowed"));
+                        matrixProblem("type " + type + " is not in institutionTypesAllowed")));
       }
-      matrixTypes.addAll(distinct);
+      matrixTypes.addAll(types);
     }
-    validateContractsAndRolesForTypes(product, matrixTypes, problems);
+    validateContracts(product, matrixTypes, problems);
+    validateRoleMappings(product, matrixTypes, problems);
   }
 
-  private void validateContractsAndRolesForTypes(
-      Product product, Set<InstitutionType> types, List<String> problems) {
-    Set<InstitutionType> contractTypes = EnumSet.noneOf(InstitutionType.class);
-    Set<ContractKey> seenContracts = new HashSet<>();
+  private static Set<String> allowedInstitutionTypeNames(Product product) {
+    return Optional.ofNullable(product.getInstitutionTypesAllowed()).orElse(List.of()).stream()
+        .map(type -> type.toUpperCase(Locale.ROOT))
+        .collect(Collectors.toSet());
+  }
+
+  /** Returns why the group is malformed, or {@code null} when it is valid. */
+  private static String structuralProblem(List<InstitutionType> group) {
+    if (Objects.isNull(group) || group.size() < 2) {
+      return "must have at least 2 types";
+    }
+    // unknown values are deserialized as DEFAULT, so DEFAULT here means an invalid type
+    if (group.stream().anyMatch(type -> normalize(type) == InstitutionType.DEFAULT)) {
+      return "contains a missing, unknown or DEFAULT institution type";
+    }
+    if (EnumSet.copyOf(group).size() != group.size()) {
+      return "contains duplicated types";
+    }
+    return null;
+  }
+
+  private void validateContracts(
+      Product product, Set<InstitutionType> matrixTypes, List<String> problems) {
+    Set<InstitutionType> covered = EnumSet.noneOf(InstitutionType.class);
+    Set<ContractKey> seen = new HashSet<>();
     for (ContractTemplateConfig contract :
         Optional.ofNullable(product.getContracts()).orElse(List.of())) {
-      if (Objects.isNull(contract)
-          || ContractType.CONTRACT != contract.getContractType()
-          || !contract.isEnabled()) {
+      if (!isEnabledContract(contract)) {
         continue;
       }
       InstitutionType type = normalize(contract.getInstitutionType());
-      contractTypes.add(type);
-      if ((type == InstitutionType.DEFAULT || types.contains(type))
-          && !seenContracts.add(new ContractKey(type, contract.getOnboardingType()))) {
+      covered.add(type);
+      boolean relevant = type == InstitutionType.DEFAULT || matrixTypes.contains(type);
+      if (relevant && !seen.add(new ContractKey(type, contract.getOnboardingType()))) {
         problems.add(
             "contracts: more than one enabled CONTRACT for institutionType "
                 + type
@@ -296,21 +301,44 @@ public class OnboardingRules {
                 + contract.getOnboardingType());
       }
     }
-    Set<InstitutionType> roleTypes = EnumSet.noneOf(InstitutionType.class);
-    for (RoleMapping roleMapping : Optional.ofNullable(product.getRoleMappings()).orElse(List.of())) {
-      if (Objects.nonNull(roleMapping)) {
-        roleTypes.add(normalize(roleMapping.getInstitutionType()));
-      }
-    }
+    reportUncovered(matrixTypes, covered, "has no enabled CONTRACT", problems);
+  }
 
-    for (InstitutionType type : types) {
-      if (!contractTypes.contains(type) && !contractTypes.contains(InstitutionType.DEFAULT)) {
-        problems.add("compatibleInstitutionTypes type " + type + " has no enabled CONTRACT");
-      }
-      if (!roleTypes.contains(type) && !roleTypes.contains(InstitutionType.DEFAULT)) {
-        problems.add("compatibleInstitutionTypes type " + type + " has no roleMappings");
+  private void validateRoleMappings(
+      Product product, Set<InstitutionType> matrixTypes, List<String> problems) {
+    Set<InstitutionType> covered = EnumSet.noneOf(InstitutionType.class);
+    List<RoleMapping> roleMappings =
+        Optional.ofNullable(product.getRoleMappings()).orElse(List.of());
+    for (RoleMapping roleMapping : roleMappings) {
+      if (Objects.nonNull(roleMapping)) {
+        covered.add(normalize(roleMapping.getInstitutionType()));
       }
     }
+    reportUncovered(matrixTypes, covered, "has no roleMappings", problems);
+  }
+
+  /** A type is covered by its own configuration or by the {@code DEFAULT} fallback. */
+  private static void reportUncovered(
+      Set<InstitutionType> required,
+      Set<InstitutionType> covered,
+      String detail,
+      List<String> problems) {
+    if (covered.contains(InstitutionType.DEFAULT)) {
+      return;
+    }
+    required.stream()
+        .filter(type -> !covered.contains(type))
+        .forEach(type -> problems.add(matrixProblem("type " + type + " " + detail)));
+  }
+
+  private static boolean isEnabledContract(ContractTemplateConfig contract) {
+    return Objects.nonNull(contract)
+        && ContractType.CONTRACT == contract.getContractType()
+        && contract.isEnabled();
+  }
+
+  private static String matrixProblem(String detail) {
+    return "compatibleInstitutionTypes " + detail;
   }
 
   private record ContractKey(InstitutionType institutionType, OnboardingType onboardingType) {}

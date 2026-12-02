@@ -1,5 +1,10 @@
 package it.pagopa.selfcare.product.service;
 
+import static it.pagopa.selfcare.product.model.enums.InstitutionType.DEFAULT;
+import static it.pagopa.selfcare.product.model.enums.InstitutionType.GSP;
+import static it.pagopa.selfcare.product.model.enums.InstitutionType.PA;
+import static it.pagopa.selfcare.product.model.enums.InstitutionType.PSP;
+import static it.pagopa.selfcare.product.model.enums.InstitutionType.SA;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -317,105 +322,99 @@ class OnboardingRulesTest {
         .build();
   }
 
+  private static List<String> matrixProblems(
+      List<List<InstitutionType>> groups, InstitutionType... configured) {
+    return strictRules().validate(matrixProduct(groups, configured));
+  }
+
   @Test
   void compatibleInstitutionTypes_absentOrEmptyIsIgnored() {
-    assertThat(strictRules().validate(matrixProduct(null))).isEmpty();
-    assertThat(strictRules().validate(matrixProduct(List.of()))).isEmpty();
+    assertThat(matrixProblems(null)).isEmpty();
+    assertThat(matrixProblems(List.of())).isEmpty();
   }
 
   @Test
-  void compatibleInstitutionTypes_acceptsGroupsOfThreeAndOverlapping() {
-    Product product =
-        matrixProduct(
-            List.of(
-                List.of(InstitutionType.PA, InstitutionType.GSP, InstitutionType.PSP),
-                List.of(InstitutionType.PSP, InstitutionType.SA)),
-            InstitutionType.PA,
-            InstitutionType.GSP,
-            InstitutionType.PSP,
-            InstitutionType.SA);
-    assertThat(strictRules().validate(product)).isEmpty();
-
-    InstitutionTypeCompatibility c =
-        InstitutionTypeCompatibility.of(product.getCompatibleInstitutionTypes());
-    assertThat(c.isCompatible(InstitutionType.PA, InstitutionType.PSP)).isTrue();
-    assertThat(c.isCompatible(InstitutionType.GSP, InstitutionType.PA)).isTrue();
-    assertThat(c.isCompatible(InstitutionType.PSP, InstitutionType.SA)).isTrue();
-    assertThat(c.isCompatible(InstitutionType.PA, InstitutionType.SA)).isFalse();
-    assertThat(c.isCompatible(InstitutionType.PA, InstitutionType.PA)).isFalse();
+  void compatibleInstitutionTypes_acceptsGroupOfThreeTypes() {
+    assertThat(matrixProblems(List.of(List.of(PA, GSP, PSP)), PA, GSP, PSP)).isEmpty();
   }
 
   @Test
-  void compatibleInstitutionTypes_rejectsInvalidGroups() {
-    InstitutionType[] all = {InstitutionType.PA, InstitutionType.GSP};
-    assertThat(strictRules().validate(matrixProduct(List.of(List.of(InstitutionType.PA)), all)))
-        .anyMatch(p -> p.contains("at least 2"));
-    assertThat(
-            strictRules()
-                .validate(
-                    matrixProduct(List.of(List.of(InstitutionType.PA, InstitutionType.PA)), all)))
+  void compatibleInstitutionTypes_acceptsOverlappingGroups() {
+    assertThat(matrixProblems(List.of(List.of(PA, PSP), List.of(PSP, SA)), PA, PSP, SA)).isEmpty();
+  }
+
+  @Test
+  void compatibleInstitutionTypes_rejectsGroupWithLessThanTwoTypes() {
+    assertThat(matrixProblems(List.of(List.of(PA)), PA)).anyMatch(p -> p.contains("at least 2"));
+  }
+
+  @Test
+  void compatibleInstitutionTypes_rejectsDuplicatedTypesInGroup() {
+    assertThat(matrixProblems(List.of(List.of(PA, PA)), PA))
         .anyMatch(p -> p.contains("duplicated types"));
-    assertThat(
-            strictRules()
-                .validate(
-                    matrixProduct(
-                        List.of(List.of(InstitutionType.PA, InstitutionType.DEFAULT)), all)))
+  }
+
+  @Test
+  void compatibleInstitutionTypes_rejectsDefaultType() {
+    assertThat(matrixProblems(List.of(List.of(PA, DEFAULT)), PA))
         .anyMatch(p -> p.contains("DEFAULT"));
-    assertThat(
-            strictRules()
-                .validate(
-                    matrixProduct(
-                        List.of(
-                            List.of(InstitutionType.PA, InstitutionType.GSP),
-                            List.of(InstitutionType.GSP, InstitutionType.PA)),
-                        all)))
+  }
+
+  @Test
+  void compatibleInstitutionTypes_rejectsDuplicatedGroupsRegardlessOfOrder() {
+    assertThat(matrixProblems(List.of(List.of(PA, GSP), List.of(GSP, PA)), PA, GSP))
         .anyMatch(p -> p.contains("is duplicated"));
   }
 
   @Test
-  void compatibleInstitutionTypes_requiresTypesAllowed() {
-    Product product =
-        matrixProduct(
-            List.of(List.of(InstitutionType.PA, InstitutionType.GSP)),
-            InstitutionType.PA,
-            InstitutionType.GSP);
+  void compatibleInstitutionTypes_rejectsTypeNotAllowedByProduct() {
+    Product product = matrixProduct(List.of(List.of(PA, GSP)), PA, GSP);
     product.setInstitutionTypesAllowed(List.of("pa"));
+
     assertThat(strictRules().validate(product))
         .anyMatch(p -> p.contains("GSP is not in institutionTypesAllowed"));
   }
 
   @Test
-  void compatibleInstitutionTypes_requiresSingleContractAndRoles() {
-    Product product =
-        matrixProduct(
-            List.of(List.of(InstitutionType.PA, InstitutionType.GSP)), InstitutionType.PA);
+  void compatibleInstitutionTypes_rejectsTypeWithoutContract() {
+    Product product = matrixProduct(List.of(List.of(PA, GSP)), PA, GSP);
+    product.setContracts(product.getContracts().subList(0, 1));
+
     assertThat(strictRules().validate(product))
-        .anyMatch(p -> p.contains("GSP has no enabled CONTRACT"))
+        .anyMatch(p -> p.contains("GSP has no enabled CONTRACT"));
+  }
+
+  @Test
+  void compatibleInstitutionTypes_rejectsTypeWithoutRoleMappings() {
+    Product product = matrixProduct(List.of(List.of(PA, GSP)), PA, GSP);
+    product.setRoleMappings(product.getRoleMappings().subList(0, 1));
+
+    assertThat(strictRules().validate(product))
         .anyMatch(p -> p.contains("GSP has no roleMappings"));
+  }
 
-    Product twoContracts =
-        matrixProduct(
-            List.of(List.of(InstitutionType.PA, InstitutionType.GSP)),
-            InstitutionType.PA,
-            InstitutionType.PA,
-            InstitutionType.GSP);
-    assertThat(strictRules().validate(twoContracts))
+  @Test
+  void compatibleInstitutionTypes_rejectsMoreThanOneEnabledContractPerType() {
+    assertThat(matrixProblems(List.of(List.of(PA, GSP)), PA, PA, GSP))
         .anyMatch(p -> p.contains("more than one enabled CONTRACT"));
-
-    Product withDefault =
-        matrixProduct(
-            List.of(List.of(InstitutionType.PA, InstitutionType.GSP)),
-            InstitutionType.PA,
-            InstitutionType.DEFAULT);
-    assertThat(strictRules().validate(withDefault)).isEmpty();
-
-    Product twoDefaults =
-        matrixProduct(
-            List.of(List.of(InstitutionType.PA, InstitutionType.GSP)),
-            InstitutionType.PA,
-            InstitutionType.DEFAULT,
-            InstitutionType.DEFAULT);
-    assertThat(strictRules().validate(twoDefaults))
+    assertThat(matrixProblems(List.of(List.of(PA, GSP)), PA, DEFAULT, DEFAULT))
         .anyMatch(p -> p.contains("more than one enabled CONTRACT"));
+  }
+
+  @Test
+  void compatibleInstitutionTypes_acceptsDefaultFallbackForContractsAndRoles() {
+    assertThat(matrixProblems(List.of(List.of(PA, GSP)), PA, DEFAULT)).isEmpty();
+  }
+
+  @Test
+  void institutionTypeCompatibility_isSymmetricWithinGroupsAndNotTransitiveAcrossGroups() {
+    InstitutionTypeCompatibility compatibility =
+        InstitutionTypeCompatibility.of(List.of(List.of(PA, GSP, PSP), List.of(PSP, SA)));
+
+    assertThat(compatibility.isCompatible(PA, PSP)).isTrue();
+    assertThat(compatibility.isCompatible(GSP, PA)).isTrue();
+    assertThat(compatibility.isCompatible(SA, PSP)).isTrue();
+    assertThat(compatibility.isCompatible(PA, SA)).isFalse();
+    assertThat(compatibility.isCompatible(PA, PA)).isFalse();
   }
 }
