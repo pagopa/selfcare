@@ -358,7 +358,8 @@ class OnboardingRulesTest {
     assertThat(
             strictRules()
                 .validate(
-                    matrixProduct(List.of(List.of(InstitutionType.PA, InstitutionType.DEFAULT)), all)))
+                    matrixProduct(
+                        List.of(List.of(InstitutionType.PA, InstitutionType.DEFAULT)), all)))
         .anyMatch(p -> p.contains("DEFAULT"));
     assertThat(
             strictRules()
@@ -386,7 +387,8 @@ class OnboardingRulesTest {
   @Test
   void compatibleInstitutionTypes_requiresSingleContractAndRoles() {
     Product product =
-        matrixProduct(List.of(List.of(InstitutionType.PA, InstitutionType.GSP)), InstitutionType.PA);
+        matrixProduct(
+            List.of(List.of(InstitutionType.PA, InstitutionType.GSP)), InstitutionType.PA);
     assertThat(strictRules().validate(product))
         .anyMatch(p -> p.contains("GSP has no enabled CONTRACT"))
         .anyMatch(p -> p.contains("GSP has no roleMappings"));
@@ -400,8 +402,20 @@ class OnboardingRulesTest {
     assertThat(strictRules().validate(twoContracts))
         .anyMatch(p -> p.contains("more than one enabled CONTRACT"));
 
-    Product withDefault = matrixProduct(List.of(List.of(InstitutionType.PA, InstitutionType.GSP)),
-        InstitutionType.PA, InstitutionType.DEFAULT);
+    Product withDefault =
+        matrixProduct(
+            List.of(List.of(InstitutionType.PA, InstitutionType.GSP)),
+            InstitutionType.PA,
+            InstitutionType.DEFAULT);
     assertThat(strictRules().validate(withDefault)).isEmpty();
+
+    Product twoDefaults =
+        matrixProduct(
+            List.of(List.of(InstitutionType.PA, InstitutionType.GSP)),
+            InstitutionType.PA,
+            InstitutionType.DEFAULT,
+            InstitutionType.DEFAULT);
+    assertThat(strictRules().validate(twoDefaults))
+        .anyMatch(p -> p.contains("more than one enabled CONTRACT"));
   }
 }

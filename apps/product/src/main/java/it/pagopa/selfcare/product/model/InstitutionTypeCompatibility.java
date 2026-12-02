@@ -2,9 +2,10 @@ package it.pagopa.selfcare.product.model;
 
 import it.pagopa.selfcare.product.model.enums.InstitutionType;
 import java.util.Collection;
+import java.util.EnumMap;
 import java.util.EnumSet;
-import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -16,7 +17,8 @@ import java.util.stream.Collectors;
  */
 public final class InstitutionTypeCompatibility {
 
-  private final Set<Set<InstitutionType>> pairs = new HashSet<>();
+  private final Map<InstitutionType, Set<InstitutionType>> compatible =
+      new EnumMap<>(InstitutionType.class);
 
   private InstitutionTypeCompatibility() {}
 
@@ -29,11 +31,14 @@ public final class InstitutionTypeCompatibility {
       if (Objects.isNull(group)) {
         continue;
       }
-      List<InstitutionType> types = group.stream().filter(Objects::nonNull).distinct().toList();
-      for (int i = 0; i < types.size(); i++) {
-        for (int j = i + 1; j < types.size(); j++) {
-          compatibility.pairs.add(EnumSet.of(types.get(i), types.get(j)));
-        }
+      Set<InstitutionType> types = EnumSet.noneOf(InstitutionType.class);
+      group.stream().filter(Objects::nonNull).forEach(types::add);
+      for (InstitutionType type : types) {
+        Set<InstitutionType> peers =
+            compatibility.compatible.computeIfAbsent(
+                type, key -> EnumSet.noneOf(InstitutionType.class));
+        peers.addAll(types);
+        peers.remove(type);
       }
     }
     return compatibility;
@@ -41,12 +46,14 @@ public final class InstitutionTypeCompatibility {
 
   /** True when no group is configured: the product admits a single onboarding per institution. */
   public boolean isEmpty() {
-    return pairs.isEmpty();
+    return compatible.isEmpty();
   }
 
   /** Two different types are compatible only if they share a group. */
   public boolean isCompatible(InstitutionType a, InstitutionType b) {
-    return Objects.nonNull(a) && Objects.nonNull(b) && a != b && pairs.contains(EnumSet.of(a, b));
+    return Objects.nonNull(a)
+        && Objects.nonNull(b)
+        && compatible.getOrDefault(a, Set.of()).contains(b);
   }
 
   /** Types in {@code active} that prevent a new onboarding of {@code candidate}. */

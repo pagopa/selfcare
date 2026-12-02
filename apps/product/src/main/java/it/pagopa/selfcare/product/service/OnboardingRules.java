@@ -10,6 +10,7 @@ import it.pagopa.selfcare.product.model.RoleMapping;
 import it.pagopa.selfcare.product.model.WorkflowRule;
 import it.pagopa.selfcare.product.model.enums.ContractType;
 import it.pagopa.selfcare.product.model.enums.InstitutionType;
+import it.pagopa.selfcare.product.model.enums.OnboardingType;
 import it.pagopa.selfcare.product.model.enums.Origin;
 import it.pagopa.selfcare.product.model.enums.WorkflowType;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -19,6 +20,7 @@ import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -234,7 +236,7 @@ public class OnboardingRules {
     Set<Set<InstitutionType>> seenGroups = new HashSet<>();
     Set<String> allowed =
         Optional.ofNullable(product.getInstitutionTypesAllowed()).orElse(List.of()).stream()
-            .map(String::toUpperCase)
+            .map(type -> type.toUpperCase(Locale.ROOT))
             .collect(Collectors.toSet());
     for (List<InstitutionType> group : groups) {
       if (Objects.isNull(group) || group.size() < 2) {
@@ -242,7 +244,7 @@ public class OnboardingRules {
         continue;
       }
       // unknown values are deserialized as DEFAULT, so DEFAULT here means an invalid type
-      if (group.stream().anyMatch(type -> Objects.isNull(type) || InstitutionType.DEFAULT == type)) {
+      if (group.stream().anyMatch(type -> normalize(type) == InstitutionType.DEFAULT)) {
         problems.add(
             "compatibleInstitutionTypes group "
                 + group
@@ -274,47 +276,47 @@ public class OnboardingRules {
 
   private void validateContractsAndRolesForTypes(
       Product product, Set<InstitutionType> types, List<String> problems) {
-    List<ContractTemplateConfig> contracts =
-        Optional.ofNullable(product.getContracts()).orElse(List.of()).stream()
-            .filter(Objects::nonNull)
-            .filter(contract -> ContractType.CONTRACT == contract.getContractType())
-            .filter(ContractTemplateConfig::isEnabled)
-            .toList();
-    List<RoleMapping> roleMappings =
-        Optional.ofNullable(product.getRoleMappings()).orElse(List.of()).stream()
-            .filter(Objects::nonNull)
-            .toList();
+    Set<InstitutionType> contractTypes = EnumSet.noneOf(InstitutionType.class);
+    Set<ContractKey> seenContracts = new HashSet<>();
+    for (ContractTemplateConfig contract :
+        Optional.ofNullable(product.getContracts()).orElse(List.of())) {
+      if (Objects.isNull(contract)
+          || ContractType.CONTRACT != contract.getContractType()
+          || !contract.isEnabled()) {
+        continue;
+      }
+      InstitutionType type = normalize(contract.getInstitutionType());
+      contractTypes.add(type);
+      if ((type == InstitutionType.DEFAULT || types.contains(type))
+          && !seenContracts.add(new ContractKey(type, contract.getOnboardingType()))) {
+        problems.add(
+            "contracts: more than one enabled CONTRACT for institutionType "
+                + type
+                + " and onboardingType "
+                + contract.getOnboardingType());
+      }
+    }
+    Set<InstitutionType> roleTypes = EnumSet.noneOf(InstitutionType.class);
+    for (RoleMapping roleMapping : Optional.ofNullable(product.getRoleMappings()).orElse(List.of())) {
+      if (Objects.nonNull(roleMapping)) {
+        roleTypes.add(normalize(roleMapping.getInstitutionType()));
+      }
+    }
 
     for (InstitutionType type : types) {
-      Set<String> onboardingTypes = new HashSet<>();
-      contracts.stream()
-          .filter(contract -> type == contract.getInstitutionType())
-          .forEach(
-              contract -> {
-                if (!onboardingTypes.add(String.valueOf(contract.getOnboardingType()))) {
-                  problems.add(
-                      "contracts: more than one enabled CONTRACT for institutionType "
-                          + type
-                          + " and onboardingType "
-                          + contract.getOnboardingType());
-                }
-              });
-      boolean hasContract =
-          contracts.stream().anyMatch(c -> type == c.getInstitutionType() || isDefaultType(c.getInstitutionType()));
-      if (!hasContract) {
+      if (!contractTypes.contains(type) && !contractTypes.contains(InstitutionType.DEFAULT)) {
         problems.add("compatibleInstitutionTypes type " + type + " has no enabled CONTRACT");
       }
-      boolean hasRoles =
-          roleMappings.stream()
-              .anyMatch(r -> type == r.getInstitutionType() || isDefaultType(r.getInstitutionType()));
-      if (!hasRoles) {
+      if (!roleTypes.contains(type) && !roleTypes.contains(InstitutionType.DEFAULT)) {
         problems.add("compatibleInstitutionTypes type " + type + " has no roleMappings");
       }
     }
   }
 
-  private static boolean isDefaultType(InstitutionType type) {
-    return Objects.isNull(type) || InstitutionType.DEFAULT == type;
+  private record ContractKey(InstitutionType institutionType, OnboardingType onboardingType) {}
+
+  private static InstitutionType normalize(InstitutionType type) {
+    return Objects.isNull(type) ? InstitutionType.DEFAULT : type;
   }
 
   private static boolean hasParent(Product product) {
