@@ -28,6 +28,7 @@ import it.pagopa.selfcare.product.model.enums.Origin;
 import it.pagopa.selfcare.product.model.enums.WorkflowType;
 import jakarta.inject.Inject;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -416,5 +417,94 @@ class OnboardingRulesTest {
     assertThat(compatibility.isCompatible(SA, PSP)).isTrue();
     assertThat(compatibility.isCompatible(PA, SA)).isFalse();
     assertThat(compatibility.isCompatible(PA, PA)).isFalse();
+  }
+
+  @Test
+  void compatibleInstitutionTypes_rejectsNullGroup() {
+    List<List<InstitutionType>> groups = new ArrayList<>();
+    groups.add(null);
+
+    assertThat(matrixProblems(groups)).anyMatch(p -> p.contains("at least 2"));
+  }
+
+  @Test
+  void compatibleInstitutionTypes_ignoresNullEntriesAndNonMatchingContracts() {
+    Product product = matrixProduct(List.of(List.of(PA, GSP)), PA, GSP);
+    ContractTemplateConfig disabled =
+        ContractTemplateConfig.builder()
+            .contractType(ContractType.CONTRACT)
+            .enabled(false)
+            .institutionType(PA)
+            .build();
+    ContractTemplateConfig attachment =
+        ContractTemplateConfig.builder()
+            .contractType(ContractType.ATTACHMENT)
+            .enabled(true)
+            .institutionType(PA)
+            .build();
+    List<ContractTemplateConfig> contracts = new ArrayList<>(product.getContracts());
+    contracts.add(null);
+    contracts.add(disabled);
+    contracts.add(attachment);
+    product.setContracts(contracts);
+    List<RoleMapping> roles = new ArrayList<>(product.getRoleMappings());
+    roles.add(null);
+    product.setRoleMappings(roles);
+
+    assertThat(strictRules().validate(product)).isEmpty();
+  }
+
+  @Test
+  void compatibleInstitutionTypes_treatsMissingInstitutionTypeAsDefault() {
+    Product product = matrixProduct(List.of(List.of(PA, GSP)), PA, GSP);
+    product.setContracts(
+        List.of(
+            ContractTemplateConfig.builder()
+                .contractType(ContractType.CONTRACT)
+                .enabled(true)
+                .build()));
+    product.setRoleMappings(List.of(RoleMapping.builder().build()));
+
+    assertThat(strictRules().validate(product)).isEmpty();
+  }
+
+  @Test
+  void compatibleInstitutionTypes_reportsMissingContractsAndRolesWhenUnset() {
+    Product product = matrixProduct(List.of(List.of(PA, GSP)));
+    product.setContracts(null);
+    product.setRoleMappings(null);
+
+    assertThat(strictRules().validate(product))
+        .anyMatch(p -> p.contains("PA has no enabled CONTRACT"))
+        .anyMatch(p -> p.contains("PA has no roleMappings"));
+  }
+
+  @Test
+  void institutionTypeCompatibility_isEmptyWithoutGroups() {
+    assertThat(InstitutionTypeCompatibility.of(null).isEmpty()).isTrue();
+    assertThat(InstitutionTypeCompatibility.of(List.of()).isEmpty()).isTrue();
+    assertThat(InstitutionTypeCompatibility.of(List.of(List.of(PA, GSP))).isEmpty()).isFalse();
+  }
+
+  @Test
+  void institutionTypeCompatibility_ignoresNullGroupsAndTypes() {
+    List<List<InstitutionType>> groups = new ArrayList<>();
+    groups.add(null);
+    groups.add(Arrays.asList(PA, null, GSP));
+    InstitutionTypeCompatibility compatibility = InstitutionTypeCompatibility.of(groups);
+
+    assertThat(compatibility.isCompatible(PA, GSP)).isTrue();
+    assertThat(compatibility.isCompatible(PA, null)).isFalse();
+    assertThat(compatibility.isCompatible(null, PA)).isFalse();
+  }
+
+  @Test
+  void institutionTypeCompatibility_returnsActiveTypesBlockingTheCandidate() {
+    InstitutionTypeCompatibility compatibility =
+        InstitutionTypeCompatibility.of(List.of(List.of(PA, GSP)));
+
+    assertThat(compatibility.blockingTypes(PA, List.of(GSP))).isEmpty();
+    assertThat(compatibility.blockingTypes(PA, List.of(GSP, SA, PA)))
+        .containsExactlyInAnyOrder(SA, PA);
   }
 }
