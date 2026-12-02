@@ -2,11 +2,14 @@ package it.pagopa.selfcare.dashboard.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jwts;
 import it.pagopa.selfcare.dashboard.client.UserRegistryRestClient;
 import it.pagopa.selfcare.dashboard.exception.ResourceNotFoundException;
 import it.pagopa.selfcare.dashboard.model.support.SupportRequest;
 import it.pagopa.selfcare.dashboard.model.support.SupportResponse;
 import it.pagopa.selfcare.dashboard.model.user.User;
+import it.pagopa.selfcare.dashboard.tenant.DashboardTenantSettings;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,6 +37,11 @@ public class SupportServiceImplTest extends BaseServiceTest {
     SupportServiceImpl supportServiceImpl;
     @Mock
     private UserRegistryRestClient userRegistryRestClient;
+    @Mock
+    private DashboardTenantSettings tenantSettings;
+    private static final String SUPPORT_API_KEY = "testSupportApiKeyLongerThan256bitsToAllowHS256Encoding";
+    private static final DashboardTenantSettings.SupportSettings SUPPORT_SETTINGS =
+            new DashboardTenantSettings.SupportSettings(SUPPORT_API_KEY, "testReturnTo", "testZendeskOrganization");
     private static final EnumSet<User.Fields> USER_FIELD_LIST = EnumSet.of(name, familyName, fiscalCode);
 
     @BeforeEach
@@ -44,9 +52,7 @@ public class SupportServiceImplTest extends BaseServiceTest {
     @Test
     void sendRequest() throws IOException {
 
-        ReflectionTestUtils.setField(supportServiceImpl, "supportApiKey", "testSupportApiKeyLongerThan256bitsToAllowHS256Encoding");
-        ReflectionTestUtils.setField(supportServiceImpl, "returnTo", "testReturnTo");
-        ReflectionTestUtils.setField(supportServiceImpl, "zendeskOrganization", "testZendeskOrganization");
+        when(tenantSettings.support()).thenReturn(SUPPORT_SETTINGS);
         ReflectionTestUtils.setField(supportServiceImpl, "actionUrl", "testActionUrl");
 
         SupportResponse expectation = new SupportResponse();
@@ -77,9 +83,7 @@ public class SupportServiceImplTest extends BaseServiceTest {
     @Test
     void sendRequest_withData() throws IOException {
 
-        ReflectionTestUtils.setField(supportServiceImpl, "supportApiKey", "testSupportApiKeyLongerThan256bitsToAllowHS256Encoding");
-        ReflectionTestUtils.setField(supportServiceImpl, "returnTo", "testReturnTo");
-        ReflectionTestUtils.setField(supportServiceImpl, "zendeskOrganization", "testZendeskOrganization");
+        when(tenantSettings.support()).thenReturn(SUPPORT_SETTINGS);
         ReflectionTestUtils.setField(supportServiceImpl, "actionUrl", "testActionUrl");
 
         SupportResponse expectation = new SupportResponse();
@@ -111,9 +115,7 @@ public class SupportServiceImplTest extends BaseServiceTest {
     @Test
     void sendRequest_withCategory() throws IOException {
 
-        ReflectionTestUtils.setField(supportServiceImpl, "supportApiKey", "testSupportApiKeyLongerThan256bitsToAllowHS256Encoding");
-        ReflectionTestUtils.setField(supportServiceImpl, "returnTo", "testReturnTo");
-        ReflectionTestUtils.setField(supportServiceImpl, "zendeskOrganization", "testZendeskOrganization");
+        when(tenantSettings.support()).thenReturn(SUPPORT_SETTINGS);
         ReflectionTestUtils.setField(supportServiceImpl, "actionUrl", "testActionUrl");
 
         ClassPathResource resource = new ClassPathResource("json/SupportRequest.json");
@@ -132,9 +134,7 @@ public class SupportServiceImplTest extends BaseServiceTest {
     @Test
     void sendRequest_withOnlyCategory() {
 
-        ReflectionTestUtils.setField(supportServiceImpl, "supportApiKey", "testSupportApiKeyLongerThan256bitsToAllowHS256Encoding");
-        ReflectionTestUtils.setField(supportServiceImpl, "returnTo", "testReturnTo");
-        ReflectionTestUtils.setField(supportServiceImpl, "zendeskOrganization", "testZendeskOrganization");
+        when(tenantSettings.support()).thenReturn(SUPPORT_SETTINGS);
         ReflectionTestUtils.setField(supportServiceImpl, "actionUrl", "testActionUrl");
 
         SupportRequest supportRequest = new SupportRequest();
@@ -159,5 +159,22 @@ public class SupportServiceImplTest extends BaseServiceTest {
         when(userRegistryRestClient.getUserByInternalId(UUID.fromString(supportRequest.getUserId()), USER_FIELD_LIST)).thenThrow(ResourceNotFoundException.class);
 
         assertThrows(ResourceNotFoundException.class, () -> supportServiceImpl.sendRequest(supportRequest));
+    }
+
+    @Test
+    void sendRequest_usesCurrentTenantSettings() {
+        ReflectionTestUtils.setField(supportServiceImpl, "actionUrl", "testActionUrl");
+        String pnpgApiKey = "pnpgSupportApiKeyLongerThan256bitsToAllowHS256Encoding";
+        when(tenantSettings.support()).thenReturn(new DashboardTenantSettings.SupportSettings(
+                pnpgApiKey, "https://send.assistenza.pagopa.it/hc/it/requests/new", "_users_hc_send"));
+        SupportRequest supportRequest = new SupportRequest();
+        supportRequest.setEmail("test@test.it");
+        supportRequest.setProductId("prod-pn-pg");
+
+        SupportResponse response = supportServiceImpl.sendRequest(supportRequest);
+
+        Assertions.assertEquals("https://send.assistenza.pagopa.it/hc/it/requests/new?product=prod-pn-pg", response.getRedirectUrl());
+        Claims claims = Jwts.parser().setSigningKey(pnpgApiKey.getBytes()).parseClaimsJws(response.getJwt()).getBody();
+        Assertions.assertEquals("_users_hc_send", claims.get("organization"));
     }
 }

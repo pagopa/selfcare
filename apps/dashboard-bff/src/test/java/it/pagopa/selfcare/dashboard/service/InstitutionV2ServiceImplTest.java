@@ -25,6 +25,7 @@ import it.pagopa.selfcare.user.generated.openapi.v1.dto.OnboardedProductResponse
 import it.pagopa.selfcare.user.generated.openapi.v1.dto.UserDataWithProductInfoResponse;
 import it.pagopa.selfcare.user.generated.openapi.v1.dto.UserInstitutionWithActions;
 import it.pagopa.selfcare.user.generated.openapi.v1.dto.UserProductResponse;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -90,6 +91,11 @@ class InstitutionV2ServiceImplTest extends BaseServiceTest {
     @BeforeEach
     void init() {
         super.setUp();
+    }
+
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
     }
 
     @Test

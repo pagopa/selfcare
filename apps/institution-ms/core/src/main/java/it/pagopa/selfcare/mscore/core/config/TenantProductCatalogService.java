@@ -97,9 +97,7 @@ public class TenantProductCatalogService implements ProductService {
                         new ProductCatalogBlobClient(
                                 blobClientProvider.clientFor(id, PRODUCTS_STORAGE_KEY)),
                         productFilePath));
-        synchronized (service) {
-            return operation.apply(service);
-        }
+        return operation.apply(service);
     }
 
     private static final class ProductCatalogBlobClient implements AzureBlobClient {

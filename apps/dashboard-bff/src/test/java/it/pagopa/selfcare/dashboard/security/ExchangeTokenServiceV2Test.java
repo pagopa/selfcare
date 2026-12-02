@@ -4,6 +4,7 @@ import io.jsonwebtoken.Jwts;
 import it.pagopa.selfcare.commons.base.security.ProductGrantedAuthority;
 import it.pagopa.selfcare.commons.base.security.SelfCareGrantedAuthority;
 import it.pagopa.selfcare.commons.base.security.SelfCareUser;
+import it.pagopa.selfcare.commons.tenant.TenantContext;
 import it.pagopa.selfcare.commons.web.security.JwtService;
 import it.pagopa.selfcare.dashboard.client.IamExternalRestClient;
 import it.pagopa.selfcare.dashboard.client.UserInstitutionApiRestClient;
@@ -17,11 +18,15 @@ import it.pagopa.selfcare.dashboard.model.user.User;
 import it.pagopa.selfcare.dashboard.service.InstitutionService;
 import it.pagopa.selfcare.dashboard.service.UserGroupV2Service;
 import it.pagopa.selfcare.dashboard.service.UserV2Service;
+import it.pagopa.selfcare.dashboard.tenant.DashboardTenantSettings;
 import it.pagopa.selfcare.iam.generated.openapi.v1.dto.ProductRolePermissions;
 import it.pagopa.selfcare.iam.generated.openapi.v1.dto.ProductRolePermissionsList;
 import it.pagopa.selfcare.product.entity.Product;
 import it.pagopa.selfcare.product.service.ProductService;
 import it.pagopa.selfcare.user.generated.openapi.v1.dto.*;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,6 +46,9 @@ import org.springframework.util.ResourceUtils;
 import java.io.File;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
+import java.security.KeyFactory;
+import java.security.PrivateKey;
+import java.security.spec.PKCS8EncodedKeySpec;
 import java.time.Instant;
 import java.util.*;
 
@@ -50,6 +58,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -90,23 +99,44 @@ class ExchangeTokenServiceV2Test {
     @Mock
     private JwtService jwtService;
 
+    @Mock
+    private DashboardTenantSettings tenantSettings;
+
+    private final TenantContext tenantContext = new TenantContext();
+
     private ExchangeTokenServiceV2 exchangeTokenServiceV2;
 
     @BeforeEach
     void setUp() throws Exception {
-        when(exchangeTokenProperties.getBillingAudience()).thenReturn("aud");
-        when(exchangeTokenProperties.getBillingUrl()).thenReturn("url");
         when(exchangeTokenProperties.getDuration()).thenReturn("PT20H30M");
-
-        when(exchangeTokenProperties.getKid()).thenReturn("kid");
-        when(exchangeTokenProperties.getIssuer()).thenReturn("issuer");
-        File file = ResourceUtils.getFile("classpath:certs/PKCS8key.pem");
-        String jwtSigningKey = Files.readString(file.toPath(), Charset.defaultCharset());
-        when(exchangeTokenProperties.getSigningKey()).thenReturn(jwtSigningKey);
+        lenient().when(tenantSettings.tokenExchange()).thenReturn(tokenExchangeSettings("issuer", "kid", "url", "aud"));
+        tenantContext.setTenantId("AR");
 
         exchangeTokenServiceV2 = new ExchangeTokenServiceV2(jwtService,
-                institutionService,userGroupV2Service,exchangeTokenProperties,userV2Service,productService,
+                institutionService,userGroupV2Service,exchangeTokenProperties,tenantSettings,tenantContext,userV2Service,productService,
                 userInstitutionApiRestClient,iamExternalRestClient,institutionResourceMapper,institutionMapper, productMapper);
+    }
+
+    @AfterEach
+    void tearDown() {
+        TestSecurityContextHolder.clearContext();
+        tenantContext.clear();
+    }
+
+    private static DashboardTenantSettings.TokenExchangeSettings tokenExchangeSettings(
+            String issuer, String kid, String billingUrl, String billingAudience) throws Exception {
+        File file = ResourceUtils.getFile("classpath:certs/PKCS8key.pem");
+        String pem = Files.readString(file.toPath(), Charset.defaultCharset())
+                .replace("-----BEGIN PRIVATE KEY-----", "")
+                .replace("-----END PRIVATE KEY-----", "")
+                .replaceAll("\\s", "");
+        PrivateKey privateKey = KeyFactory.getInstance("RSA")
+                .generatePrivate(new PKCS8EncodedKeySpec(Base64.getDecoder().decode(pem)));
+        return new DashboardTenantSettings.TokenExchangeSettings(issuer, privateKey, kid, billingUrl, billingAudience);
+    }
+
+    private static JsonNode decodeJwtPart(String jwt, int index) throws Exception {
+        return new ObjectMapper().readTree(Base64.getUrlDecoder().decode(jwt.split("\\.")[index]));
     }
 
 
@@ -135,7 +165,7 @@ class ExchangeTokenServiceV2Test {
         TestSecurityContextHolder.setAuthentication(authentication);
 
         TestSecurityContextHolder.setAuthentication(authentication);
-        when(jwtService.getClaims(credential))
+        when(jwtService.getClaims(credential, "AR"))
                 .thenReturn(Jwts.claims()
                         .setId(jti)
                         .setSubject(sub)
@@ -210,7 +240,7 @@ class ExchangeTokenServiceV2Test {
         Product product = mock(Product.class);
 
         TestSecurityContextHolder.setAuthentication(new TestingAuthenticationToken(SelfCareUser.builder(userId).build(), "password"));
-        when(jwtService.getClaims(credential))
+        when(jwtService.getClaims(credential, "AR"))
                 .thenReturn(Jwts.claims()
                         .setId(jti)
                         .setIssuer(iss)
@@ -304,7 +334,7 @@ class ExchangeTokenServiceV2Test {
         userInstitution.setProducts(List.of(onboardedProductResponse));
 
         it.pagopa.selfcare.dashboard.model.institution.Institution institution = mockInstance(new it.pagopa.selfcare.dashboard.model.institution.Institution());
-        when(jwtService.getClaims(credential))
+        when(jwtService.getClaims(credential, "AR"))
                 .thenReturn(Jwts.claims()
                         .setId(jti)
                         .setSubject(sub)
@@ -333,6 +363,79 @@ class ExchangeTokenServiceV2Test {
 
         // Then
         assertNotNull(exchangedToken);
+    }
+
+    @Test
+    void testRetrieveBillingExchangedToken_usesCurrentTenantSettings() throws Exception {
+        String institutionId = "institutionId";
+        String productId = "productId";
+        String credential = "password";
+        String userId = UUID.randomUUID().toString();
+        tenantContext.setTenantId("PNPG");
+        when(tenantSettings.tokenExchange()).thenReturn(tokenExchangeSettings(
+                "https://pnpg.dev.selfcare.pagopa.it", "pnpg-kid", "https://pnpg-billing", "pnpg-billing-audience"));
+
+        TestSecurityContextHolder.setAuthentication(
+                new TestingAuthenticationToken(SelfCareUser.builder(userId).build(), credential));
+
+        UserInstitutionDataResponse userInstitution = mockInstance(new UserInstitutionDataResponse());
+        OnboardedProductDataResponse onboardedProductResponse = mockInstance(new OnboardedProductDataResponse());
+        onboardedProductResponse.setProductId(productId);
+        onboardedProductResponse.setRole("MANAGER");
+        onboardedProductResponse.setStatus(OnboardedProductState.ACTIVE);
+        userInstitution.setProducts(List.of(onboardedProductResponse));
+
+        when(jwtService.getClaims(credential, "PNPG"))
+                .thenReturn(Jwts.claims()
+                        .setId("id")
+                        .setSubject("subject")
+                        .setIssuedAt(new Date())
+                        .setExpiration(Date.from(Instant.now().plusSeconds(5))));
+        when(userInstitutionApiRestClient._retrieveUserInstitutions(institutionId, null, null, null, null, userId))
+                .thenReturn(ResponseEntity.ok(List.of(userInstitution)));
+        when(userGroupV2Service.getUserGroups(institutionId, null, UUID.fromString(userId), Pageable.ofSize(100)))
+                .thenReturn(Page.empty());
+        when(institutionService.getInstitutionById(institutionId))
+                .thenReturn(mockInstance(new it.pagopa.selfcare.dashboard.model.institution.Institution()));
+        when(productService.getProducts(false, true)).thenReturn(new ArrayList<>());
+        when(userV2Service.getUserById(userId, null, null)).thenReturn(mockInstance(new User()));
+
+        ExchangedToken exchangedToken = exchangeTokenServiceV2.retrieveBillingExchangedToken(institutionId);
+
+        Assertions.assertEquals("https://pnpg-billing", exchangedToken.getBackOfficeUrl());
+        JsonNode header = decodeJwtPart(exchangedToken.getIdentityToken(), 0);
+        JsonNode payload = decodeJwtPart(exchangedToken.getIdentityToken(), 1);
+        Assertions.assertEquals("pnpg-kid", header.get("kid").asText());
+        Assertions.assertEquals("RS256", header.get("alg").asText());
+        Assertions.assertEquals("https://pnpg.dev.selfcare.pagopa.it", payload.get("iss").asText());
+        Assertions.assertEquals("pnpg-billing-audience", payload.get("aud").asText());
+    }
+
+    @Test
+    void exchangeBackofficeAdmin_usesCurrentTenantForIamPermissions() {
+        String institutionId = "institutionId";
+        String productId = "productId";
+        String credential = "password";
+        String userId = UUID.randomUUID().toString();
+        tenantContext.setTenantId("PNPG");
+
+        TestSecurityContextHolder.setAuthentication(new TestingAuthenticationToken(SelfCareUser.builder(userId).build(), credential));
+        var institution = mock(it.pagopa.selfcare.dashboard.model.institution.Institution.class);
+        Product product = mock(Product.class);
+        when(institutionService.getInstitutionById(institutionId)).thenReturn(institution);
+        when(iamExternalRestClient._getIAMProductRolePermissionsList(userId, productId, "PNPG"))
+                .thenReturn(ResponseEntity.ok(new ProductRolePermissionsList()));
+        when(jwtService.getClaims(credential, "PNPG"))
+                .thenReturn(Jwts.claims()
+                        .setId("id")
+                        .setSubject("subject")
+                        .setIssuedAt(new Date())
+                        .setExpiration(Date.from(Instant.now().plusSeconds(5))));
+        when(productService.getProduct(productId)).thenReturn(product);
+
+        ExchangedToken result = exchangeTokenServiceV2.exchangeBackofficeAdmin(institutionId, productId, Optional.empty());
+
+        assertNotNull(result.getIdentityToken());
     }
 
     @Test
