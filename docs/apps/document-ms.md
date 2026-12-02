@@ -73,7 +73,7 @@ The README endpoint tables do not list `PUT /v1/documents/{onboardingId}/activat
 
 ## Integrations
 
-- Inbound: [onboarding-ms](onboarding-ms.md) (`MS_DOCUMENT_URL`, generated `document_json` clients), [onboarding-functions](onboarding-functions.md) (`MS_DOCUMENT_URL`, machine JWT), [dashboard-bff](dashboard-bff.md) (Feign clients with `TenantHeaderInterceptor`), APIM.
+- Inbound: [onboarding-ms](onboarding-ms.md) (`MS_DOCUMENT_URL`, generated `document_json` clients), [onboarding-functions](onboarding-functions.md) (`MS_DOCUMENT_URL`, machine JWT), [dashboard-bff](dashboard-bff.md) (Feign clients forwarding the validated tenant through `AuthorizationHeaderInterceptor`), APIM.
 - Outbound: Namirial sign service (`selc-<env>-namirial-sws-ca`) or Aruba for PAdES signing; EU LOTL / Official Journal URLs for DSS trust anchors.
 - No generated REST clients: the `quarkus-openapi-generator` dependency and the `core_json` properties in `application.properties` have no spec in `src/main/openapi`.
 - Libraries: [selfcare-sdk-security](../libs/selfcare-sdk-security.md), [selfcare-sdk-tenant](../libs/selfcare-sdk-tenant.md), [selfcare-sdk-tenant-mongodb](../libs/selfcare-sdk-tenant-mongodb.md), [selfcare-sdk-health](../libs/selfcare-sdk-health.md), [selfcare-onboarding-sdk-crypto](../libs/selfcare-onboarding-sdk-crypto.md), [selfcare-onboarding-sdk-common](../libs/selfcare-onboarding-sdk-common.md), [selfcare-onboarding-sdk-product](../libs/selfcare-onboarding-sdk-product.md), [selfcare-cucumber-sdk](../libs/selfcare-cucumber-sdk.md) (tests).

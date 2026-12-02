@@ -82,9 +82,9 @@ The same concepts for Spring apps: a `ThreadLocal` `TenantContext`, `TenantRegis
 | `SUPPORTED_TENANTS` | `JwtTenantValidator` (default `AR,PNPG`), onboarding-functions, onboarding-cdc | Accepted tenant ids |
 | `DEFAULT_TENANT` | `JwtTenantValidator` (default `PNPG`), iam, onboarding-functions, onboarding-cdc | Tenant assumed for claim-less SPID tokens |
 | `JWT_TENANT_CLAIM_REQUIRED` | `JwtTenantValidator` (default `false`), external-api (set to `"false"` in Terraform) | Reject tokens without `tenant_id` |
-| `TENANT_SUPPORTED_TENANTS` | document-ms, external-api, iam, institution-ms, onboarding-ms, product, product-cdc, registry-proxy, user-group-ms, user-ms | `tenant.supported-tenants` of the registry |
+| `TENANT_SUPPORTED_TENANTS` | dashboard-bff, document-ms, external-api, iam, institution-ms, onboarding-ms, product, product-cdc, registry-proxy, user-group-ms, user-ms | `tenant.supported-tenants` of the registry |
 | `TENANT_REGISTRY_JSON` | auth, iam, onboarding-ms, product, product-cdc, user-ms | Tenant resource registry (Quarkus) |
-| `SELFCARE_TENANT_DATA_ISOLATION` | external-api, institution-ms, user-group-ms | Tenant resource registry (Spring) |
+| `SELFCARE_TENANT_DATA_ISOLATION` | dashboard-bff, external-api, institution-ms, user-group-ms | Tenant resource registry (Spring) |
 | `SELFCARE_TENANT_STRICT_DATA_ISOLATION` | auth, document-ms, iam, onboarding-functions, user-ms | Strict mode (no `tenantId IS NULL` fallback) |
 | `TENANT_<ID>_*` | user-ms | OneMail credentials, sender, templates, frontend URL, webhook/Event Hub flags and internal-event receivers; see the app configuration |
 
@@ -137,7 +137,7 @@ not that the app is out of scope.
 | [registry-proxy](./apps/registry-proxy.md) | — | `selc-commons-tenant` | `apps/registry-proxy/README.md` "Multitenancy (Step 2)" |
 | [user-group-ms](./apps/user-group-ms.md) | — | Registry, strict default `true` | `config/core-config.properties` |
 | [institution-ms](./apps/institution-ms.md) | — | Registry, strict default `true`, storage keys `products`, `mail-templates` | `connector/dao/src/main/resources/config/dao-config.properties`, OpenSpec change (all tasks checked) |
-| [dashboard-bff](./apps/dashboard-bff.md) | Forwards `X-Tenant-Id` on Feign calls | — | `interceptor/TenantHeaderInterceptor` |
+| [dashboard-bff](./apps/dashboard-bff.md) | `selc-commons-web` JWT filter with a per-tenant key; Feign clients forward the validated tenant | Registry (no Mongo) with storages `products` and `institution-logos`, per-tenant PDV key and app sections `tokenExchange` and `support`; deployments remain separate | `config/DashboardTenantConfig`, `tenant/DashboardTenantSettings`, `config/tenant-config.properties` |
 | [user-ms](./apps/user-ms.md) | Security SDK resolution and JWT validation; header required outside tests | Tenant-scoped repository (legacy/strict), Mongo/PDV/products routing, per-tenant notifications and Service Bus callbacks; deployments remain separate | `repository/UserInstitutionRepository`, `conf/TenantNotificationConfig`, `service/TenantProductCatalogService`, six Terraform stacks |
 | [user-cdc](./apps/user-cdc.md), [delegation-cdc](./apps/delegation-cdc.md) | Tenant id on webhook notifications (default `AR`) | — | Webhook tenant-id properties; CDC consolidation is separate from user-ms |
 
