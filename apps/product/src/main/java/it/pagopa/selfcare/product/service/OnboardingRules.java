@@ -48,6 +48,7 @@ public class OnboardingRules {
   static final String INVALID_RULES = "Invalid onboarding rules for product %s: %s";
   private static final String ORIGINS_PREFIX = "institutionOrigins ";
   private static final String WORKFLOW_RULES_PREFIX = "workflowRules ";
+  private static final String DUPLICATED_SUFFIX = " is duplicated";
 
   private final OnboardingRulesConfig config;
 
@@ -186,7 +187,7 @@ public class OnboardingRules {
     }
     String pair = institutionType + "/" + origin;
     if (!pairs.add(pair)) {
-      problems.add(ORIGINS_PREFIX + pair + " is duplicated");
+      problems.add(ORIGINS_PREFIX + pair + DUPLICATED_SUFFIX);
     }
     checkOriginCoherence(institutionType, origin)
         .ifPresent(message -> problems.add(ORIGINS_PREFIX + pair + ": " + message));
@@ -218,7 +219,7 @@ public class OnboardingRules {
     }
     String pair = rule.getInstitutionType() + "/" + rule.getOrigin();
     if (!rulePairs.add(pair)) {
-      problems.add(WORKFLOW_RULES_PREFIX + pair + " is duplicated");
+      problems.add(WORKFLOW_RULES_PREFIX + pair + DUPLICATED_SUFFIX);
     }
     if (!pairs.contains(pair)) {
       problems.add(WORKFLOW_RULES_PREFIX + pair + " has no institutionOrigins entry");
@@ -246,7 +247,7 @@ public class OnboardingRules {
       }
       Set<InstitutionType> types = EnumSet.copyOf(group);
       if (!seenGroups.add(types)) {
-        problems.add(matrixProblem("group " + group + " is duplicated"));
+        problems.add(matrixProblem("group " + group + DUPLICATED_SUFFIX));
       }
       if (!allowed.isEmpty()) {
         types.stream()

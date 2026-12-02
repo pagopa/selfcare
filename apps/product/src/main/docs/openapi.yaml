@@ -166,6 +166,7 @@ components:
       - PRV_PF
       - GPU
       - SCEC
+      - TSP
       - DEFAULT
       type: string
     ManagingInstitution:
