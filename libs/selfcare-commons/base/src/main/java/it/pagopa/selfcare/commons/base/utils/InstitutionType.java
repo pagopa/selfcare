@@ -13,5 +13,5 @@ public enum InstitutionType {
     CON,
     PRV,
     GPU,
-  TSP
+    TSP
 }
