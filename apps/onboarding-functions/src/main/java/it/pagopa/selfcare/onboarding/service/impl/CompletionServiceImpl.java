@@ -69,6 +69,7 @@ public class CompletionServiceImpl implements CompletionService {
 
     private static final String USERS_FIELD_LIST = "fiscalCode,familyName,name";
   private static final String STATUS = "status";
+  private static final String UPDATED_AT = "updatedAt";
   private final InstitutionMapper institutionMapper;
     private final OnboardingRepository onboardingRepository;
     private final ObjectMapper objectMapper;
@@ -357,10 +358,19 @@ public class CompletionServiceImpl implements CompletionService {
     @Override
     public void rejectOutdatedOnboardings(Onboarding onboarding) {
         LocalDateTime now = LocalDateTime.now();
-        onboardingRepository
-                .update("status = ?1 and updatedAt = ?2 ", REJECTED, now)
-                .where("productId = ?1 and institution.origin = ?2 and institution.originId = ?3 and _id != ?4 and status = PENDING or status = TOBEVALIDATED",
-                        onboarding.getProductId(), onboarding.getInstitution().getOrigin(), onboarding.getInstitution().getOriginId(), onboarding.getId());
+        Document update = new Document("$set", new Document()
+                .append(STATUS, REJECTED.name())
+                .append(UPDATED_AT, now));
+        Document query = new Document()
+                .append("productId", onboarding.getProductId())
+                .append("institution.origin", onboarding.getInstitution().getOrigin().name())
+                .append("institution.originId", onboarding.getInstitution().getOriginId())
+                .append("_id", new Document("$ne", onboarding.getId()))
+                .append(STATUS, new Document("$in", List.of(
+                        OnboardingStatus.PENDING.name(),
+                        OnboardingStatus.TOBEVALIDATED.name())));
+
+        onboardingRepository.mongoCollection().updateMany(query, update);
     }
 
     @Override
@@ -368,7 +378,7 @@ public class CompletionServiceImpl implements CompletionService {
         LocalDateTime now = LocalDateTime.now();
         Document update = new Document("$set", new Document()
                 .append(STATUS, OnboardingStatus.OVERRIDDEN.name())
-                .append("updatedAt", now));
+                .append(UPDATED_AT, now));
 
         if (CONTRACT_UPDATE.equals(onboarding.getWorkflowType())) {
             Document contractUpdateQuery = new Document()
@@ -444,7 +454,7 @@ public class CompletionServiceImpl implements CompletionService {
                 new Document("_id", onboarding.getReferenceOnboardingId()),
                 new Document("$set", new Document()
                         .append("contractUpdateRequired", false)
-                        .append("updatedAt", activatedAt)));
+                        .append(UPDATED_AT, activatedAt)));
     }
 
     @Override
