@@ -431,20 +431,31 @@ public class CompletionServiceDefaultTest {
     void rejectOutdatedOnboardings() {
 
         Onboarding onboarding = createOnboarding();
+        onboarding.setId("currentOnboardingId");
         onboarding.getInstitution().setOriginId("originId");
         onboarding.getInstitution().setOrigin(Origin.IPA);
 
-        PanacheUpdate panacheUpdateMock = mock(PanacheUpdate.class);
-        when(panacheUpdateMock.where("productId = ?1 and institution.origin = ?2 and institution.originId = ?3 and status = PENDING or status = TOBEVALIDATED",
-                onboarding.getProductId(), onboarding.getInstitution().getOrigin(), onboarding.getInstitution().getOriginId()))
-                .thenReturn(Long.valueOf(1));
-        when(onboardingRepository.update("status = ?1 and updatedAt = ?2 ", any(), any()))
-                .thenReturn(panacheUpdateMock);
+        com.mongodb.client.MongoCollection mongoCollection = mock(com.mongodb.client.MongoCollection.class);
+        when(onboardingRepository.mongoCollection()).thenReturn(mongoCollection);
 
         completionServiceDefault.rejectOutdatedOnboardings(onboarding);
 
-        verify(onboardingRepository, times(1))
-                .update("status = ?1 and updatedAt = ?2 ", any(), any());
+        ArgumentCaptor<org.bson.Document> queryCaptor = ArgumentCaptor.forClass(org.bson.Document.class);
+        ArgumentCaptor<org.bson.Document> updateCaptor = ArgumentCaptor.forClass(org.bson.Document.class);
+        verify(mongoCollection, times(1)).updateMany(queryCaptor.capture(), updateCaptor.capture());
+
+        org.bson.Document query = queryCaptor.getValue();
+        assertEquals(onboarding.getProductId(), query.getString("productId"));
+        assertEquals("IPA", query.getString("institution.origin"));
+        assertEquals("originId", query.getString("institution.originId"));
+        assertEquals(new org.bson.Document("$ne", "currentOnboardingId"), query.get("_id"));
+
+        org.bson.Document statusQuery = query.get("status", org.bson.Document.class);
+        assertEquals(List.of("PENDING", "TOBEVALIDATED"), statusQuery.getList("$in", String.class));
+
+        org.bson.Document setDoc = updateCaptor.getValue().get("$set", org.bson.Document.class);
+        assertEquals("REJECTED", setDoc.getString("status"));
+        assertNotNull(setDoc.get("updatedAt"));
     }
 
     @Test
