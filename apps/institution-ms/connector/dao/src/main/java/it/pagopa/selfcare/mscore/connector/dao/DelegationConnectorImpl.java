@@ -202,8 +202,11 @@ public class DelegationConnectorImpl implements DelegationConnector {
     }
 
     @Override
-    public Delegation findAndActivate(String from, String to, String productId, Boolean isTest) {
-        Query query = Query.query(Criteria.where(DelegationEntity.Fields.from.name()).is(from).and(DelegationEntity.Fields.to.name()).is(to).and(DelegationEntity.Fields.productId.name()).is(productId));
+    public Delegation findAndActivate(String from, String to, String productId, DelegationType type, Boolean isTest) {
+        Query query = Query.query(Criteria.where(DelegationEntity.Fields.from.name()).is(from)
+                .and(DelegationEntity.Fields.to.name()).is(to)
+                .and(DelegationEntity.Fields.productId.name()).is(productId)
+                .and(DelegationEntity.Fields.type.name()).is(type));
         Update update = new Update();
         update.set(DelegationEntity.Fields.updatedAt.name(), OffsetDateTime.now());
         update.set(DelegationEntity.Fields.closedAt.name(), null);
