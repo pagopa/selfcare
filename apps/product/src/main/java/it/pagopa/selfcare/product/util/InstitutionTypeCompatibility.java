@@ -1,4 +1,4 @@
-package it.pagopa.selfcare.product.model;
+package it.pagopa.selfcare.product.util;
 
 import it.pagopa.selfcare.product.model.enums.InstitutionType;
 import java.util.Collection;
