@@ -46,6 +46,8 @@ public class OnboardingRules {
   static final String ORIGIN_MISMATCH =
       "InstitutionType '%s' is not allowed for origin '%s'. Allowed institution types: [%s]";
   static final String INVALID_RULES = "Invalid onboarding rules for product %s: %s";
+  private static final String ORIGINS_PREFIX = "institutionOrigins ";
+  private static final String WORKFLOW_RULES_PREFIX = "workflowRules ";
 
   private final OnboardingRulesConfig config;
 
@@ -179,25 +181,25 @@ public class OnboardingRules {
     InstitutionType institutionType = entry.getInstitutionType();
     Origin origin = entry.getOrigin();
     if (Objects.isNull(institutionType) || Objects.isNull(origin)) {
-      problems.add("institutionOrigins entry without institutionType or origin");
+      problems.add(ORIGINS_PREFIX + "entry without institutionType or origin");
       return;
     }
     String pair = institutionType + "/" + origin;
     if (!pairs.add(pair)) {
-      problems.add("institutionOrigins " + pair + " is duplicated");
+      problems.add(ORIGINS_PREFIX + pair + " is duplicated");
     }
     checkOriginCoherence(institutionType, origin)
-        .ifPresent(message -> problems.add("institutionOrigins " + pair + ": " + message));
+        .ifPresent(message -> problems.add(ORIGINS_PREFIX + pair + ": " + message));
     if (!isSelfOnboardingAllowed(entry)) {
       return;
     }
     Optional<WorkflowType> workflowType =
         resolveWorkflowType(product, institutionType, origin, false);
     if (workflowType.isEmpty()) {
-      problems.add("institutionOrigins " + pair + " is self-onboardable but has no workflow");
+      problems.add(ORIGINS_PREFIX + pair + " is self-onboardable but has no workflow");
     } else if (!isWorkflowAllowedForOrigin(product, origin, workflowType.get())) {
       problems.add(
-          "institutionOrigins "
+          ORIGINS_PREFIX
               + pair
               + " resolves workflow "
               + workflowType.get()
@@ -211,15 +213,15 @@ public class OnboardingRules {
     if (Objects.isNull(rule.getInstitutionType())
         || Objects.isNull(rule.getOrigin())
         || Objects.isNull(rule.getWorkflowType())) {
-      problems.add("workflowRules entry without institutionType, origin or workflowType");
+      problems.add(WORKFLOW_RULES_PREFIX + "entry without institutionType, origin or workflowType");
       return;
     }
     String pair = rule.getInstitutionType() + "/" + rule.getOrigin();
     if (!rulePairs.add(pair)) {
-      problems.add("workflowRules " + pair + " is duplicated");
+      problems.add(WORKFLOW_RULES_PREFIX + pair + " is duplicated");
     }
     if (!pairs.contains(pair)) {
-      problems.add("workflowRules " + pair + " has no institutionOrigins entry");
+      problems.add(WORKFLOW_RULES_PREFIX + pair + " has no institutionOrigins entry");
     }
   }
 
