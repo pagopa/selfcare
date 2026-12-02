@@ -10,10 +10,14 @@ import io.quarkus.test.junit.QuarkusTest;
 import it.pagopa.selfcare.product.config.OnboardingRulesConfig;
 import it.pagopa.selfcare.product.config.OnboardingRulesConfig.ValidationMode;
 import it.pagopa.selfcare.product.exception.InvalidRequestException;
+import it.pagopa.selfcare.product.model.ContractTemplateConfig;
+import it.pagopa.selfcare.product.model.InstitutionTypeCompatibility;
 import it.pagopa.selfcare.product.model.OriginEntry;
 import it.pagopa.selfcare.product.model.Product;
+import it.pagopa.selfcare.product.model.RoleMapping;
 import it.pagopa.selfcare.product.model.SigningConfiguration;
 import it.pagopa.selfcare.product.model.WorkflowRule;
+import it.pagopa.selfcare.product.model.enums.ContractType;
 import it.pagopa.selfcare.product.model.enums.InstitutionType;
 import it.pagopa.selfcare.product.model.enums.Origin;
 import it.pagopa.selfcare.product.model.enums.WorkflowType;
@@ -290,5 +294,114 @@ class OnboardingRulesTest {
         .hasMessage(
             "Invalid onboarding rules for product prod-test: institutionOrigins PA/IPA is"
                 + " self-onboardable but has no workflow");
+  }
+
+  private static Product matrixProduct(
+      List<List<InstitutionType>> groups, InstitutionType... configured) {
+    List<ContractTemplateConfig> contracts = new ArrayList<>();
+    List<RoleMapping> roles = new ArrayList<>();
+    for (InstitutionType type : configured) {
+      contracts.add(
+          ContractTemplateConfig.builder()
+              .contractType(ContractType.CONTRACT)
+              .enabled(true)
+              .institutionType(type)
+              .build());
+      roles.add(RoleMapping.builder().institutionType(type).build());
+    }
+    return Product.builder()
+        .productId("prod-test")
+        .compatibleInstitutionTypes(groups)
+        .contracts(contracts)
+        .roleMappings(roles)
+        .build();
+  }
+
+  @Test
+  void compatibleInstitutionTypes_absentOrEmptyIsIgnored() {
+    assertThat(strictRules().validate(matrixProduct(null))).isEmpty();
+    assertThat(strictRules().validate(matrixProduct(List.of()))).isEmpty();
+  }
+
+  @Test
+  void compatibleInstitutionTypes_acceptsGroupsOfThreeAndOverlapping() {
+    Product product =
+        matrixProduct(
+            List.of(
+                List.of(InstitutionType.PA, InstitutionType.GSP, InstitutionType.PSP),
+                List.of(InstitutionType.PSP, InstitutionType.SA)),
+            InstitutionType.PA,
+            InstitutionType.GSP,
+            InstitutionType.PSP,
+            InstitutionType.SA);
+    assertThat(strictRules().validate(product)).isEmpty();
+
+    InstitutionTypeCompatibility c =
+        InstitutionTypeCompatibility.of(product.getCompatibleInstitutionTypes());
+    assertThat(c.isCompatible(InstitutionType.PA, InstitutionType.PSP)).isTrue();
+    assertThat(c.isCompatible(InstitutionType.GSP, InstitutionType.PA)).isTrue();
+    assertThat(c.isCompatible(InstitutionType.PSP, InstitutionType.SA)).isTrue();
+    assertThat(c.isCompatible(InstitutionType.PA, InstitutionType.SA)).isFalse();
+    assertThat(c.isCompatible(InstitutionType.PA, InstitutionType.PA)).isFalse();
+  }
+
+  @Test
+  void compatibleInstitutionTypes_rejectsInvalidGroups() {
+    InstitutionType[] all = {InstitutionType.PA, InstitutionType.GSP};
+    assertThat(strictRules().validate(matrixProduct(List.of(List.of(InstitutionType.PA)), all)))
+        .anyMatch(p -> p.contains("at least 2"));
+    assertThat(
+            strictRules()
+                .validate(
+                    matrixProduct(List.of(List.of(InstitutionType.PA, InstitutionType.PA)), all)))
+        .anyMatch(p -> p.contains("duplicated types"));
+    assertThat(
+            strictRules()
+                .validate(
+                    matrixProduct(List.of(List.of(InstitutionType.PA, InstitutionType.DEFAULT)), all)))
+        .anyMatch(p -> p.contains("DEFAULT"));
+    assertThat(
+            strictRules()
+                .validate(
+                    matrixProduct(
+                        List.of(
+                            List.of(InstitutionType.PA, InstitutionType.GSP),
+                            List.of(InstitutionType.GSP, InstitutionType.PA)),
+                        all)))
+        .anyMatch(p -> p.contains("is duplicated"));
+  }
+
+  @Test
+  void compatibleInstitutionTypes_requiresTypesAllowed() {
+    Product product =
+        matrixProduct(
+            List.of(List.of(InstitutionType.PA, InstitutionType.GSP)),
+            InstitutionType.PA,
+            InstitutionType.GSP);
+    product.setInstitutionTypesAllowed(List.of("pa"));
+    assertThat(strictRules().validate(product))
+        .anyMatch(p -> p.contains("GSP is not in institutionTypesAllowed"));
+  }
+
+  @Test
+  void compatibleInstitutionTypes_requiresSingleContractAndRoles() {
+    Product product =
+        matrixProduct(List.of(List.of(InstitutionType.PA, InstitutionType.GSP)), InstitutionType.PA);
+    assertThat(strictRules().validate(product))
+        .anyMatch(p -> p.contains("GSP has no enabled CONTRACT"))
+        .anyMatch(p -> p.contains("GSP has no roleMappings"));
+
+    Product twoContracts =
+        matrixProduct(
+            List.of(List.of(InstitutionType.PA, InstitutionType.GSP)),
+            InstitutionType.PA,
+            InstitutionType.PA,
+            InstitutionType.GSP);
+    assertThat(strictRules().validate(twoContracts))
+        .anyMatch(p -> p.contains("more than one enabled CONTRACT"));
+
+    Product withDefault = matrixProduct(List.of(List.of(InstitutionType.PA, InstitutionType.GSP)),
+        InstitutionType.PA, InstitutionType.DEFAULT);
+    assertThat(strictRules().validate(withDefault)).isEmpty();
   }
 }

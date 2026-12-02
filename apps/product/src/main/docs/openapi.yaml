@@ -353,6 +353,12 @@ components:
           type: array
           items:
             type: string
+        compatibleInstitutionTypes:
+          type: array
+          items:
+            type: array
+            items:
+              $ref: "#/components/schemas/InstitutionType"
         signingConfiguration:
           $ref: "#/components/schemas/SigningConfiguration"
         managingInstitutions:
@@ -449,6 +455,12 @@ components:
           type: array
           items:
             type: string
+        compatibleInstitutionTypes:
+          type: array
+          items:
+            type: array
+            items:
+              $ref: "#/components/schemas/InstitutionType"
         signingConfiguration:
           $ref: "#/components/schemas/SigningConfiguration"
         managingInstitutions:
@@ -525,6 +537,12 @@ components:
           type: array
           items:
             type: string
+        compatibleInstitutionTypes:
+          type: array
+          items:
+            type: array
+            items:
+              $ref: "#/components/schemas/InstitutionType"
         signingConfiguration:
           $ref: "#/components/schemas/SigningConfiguration"
         managingInstitutions:

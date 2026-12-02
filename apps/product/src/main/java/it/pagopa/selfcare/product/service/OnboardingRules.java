@@ -3,16 +3,21 @@ package it.pagopa.selfcare.product.service;
 import it.pagopa.selfcare.product.config.OnboardingRulesConfig;
 import it.pagopa.selfcare.product.config.OnboardingRulesConfig.ValidationMode;
 import it.pagopa.selfcare.product.exception.InvalidRequestException;
+import it.pagopa.selfcare.product.model.ContractTemplateConfig;
 import it.pagopa.selfcare.product.model.OriginEntry;
 import it.pagopa.selfcare.product.model.Product;
+import it.pagopa.selfcare.product.model.RoleMapping;
 import it.pagopa.selfcare.product.model.WorkflowRule;
+import it.pagopa.selfcare.product.model.enums.ContractType;
 import it.pagopa.selfcare.product.model.enums.InstitutionType;
 import it.pagopa.selfcare.product.model.enums.Origin;
 import it.pagopa.selfcare.product.model.enums.WorkflowType;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -144,6 +149,7 @@ public class OnboardingRules {
     for (WorkflowRule rule : Optional.ofNullable(product.getWorkflowRules()).orElse(List.of())) {
       validateWorkflowRule(rule, pairs, rulePairs, problems);
     }
+    validateCompatibleInstitutionTypes(product, problems);
     return problems;
   }
 
@@ -213,6 +219,102 @@ public class OnboardingRules {
     if (!pairs.contains(pair)) {
       problems.add("workflowRules " + pair + " has no institutionOrigins entry");
     }
+  }
+
+  /**
+   * Validates {@code compatibleInstitutionTypes}. Skipped when absent or empty, so products
+   * without the matrix keep their configuration untouched.
+   */
+  private void validateCompatibleInstitutionTypes(Product product, List<String> problems) {
+    List<List<InstitutionType>> groups = product.getCompatibleInstitutionTypes();
+    if (Objects.isNull(groups) || groups.isEmpty()) {
+      return;
+    }
+    Set<InstitutionType> matrixTypes = new LinkedHashSet<>();
+    Set<Set<InstitutionType>> seenGroups = new HashSet<>();
+    Set<String> allowed =
+        Optional.ofNullable(product.getInstitutionTypesAllowed()).orElse(List.of()).stream()
+            .map(String::toUpperCase)
+            .collect(Collectors.toSet());
+    for (List<InstitutionType> group : groups) {
+      if (Objects.isNull(group) || group.size() < 2) {
+        problems.add("compatibleInstitutionTypes group " + group + " must have at least 2 types");
+        continue;
+      }
+      // unknown values are deserialized as DEFAULT, so DEFAULT here means an invalid type
+      if (group.stream().anyMatch(type -> Objects.isNull(type) || InstitutionType.DEFAULT == type)) {
+        problems.add(
+            "compatibleInstitutionTypes group "
+                + group
+                + " contains a missing, unknown or DEFAULT institution type");
+        continue;
+      }
+      Set<InstitutionType> distinct = EnumSet.copyOf(group);
+      if (distinct.size() != group.size()) {
+        problems.add("compatibleInstitutionTypes group " + group + " contains duplicated types");
+        continue;
+      }
+      if (!seenGroups.add(distinct)) {
+        problems.add("compatibleInstitutionTypes group " + group + " is duplicated");
+      }
+      if (!allowed.isEmpty()) {
+        group.stream()
+            .filter(type -> !allowed.contains(type.name()))
+            .forEach(
+                type ->
+                    problems.add(
+                        "compatibleInstitutionTypes type "
+                            + type
+                            + " is not in institutionTypesAllowed"));
+      }
+      matrixTypes.addAll(distinct);
+    }
+    validateContractsAndRolesForTypes(product, matrixTypes, problems);
+  }
+
+  private void validateContractsAndRolesForTypes(
+      Product product, Set<InstitutionType> types, List<String> problems) {
+    List<ContractTemplateConfig> contracts =
+        Optional.ofNullable(product.getContracts()).orElse(List.of()).stream()
+            .filter(Objects::nonNull)
+            .filter(contract -> ContractType.CONTRACT == contract.getContractType())
+            .filter(ContractTemplateConfig::isEnabled)
+            .toList();
+    List<RoleMapping> roleMappings =
+        Optional.ofNullable(product.getRoleMappings()).orElse(List.of()).stream()
+            .filter(Objects::nonNull)
+            .toList();
+
+    for (InstitutionType type : types) {
+      Set<String> onboardingTypes = new HashSet<>();
+      contracts.stream()
+          .filter(contract -> type == contract.getInstitutionType())
+          .forEach(
+              contract -> {
+                if (!onboardingTypes.add(String.valueOf(contract.getOnboardingType()))) {
+                  problems.add(
+                      "contracts: more than one enabled CONTRACT for institutionType "
+                          + type
+                          + " and onboardingType "
+                          + contract.getOnboardingType());
+                }
+              });
+      boolean hasContract =
+          contracts.stream().anyMatch(c -> type == c.getInstitutionType() || isDefaultType(c.getInstitutionType()));
+      if (!hasContract) {
+        problems.add("compatibleInstitutionTypes type " + type + " has no enabled CONTRACT");
+      }
+      boolean hasRoles =
+          roleMappings.stream()
+              .anyMatch(r -> type == r.getInstitutionType() || isDefaultType(r.getInstitutionType()));
+      if (!hasRoles) {
+        problems.add("compatibleInstitutionTypes type " + type + " has no roleMappings");
+      }
+    }
+  }
+
+  private static boolean isDefaultType(InstitutionType type) {
+    return Objects.isNull(type) || InstitutionType.DEFAULT == type;
   }
 
   private static boolean hasParent(Product product) {

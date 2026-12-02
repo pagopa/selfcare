@@ -452,6 +452,15 @@
               "type" : "string"
             }
           },
+          "compatibleInstitutionTypes" : {
+            "type" : "array",
+            "items" : {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/components/schemas/InstitutionType"
+              }
+            }
+          },
           "signingConfiguration" : {
             "$ref" : "#/components/schemas/SigningConfiguration"
           },
@@ -593,6 +602,15 @@
               "type" : "string"
             }
           },
+          "compatibleInstitutionTypes" : {
+            "type" : "array",
+            "items" : {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/components/schemas/InstitutionType"
+              }
+            }
+          },
           "signingConfiguration" : {
             "$ref" : "#/components/schemas/SigningConfiguration"
           },
@@ -701,6 +719,15 @@
             "type" : "array",
             "items" : {
               "type" : "string"
+            }
+          },
+          "compatibleInstitutionTypes" : {
+            "type" : "array",
+            "items" : {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/components/schemas/InstitutionType"
+              }
             }
           },
           "signingConfiguration" : {
