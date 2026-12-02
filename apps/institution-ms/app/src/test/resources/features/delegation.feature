@@ -140,6 +140,35 @@ Feature: Delegation
     And The delegation flag for institution "456" is true on db
     And The delegation from institution "123" to institution "456" for product "prod-pagopa" was saved to db successfully
 
+  @RemovePairOfMockInstitutionAfterScenario
+  @RemoveCreatedDelegationAfterScenario
+  Scenario: Successfully enable only the deleted delegation with the requested type while creating delegation
+    Given User login with username "j.doe" and password "test"
+    And A pair of mock institutions with id "123","456" and taxcode "112233","445566" with subunitCode "","" with an onboarding on product "prod-pagopa" and isTest "true", "false"
+    And A mock delegation with id "123456" of type EA with productId "prod-pagopa" for institution with id "123" and "456" with status DELETED
+    And A mock delegation with id "654321" of type AOO with productId "prod-pagopa" for institution with id "123" and "456" with status DELETED
+    And The following request body:
+      """
+        {
+          "from": "123",
+          "to": "456",
+          "institutionFromName": "From Institution",
+          "institutionToName": "To Institution",
+          "productId": "prod-pagopa",
+          "type": "AOO",
+          "institutionFromRootName": "From Root Institution"
+        }
+      """
+    When I send a POST request to "/delegations"
+    Then The status code is 201
+    And The response body contains:
+      | id        | 654321      |
+      | type      | AOO         |
+      | productId | prod-pagopa |
+      | status    | ACTIVE      |
+    And The delegation with id "654321" is in state ACTIVE and closedAt is null on db
+    And The delegation with id "123456" is in state DELETED and closedAt is not null on db
+
   Scenario: Bad request while creating delegation with missing from field
     Given User login with username "j.doe" and password "test"
     And The following request body:

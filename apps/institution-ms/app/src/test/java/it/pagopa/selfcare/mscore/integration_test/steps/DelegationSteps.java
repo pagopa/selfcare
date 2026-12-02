@@ -159,6 +159,13 @@ public class DelegationSteps {
         Assertions.assertNotNull(delegation.getClosedAt());
     }
 
+    @And("The delegation with id {string} is in state {} and closedAt is null on db")
+    public void checkDelegationStateWithoutClosedAt(String delegationId, DelegationState delegationState) {
+        final DelegationEntity delegation = delegationRepository.findById(delegationId).orElseThrow();
+        Assertions.assertEquals(delegationState, delegation.getStatus());
+        Assertions.assertNull(delegation.getClosedAt());
+    }
+
     @And("The delegation from institution {string} to institution {string} for product {string} was saved to db successfully")
     public void checkCreatedDelegation(String institutionFromId, String institutionToId, String productId) {
         final InstitutionEntity fromInstitution = institutionRepository.findById(institutionFromId).orElseThrow();

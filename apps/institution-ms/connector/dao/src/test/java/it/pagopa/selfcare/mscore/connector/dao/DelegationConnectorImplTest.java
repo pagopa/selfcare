@@ -320,11 +320,12 @@ class DelegationConnectorImplTest {
         delegationEntity.setFrom("from");
         delegationEntity.setTo("to");
         delegationEntity.setProductId("prod-io");
+        delegationEntity.setType(DelegationType.PT);
         delegationEntity.setStatus(DelegationState.ACTIVE);
         delegationEntity.setIsTest(true);
         ArgumentCaptor<Update> updateCaptor = ArgumentCaptor.forClass(Update.class);
         when(delegationRepository.findAndModify(any(), updateCaptor.capture(), any(), any())).thenReturn(delegationEntity);
-        Delegation delegation = delegationConnectorImpl.findAndActivate(delegationEntity.getFrom(), delegationEntity.getTo(), delegationEntity.getProductId(), delegationEntity.getIsTest());
+        Delegation delegation = delegationConnectorImpl.findAndActivate(delegationEntity.getFrom(), delegationEntity.getTo(), delegationEntity.getProductId(), delegationEntity.getType(), delegationEntity.getIsTest());
         Update update = updateCaptor.getValue();
         Document updateDoc = update.getUpdateObject();
 
@@ -341,6 +342,7 @@ class DelegationConnectorImplTest {
         assertEquals("from", queryCaptor.getValue().getQueryObject().getString("from"));
         assertEquals("to", queryCaptor.getValue().getQueryObject().getString("to"));
         assertEquals("prod-io", queryCaptor.getValue().getQueryObject().getString("productId"));
+        assertEquals(DelegationType.PT, queryCaptor.getValue().getQueryObject().get("type"));
     }
 
     @Test
@@ -350,10 +352,11 @@ class DelegationConnectorImplTest {
         delegationEntity.setFrom("from");
         delegationEntity.setTo("to");
         delegationEntity.setProductId("prod-io");
+        delegationEntity.setType(DelegationType.EA);
         delegationEntity.setStatus(DelegationState.ACTIVE);
         ArgumentCaptor<Update> updateCaptor = ArgumentCaptor.forClass(Update.class);
         when(delegationRepository.findAndModify(any(), updateCaptor.capture(), any(), any())).thenReturn(delegationEntity);
-        Delegation delegation = delegationConnectorImpl.findAndActivate(delegationEntity.getFrom(), delegationEntity.getTo(), delegationEntity.getProductId(), delegationEntity.getIsTest());
+        Delegation delegation = delegationConnectorImpl.findAndActivate(delegationEntity.getFrom(), delegationEntity.getTo(), delegationEntity.getProductId(), delegationEntity.getType(), delegationEntity.getIsTest());
         Update update = updateCaptor.getValue();
         Document updateDoc = update.getUpdateObject();
 
@@ -367,6 +370,7 @@ class DelegationConnectorImplTest {
                 queryCaptor.capture(), any(), any(), Mockito.eq(DelegationEntity.class));
         assertEquals("from", queryCaptor.getValue().getQueryObject().getString("from"));
         assertEquals("to", queryCaptor.getValue().getQueryObject().getString("to"));
+        assertEquals(DelegationType.EA, queryCaptor.getValue().getQueryObject().get("type"));
     }
 
     @Test
