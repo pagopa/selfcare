@@ -111,12 +111,14 @@ class TenantDelegationAggregationIntegrationTest {
         mongoTemplate.getCollection(DelegationConnectorImpl.COLLECTION_DELEGATIONS)
                 .insertOne(new org.bson.Document("_id", "legacy-absent")
                         .append("productId", "prod-a")
+                        .append("type", "PT")
                         .append("status", "ACTIVE")
                         .append("createdAt", "2025-01-03T00:00:00Z"));
         mongoTemplate.getCollection(DelegationConnectorImpl.COLLECTION_DELEGATIONS)
                 .insertOne(new org.bson.Document("_id", "legacy-null")
                         .append("tenantId", null)
                         .append("productId", "prod-b")
+                        .append("type", "PT")
                         .append("status", "ACTIVE")
                         .append("createdAt", "2025-01-04T00:00:00Z"));
 
@@ -677,6 +679,7 @@ class TenantDelegationAggregationIntegrationTest {
         entity.setProductId(productId);
         entity.setCreatedAt(OffsetDateTime.parse(createdAt));
         entity.setStatus(ACTIVE);
+        entity.setType(DelegationType.PT);
         return entity;
     }
 
