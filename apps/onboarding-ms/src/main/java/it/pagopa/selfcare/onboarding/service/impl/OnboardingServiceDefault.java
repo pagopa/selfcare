@@ -244,7 +244,7 @@ public class OnboardingServiceDefault implements OnboardingService {
                         getProductByOnboarding(onboarding)
                                 .onItem().transformToUni(product ->
                                         validationHelper.verifyAlreadyOnboardingForProductAndProductParent(
-                                                onboarding.getInstitution(), product.getProductId(), product.getParentId()))
+                                                onboarding.getInstitution(), product))
                                 .replaceWith(onboarding))
             .onItem().call(onboarding ->
                     queryHelper.updateApproverUserUuid(onboardingId, approveRequest))
@@ -526,7 +526,7 @@ public class OnboardingServiceDefault implements OnboardingService {
         onboarding.setCreatedAt(LocalDateTime.now());
         return admission
                 .onItem().call(admitted -> validationHelper.verifyAlreadyOnboarding(onboarding.getInstitution(),
-                        admitted.product().getProductId(), admitted.product().getParentId(), isAggregatesIncrement))
+                        admitted.product(), isAggregatesIncrement))
                 .onItem().transformToUni(admitted ->
                         handleOnboarding(onboarding, userRequests, aggregates, admitted, userRequester));
     }
@@ -588,7 +588,7 @@ public class OnboardingServiceDefault implements OnboardingService {
 
     private Uni<ProductResponse> verifyExistingOnboardingForImport(Onboarding onboarding, ProductResponse product) {
         return validationHelper.verifyAlreadyOnboardingForProductAndProductParent(
-                        onboarding.getInstitution(), product.getProductId(), product.getParentId())
+                        onboarding.getInstitution(), product)
                 .replaceWith(product)
                 .onFailure(ResourceConflictException.class)
                 .recoverWithUni(throwable -> validationHelper.handleConflictForImport(onboarding, product));
@@ -699,7 +699,7 @@ public class OnboardingServiceDefault implements OnboardingService {
                         ? validationHelper.verifyOnboardingNotExistForProductAndProductParent(
                                         onboarding, product.getProductId(), product.getParentId())
                                 : validationHelper.verifyAlreadyOnboardingForProductAndProductParent(
-                                        onboarding.getInstitution(), product.getProductId(), product.getParentId()));
+                                        onboarding.getInstitution(), product));
     }
 
     private Uni<Onboarding> triggerOrchestrationIfEnabled(Onboarding onboarding) {
