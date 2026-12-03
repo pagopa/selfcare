@@ -37,6 +37,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.OffsetDateTime;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -110,6 +111,7 @@ public class InstitutionController {
         CustomExceptionMessage.setCustomMessage(GenericError.GET_INSTITUTION_BY_ID_ERROR);
 
         List<Institution> institutions = institutionService.getInstitutions(taxCode, subunitCode, origin, originId, productId, enableSubunits);
+        institutionService.computeDelegationFlag(institutions);
         InstitutionsResponse institutionsResponse = new InstitutionsResponse();
         institutionsResponse.setInstitutions(institutions.stream()
                 .map(institution -> institutionResourceMapper.toInstitutionResponseWithType(institution, productId))
@@ -150,7 +152,7 @@ public class InstitutionController {
         Institution saved = institutionService.createInstitutionFromIpa(institutionFromIpaPost.getTaxCode(),
                 institutionFromIpaPost.getSubunitType(), institutionFromIpaPost.getSubunitCode(), geographicTaxonomies,
                 institutionFromIpaPost.getSupportEmail(), institutionFromIpaPost.getSupportPhone(), additionalInfoForIpa);
-        return ResponseEntity.status(HttpStatus.CREATED).body(institutionResourceMapper.toInstitutionResponse(saved));
+        return ResponseEntity.status(HttpStatus.CREATED).body(toInstitutionResponse(saved));
     }
 
     /**
@@ -169,7 +171,7 @@ public class InstitutionController {
     public ResponseEntity<InstitutionResponse> createInstitutionFromAnac(@RequestBody @Valid InstitutionRequest institution) {
         CustomExceptionMessage.setCustomMessage(GenericError.CREATE_INSTITUTION_ERROR);
         Institution saved = institutionService.createInstitutionFromAnac(institutionResourceMapper.toInstitution(institution));
-        return ResponseEntity.status(HttpStatus.CREATED).body(institutionResourceMapper.toInstitutionResponse(saved));
+        return ResponseEntity.status(HttpStatus.CREATED).body(toInstitutionResponse(saved));
     }
 
     /**
@@ -188,7 +190,7 @@ public class InstitutionController {
     public ResponseEntity<InstitutionResponse> createInstitutionFromIvass(@RequestBody @Valid InstitutionRequest institution) {
         CustomExceptionMessage.setCustomMessage(GenericError.CREATE_INSTITUTION_ERROR);
         Institution saved = institutionService.createInstitutionFromIvass(institutionResourceMapper.toInstitution(institution));
-        return ResponseEntity.status(HttpStatus.CREATED).body(institutionResourceMapper.toInstitutionResponse(saved));
+        return ResponseEntity.status(HttpStatus.CREATED).body(toInstitutionResponse(saved));
     }
 
     /**
@@ -208,7 +210,7 @@ public class InstitutionController {
         CustomExceptionMessage.setCustomMessage(GenericError.CREATE_INSTITUTION_ERROR);
 
         Institution saved = institutionService.createInstitutionFromPda(institutionResourceMapper.toInstitution(institutionRequest), institutionRequest.getInjectionInstitutionType());
-        return ResponseEntity.status(HttpStatus.CREATED).body(institutionResourceMapper.toInstitutionResponse(saved));
+        return ResponseEntity.status(HttpStatus.CREATED).body(toInstitutionResponse(saved));
     }
 
     /**
@@ -228,7 +230,7 @@ public class InstitutionController {
         CustomExceptionMessage.setCustomMessage(GenericError.CREATE_INSTITUTION_ERROR);
 
         Institution saved = institutionService.createInstitutionFromInfocamere(institutionResourceMapper.toInstitution(institutionRequest));
-        return ResponseEntity.status(HttpStatus.CREATED).body(institutionResourceMapper.toInstitutionResponse(saved));
+        return ResponseEntity.status(HttpStatus.CREATED).body(toInstitutionResponse(saved));
     }
 
     /**
@@ -250,7 +252,7 @@ public class InstitutionController {
 
         CustomExceptionMessage.setCustomMessage(GenericError.CREATE_INSTITUTION_ERROR);
         Institution saved = institutionService.createInstitutionByExternalId(externalId);
-        return ResponseEntity.status(HttpStatus.CREATED).body(institutionResourceMapper.toInstitutionResponse(saved));
+        return ResponseEntity.status(HttpStatus.CREATED).body(toInstitutionResponse(saved));
     }
 
     /**
@@ -268,7 +270,7 @@ public class InstitutionController {
     public ResponseEntity<InstitutionResponse> createInstitution(@RequestBody @Valid InstitutionRequest institution) {
         CustomExceptionMessage.setCustomMessage(GenericError.CREATE_INSTITUTION_ERROR);
         Institution saved = institutionService.createInstitution(institutionResourceMapper.toInstitution(institution));
-        return ResponseEntity.status(HttpStatus.CREATED).body(institutionResourceMapper.toInstitutionResponse(saved));
+        return ResponseEntity.status(HttpStatus.CREATED).body(toInstitutionResponse(saved));
     }
 
     /**
@@ -290,7 +292,7 @@ public class InstitutionController {
                                                                     @RequestBody @Valid InstitutionRequest institution) {
         CustomExceptionMessage.setCustomMessage(GenericError.CREATE_INSTITUTION_ERROR);
         Institution saved = institutionService.createInstitution(institutionResourceMapper.toInstitution(institution));
-        return ResponseEntity.ok(institutionResourceMapper.toInstitutionResponse(saved));
+        return ResponseEntity.ok(toInstitutionResponse(saved));
     }
 
     /**
@@ -310,7 +312,7 @@ public class InstitutionController {
                                                                    Authentication authentication) {
         CustomExceptionMessage.setCustomMessage(GenericError.CREATE_INSTITUTION_ERROR);
         Institution saved = institutionService.createPgInstitution(request.getTaxId(), request.getDescription(), request.getIstatCode(), request.isExistsInRegistry(), (SelfCareUser) authentication.getPrincipal());
-        return ResponseEntity.status(HttpStatus.CREATED).body(institutionResourceMapper.toInstitutionResponse(saved));
+        return ResponseEntity.status(HttpStatus.CREATED).body(toInstitutionResponse(saved));
     }
 
     /**
@@ -365,7 +367,7 @@ public class InstitutionController {
         CustomExceptionMessage.setCustomMessage(GenericError.PUT_INSTITUTION_ERROR);
         SelfCareUser selfCareUser = (SelfCareUser) authentication.getPrincipal();
         Institution saved = institutionService.updateInstitution(institutionId, institutionResourceMapper.toInstitutionUpdate(institutionPut), selfCareUser.getId());
-        return ResponseEntity.ok().body(institutionResourceMapper.toInstitutionResponse(saved));
+        return ResponseEntity.ok().body(toInstitutionResponse(saved));
     }
 
     /**
@@ -398,7 +400,7 @@ public class InstitutionController {
         
         return ResponseEntity
                 .status(HttpStatus.valueOf(Integer.parseInt(httpStatus.toString())))
-                .body(institutionResourceMapper.toInstitutionResponse(institution));
+                .body(toInstitutionResponse(institution));
     }
 
     @ResponseStatus(HttpStatus.NO_CONTENT)
@@ -453,6 +455,7 @@ public class InstitutionController {
                                                                        @RequestParam(value = "productId", required = false) String productId) {
         CustomExceptionMessage.setCustomMessage(GenericError.GET_INSTITUTION_BY_ID_ERROR);
         Institution institution = institutionService.retrieveInstitutionById(id);
+        institutionService.computeDelegationFlag(Collections.singletonList(institution));
         InstitutionResponse institutionResponse = institutionResourceMapper.toInstitutionResponseWithType(institution, productId);
         institutionResponse.setLogo(institutionService.getLogo(id));
         return ResponseEntity.ok().body(institutionResponse);
@@ -577,6 +580,11 @@ public class InstitutionController {
         log.debug("getInstitutionBrokers result = {}", result);
         log.trace("getInstitutionBrokers end");
         return result;
+    }
+
+    private InstitutionResponse toInstitutionResponse(Institution institution) {
+        institutionService.computeDelegationFlag(Collections.singletonList(institution));
+        return institutionResourceMapper.toInstitutionResponse(institution);
     }
 
 }

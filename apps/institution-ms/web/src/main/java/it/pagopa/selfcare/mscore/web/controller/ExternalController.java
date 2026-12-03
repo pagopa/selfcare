@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import it.pagopa.selfcare.mscore.constant.RelationshipState;
 import it.pagopa.selfcare.mscore.core.ExternalService;
+import it.pagopa.selfcare.mscore.core.InstitutionService;
 import it.pagopa.selfcare.mscore.model.institution.GeographicTaxonomies;
 import it.pagopa.selfcare.mscore.model.institution.Institution;
 import it.pagopa.selfcare.mscore.model.institution.Onboarding;
@@ -22,6 +23,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -34,10 +36,14 @@ import static it.pagopa.selfcare.mscore.constant.GenericError.*;
 public class ExternalController {
 
     private final ExternalService externalService;
+    private final InstitutionService institutionService;
     private final InstitutionResourceMapper institutionResourceMapper;
 
-    public ExternalController(ExternalService externalService, InstitutionResourceMapper institutionResourceMapper) {
+    public ExternalController(ExternalService externalService,
+                              InstitutionService institutionService,
+                              InstitutionResourceMapper institutionResourceMapper) {
         this.externalService = externalService;
+        this.institutionService = institutionService;
         this.institutionResourceMapper = institutionResourceMapper;
     }
 
@@ -58,6 +64,7 @@ public class ExternalController {
                                                                @PathVariable("externalId") String externalId) {
         CustomExceptionMessage.setCustomMessage(GET_INSTITUTION_BY_EXTERNAL_ID_ERROR);
         Institution institution = externalService.getInstitutionByExternalId(externalId);
+        institutionService.computeDelegationFlag(Collections.singletonList(institution));
         return ResponseEntity.ok().body(institutionResourceMapper.toInstitutionResponse(institution));
     }
 
@@ -148,6 +155,7 @@ public class ExternalController {
                                                                                   @RequestParam("ids") List<String> ids) {
         CustomExceptionMessage.setCustomMessage(GET_INSTITUTION_BY_ID_ERROR);
         List<Institution> institutions = externalService.retrieveInstitutionByIds(ids);
+        institutionService.computeDelegationFlag(institutions);
         return ResponseEntity.ok().body(institutions.stream()
                 .map(institutionResourceMapper::toInstitutionResponse)
                 .collect(Collectors.toList()));
