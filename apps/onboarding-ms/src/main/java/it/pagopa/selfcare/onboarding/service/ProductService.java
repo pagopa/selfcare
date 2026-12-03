@@ -31,6 +31,9 @@ public interface ProductService {
     return getRequiredDocuments(productId, institutionType, origin);
   }
 
+  /** Reads the product regardless of its validity phase (e.g. phase-out products are returned). */
+  Uni<ProductResponse> getProduct(String productId);
+
   Uni<ProductResponse> getValidProduct(String productId);
 
   Uni<ProductResponse> getValidProduct(String productId, String tenantId);

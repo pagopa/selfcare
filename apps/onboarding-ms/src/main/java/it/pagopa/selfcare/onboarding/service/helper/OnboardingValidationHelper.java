@@ -404,6 +404,28 @@ public class OnboardingValidationHelper {
                 });
     }
 
+    /**
+     * Active onboardings that prevent a new onboarding of {@code institutionType}: the same ones
+     * {@link #verifyOnboarding} finds, or none when the product compatibility matrix allows it.
+     * Without an institution type, or when the product is unknown, every active onboarding blocks.
+     */
+    public Uni<List<OnboardingResponse>> findBlockingOnboardings(
+            String taxCode, String subunitCode, String origin, String originId,
+            OnboardingStatus status, String productId, InstitutionType institutionType) {
+        return verifyOnboarding(taxCode, subunitCode, origin, originId, status, productId, institutionType)
+                .onItem().transformToUni(active -> {
+                    if (active.isEmpty() || Objects.isNull(institutionType)) {
+                        return Uni.createFrom().item(active);
+                    }
+                    return productService.getProduct(productId)
+                            .onFailure(ResourceNotFoundException.class).recoverWithNull()
+                            .onItem().transform(product ->
+                                    isBlockedByActiveOnboardings(active, institutionType, product)
+                                            ? active
+                                            : List.<OnboardingResponse>of());
+                });
+    }
+
     // -------------------------------------------------------------------------
     // Private helpers
     // -------------------------------------------------------------------------

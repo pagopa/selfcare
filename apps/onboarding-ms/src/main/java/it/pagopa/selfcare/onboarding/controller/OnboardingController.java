@@ -18,6 +18,7 @@ import it.pagopa.selfcare.onboarding.entity.CheckManagerResponse;
 import it.pagopa.selfcare.onboarding.entity.Onboarding;
 import it.pagopa.selfcare.onboarding.entity.OnboardingAggregationImportRequest;
 import it.pagopa.selfcare.onboarding.entity.UserRequester;
+import it.pagopa.selfcare.onboarding.exception.InvalidRequestException;
 import it.pagopa.selfcare.onboarding.exception.ResourceNotFoundException;
 import it.pagopa.selfcare.onboarding.exception.model.Problem;
 import it.pagopa.selfcare.onboarding.mapper.OnboardingMapper;
@@ -656,11 +657,8 @@ public class OnboardingController {
                                                        @QueryParam("originId") String originId,
                                                        @QueryParam("subunitCode") String subunitCode,
                                                        @QueryParam("institutionType") String institutionType) {
-        InstitutionType institutionTypeEnum = null;
-        if (institutionType != null && !institutionType.isEmpty()) {
-            institutionTypeEnum = InstitutionType.valueOf(institutionType);
-        }
-        return onboardingService.verifyOnboarding(taxCode, subunitCode, origin, originId, OnboardingStatus.COMPLETED, productId, institutionTypeEnum)
+        return onboardingService.verifyOnboarding(taxCode, subunitCode, origin, originId,
+                        OnboardingStatus.COMPLETED, productId, parseInstitutionType(institutionType))
                 .onItem().transform(onboardingList -> {
                     if (onboardingList.isEmpty()) {
                         throw new ResourceNotFoundException(CustomError.INSTITUTION_NOT_ONBOARDED_BY_FILTERS.getMessage(),
@@ -669,6 +667,18 @@ public class OnboardingController {
                         return Response.status(HttpStatus.SC_NO_CONTENT).build();
                     }
                 });
+    }
+
+    private static InstitutionType parseInstitutionType(String institutionType) {
+        if (institutionType == null || institutionType.isEmpty()) {
+            return null;
+        }
+        try {
+            return InstitutionType.valueOf(institutionType);
+        } catch (IllegalArgumentException e) {
+            throw new InvalidRequestException(CustomError.ONBOARDING_INFO_FILTERS_ERROR.getMessage(),
+                    CustomError.ONBOARDING_INFO_FILTERS_ERROR.getCode());
+        }
     }
 
     @Operation(
