@@ -13,6 +13,7 @@ import it.pagopa.selfcare.onboarding.common.PartyRole;
 import it.pagopa.selfcare.onboarding.common.ProductId;
 import it.pagopa.selfcare.onboarding.controller.request.AggregateInstitutionRequest;
 import it.pagopa.selfcare.onboarding.controller.request.UserRequest;
+import it.pagopa.selfcare.onboarding.controller.response.InstitutionResponse;
 import it.pagopa.selfcare.onboarding.controller.response.OnboardingResponse;
 import it.pagopa.selfcare.onboarding.entity.Billing;
 import it.pagopa.selfcare.onboarding.entity.Institution;
@@ -22,6 +23,7 @@ import it.pagopa.selfcare.onboarding.exception.*;
 import it.pagopa.selfcare.onboarding.mapper.InstitutionMapper;
 import it.pagopa.selfcare.onboarding.mapper.OnboardingMapper;
 import it.pagopa.selfcare.onboarding.repository.OnboardingRepository;
+import it.pagopa.selfcare.onboarding.util.InstitutionTypeCompatibility;
 import it.pagopa.selfcare.onboarding.util.QueryUtils;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -409,21 +411,33 @@ public class OnboardingValidationHelper {
     private Uni<Boolean> checkIfAlreadyOnboardingAndValidateAllowedProductList(
             Institution institution, String productId) {
         return validateAllowedProductList(institution.getTaxCode(), institution.getSubunitCode(), productId)
-                .flatMap(ignored -> {
+                .flatMap(product -> {
                     String origin = institution.getOrigin() != null ? institution.getOrigin().getValue() : null;
                     return verifyOnboarding(institution.getTaxCode(), institution.getSubunitCode(),
                                     origin, institution.getOriginId(), COMPLETED, productId, institution.getInstitutionType())
-                            .flatMap(responses -> handleOnboardingResponses(responses, productId, institution.getTaxCode()));
+                            .flatMap(responses -> handleOnboardingResponses(responses, productId, institution, product));
                 });
     }
 
-    private Uni<Boolean> handleOnboardingResponses(List<OnboardingResponse> responses,
-                                                    String productId, String taxCode) {
+    private Uni<Boolean> handleOnboardingResponses(List<OnboardingResponse> responses, String productId,
+                                                    Institution institution, ProductResponse product) {
         if (responses.isEmpty()) return Uni.createFrom().item(Boolean.TRUE);
         if (isProductIoWithoutReferenceOnboarding(productId, responses)) return Uni.createFrom().item(Boolean.TRUE);
+        if (!isBlockedByActiveOnboardings(responses, institution.getInstitutionType(), product)) {
+            return Uni.createFrom().item(Boolean.TRUE);
+        }
         return Uni.createFrom().failure(new ResourceConflictException(
-                String.format(PRODUCT_ALREADY_ONBOARDED.getMessage(), productId, taxCode),
+                String.format(PRODUCT_ALREADY_ONBOARDED.getMessage(), productId, institution.getTaxCode()),
                 PRODUCT_ALREADY_ONBOARDED.getCode()));
+    }
+
+    private boolean isBlockedByActiveOnboardings(List<OnboardingResponse> active,
+                                                  InstitutionType candidate, ProductResponse product) {
+        List<String> activeTypes = active.stream()
+                .map(r -> Optional.ofNullable(r.getInstitution()).map(InstitutionResponse::getInstitutionType).orElse(null))
+                .toList();
+        String candidateType = Optional.ofNullable(candidate).map(Enum::name).orElse(null);
+        return InstitutionTypeCompatibility.of(product).isBlockedBy(activeTypes, candidateType);
     }
 
     private boolean isProductIoWithoutReferenceOnboarding(String productId, List<OnboardingResponse> responses) {
@@ -453,20 +467,19 @@ public class OnboardingValidationHelper {
                 });
     }
 
-    private Uni<Boolean> validateAllowedProductList(String taxCode, String subunitCode, String productId) {
+    private Uni<ProductResponse> validateAllowedProductList(String taxCode, String subunitCode, String productId) {
         return validateAllowedProductList(taxCode, subunitCode, productId, null);
     }
 
-    private Uni<Boolean> validateAllowedProductList(String taxCode, String subunitCode,
-                                                    String productId, String tenantId) {
+    private Uni<ProductResponse> validateAllowedProductList(String taxCode, String subunitCode,
+                                                            String productId, String tenantId) {
         log.info("Validating allowed map for: taxCode {}, subunitCode {}, product {}", taxCode, subunitCode, productId);
         Uni<ProductResponse> productUni = Objects.isNull(tenantId)
                 ? productService.getValidProduct(productId)
                 : productService.getValidProduct(productId, tenantId);
         return productUni
-                .onItem().transform(product -> isProductEnabledOrTaxCodeAllowed(product, taxCode))
-                .onItem().transformToUni(allowed -> Boolean.TRUE.equals(allowed)
-                        ? Uni.createFrom().item(Boolean.TRUE)
+                .onItem().transformToUni(product -> isProductEnabledOrTaxCodeAllowed(product, taxCode)
+                        ? Uni.createFrom().item(product)
                         : Uni.createFrom().failure(new OnboardingNotAllowedException(
                                 String.format(ONBOARDING_NOT_ALLOWED_ERROR_MESSAGE_TEMPLATE.getMessage(), taxCode, productId),
                                 DEFAULT_ERROR.getCode())));
