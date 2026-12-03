@@ -35,8 +35,11 @@ import org.springframework.test.context.ContextConfiguration;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import static it.pagopa.selfcare.mscore.constant.GenericError.CREATE_DELEGATION_ERROR;
 import static org.junit.jupiter.api.Assertions.*;
@@ -51,6 +54,7 @@ class DelegationConnectorImplTest {
 
     public static final int PAGE_SIZE = 0;
     public static final int MAX_PAGE_SIZE = 100;
+    private static final Document VISIBLE_TYPES_FILTER = new Document("$in", DelegationType.VISIBLE_TYPES);
     static Institution dummyInstitution;
 
     static {
@@ -177,6 +181,8 @@ class DelegationConnectorImplTest {
                 delegationEntity.getTo(), delegationEntity.getProductId(), null, null, Order.NONE, PAGE_SIZE, MAX_PAGE_SIZE);
 
         //Then
+        verify(delegationRepository).find(queryCaptor.capture(), any(Pageable.class), eq(DelegationEntity.class));
+        assertTrue(valuesOf(queryCaptor.getValue().getQueryObject(), "type").contains(VISIBLE_TYPES_FILTER));
         assertNotNull(response);
         assertFalse(response.isEmpty());
         Delegation actual = response.get(0);
@@ -410,7 +416,9 @@ class DelegationConnectorImplTest {
         DelegationWithPagination response = delegationConnectorImpl.findAndCount(createDelegationParameters(delegationEntity.getFrom(),
                 delegationEntity.getTo(), delegationEntity.getProductId(), null, null, Order.NONE, PAGE_SIZE, MAX_PAGE_SIZE));
         verify(mongoTemplate).count(queryCaptor.capture(), eq(DelegationEntity.class));
-        assertTrue(queryCaptor.getValue().getQueryObject().toJson().contains("\"tenantId\": \"AR\""));
+        Document countQuery = queryCaptor.getValue().getQueryObject();
+        assertTrue(valuesOf(countQuery, "tenantId").contains("AR"));
+        assertTrue(valuesOf(countQuery, "type").contains(VISIBLE_TYPES_FILTER));
 
         //Then
         assertNotNull(response);
@@ -523,6 +531,11 @@ class DelegationConnectorImplTest {
                 aggregationCaptor.capture(), anyString(), any(Class.class));
         assertJoinPipelineScopesBothSides(aggregationCaptor.getAllValues().get(0), "from", "AR");
         assertJoinPipelineScopesBothSides(aggregationCaptor.getAllValues().get(1), "to", "AR");
+        aggregationCaptor.getAllValues().forEach(aggregation -> {
+            List<Object> typeFilters = valuesOf(aggregation.toPipeline(Aggregation.DEFAULT_CONTEXT).get(0), "type");
+            assertTrue(typeFilters.contains(VISIBLE_TYPES_FILTER));
+            assertTrue(typeFilters.contains(DelegationType.EA));
+        });
 
         assertEquals(2, delegators.size());
         assertEquals(2, delegates.size());
@@ -655,6 +668,8 @@ class DelegationConnectorImplTest {
       eq("Delegations"),
       eq(DelegationCount.class));
     assertFirstStageScopesTenant(aggregationCaptor.getValue());
+    assertTrue(valuesOf(aggregationCaptor.getValue().toPipeline(Aggregation.DEFAULT_CONTEXT).get(0), "type")
+            .contains(VISIBLE_TYPES_FILTER));
 
     assertEquals(2, result.size());
 
@@ -705,6 +720,21 @@ class DelegationConnectorImplTest {
     Document firstStage = aggregation.toPipeline(Aggregation.DEFAULT_CONTEXT).get(0);
     assertTrue(firstStage.containsKey("$match"));
   assertTrue(firstStage.get("$match", Document.class).toString().contains("tenantId"));
+  }
+
+  private static List<Object> valuesOf(Object node, String key) {
+    List<Object> values = new ArrayList<>();
+    if (node instanceof Map<?, ?> map) {
+      map.forEach((k, v) -> {
+        if (key.equals(k)) {
+          values.add(v);
+        }
+        values.addAll(valuesOf(v, key));
+      });
+    } else if (node instanceof Collection<?> collection) {
+      collection.forEach(v -> values.addAll(valuesOf(v, key)));
+    }
+    return values;
   }
 
   private void assertJoinPipelineScopesBothSides(
