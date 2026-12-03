@@ -17,6 +17,7 @@ import it.pagopa.selfcare.onboarding.entity.Institution;
 import it.pagopa.selfcare.onboarding.entity.Onboarding;
 import it.pagopa.selfcare.onboarding.exception.InvalidRequestException;
 import it.pagopa.selfcare.onboarding.exception.ResourceConflictException;
+import it.pagopa.selfcare.onboarding.exception.ResourceNotFoundException;
 import it.pagopa.selfcare.onboarding.repository.OnboardingRepository;
 import it.pagopa.selfcare.onboarding.service.ProductService;
 import it.pagopa.selfcare.onboarding.util.ErrorMessage;
@@ -261,6 +262,57 @@ class OnboardingValidationHelperTest {
         } else {
             subscriber.assertCompleted();
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {
+            "NONE,PSP,TSP,1",
+            "PSP-TSP,PSP,TSP,0",
+            "PSP-TSP,PSP,PSP,1",
+            "PSP-TSP,PSP|TSP,PSP,2",
+            "PSP-TSP,PSP|TSP,PA,2",
+            "PSP-TSP,NIL,TSP,1",
+            "PSP-TSP,PSP,NIL,1"
+    }, nullValues = "NIL")
+    void findBlockingOnboardings_appliesCompatibilityMatrix(
+            String matrix, String activeTypes, String requestedType, int blocking) {
+        ProductResponse product = productWithFlag(false);
+        product.setCompatibleInstitutionTypes(List.of(java.util.Arrays.stream(matrix.split("-"))
+                .filter(type -> !"NONE".equals(type))
+                .map(org.openapi.quarkus.product_json.model.InstitutionType::valueOf)
+                .toList()));
+        Mockito.when(productService.getProduct(PRODUCT_ID)).thenReturn(Uni.createFrom().item(product));
+        mockActiveOnboardings(activeTypes == null ? "NULL" : activeTypes);
+
+        List<?> result = findBlocking(requestedType == null ? null : InstitutionType.valueOf(requestedType));
+
+        assertEquals(blocking, result.size());
+        Mockito.verify(productService, Mockito.times(requestedType == null ? 0 : 1)).getProduct(PRODUCT_ID);
+    }
+
+    @Test
+    void findBlockingOnboardings_withoutActiveOnboardingsDoesNotLoadProduct() {
+        ReactivePanacheQuery<?> query = Mockito.mock(ReactivePanacheQuery.class);
+        Mockito.doReturn(Multi.createFrom().empty()).when(query).stream();
+        Mockito.doReturn(query).when(onboardingRepository).find(Mockito.any(org.bson.Document.class));
+
+        assertEquals(0, findBlocking(InstitutionType.TSP).size());
+        Mockito.verifyNoInteractions(productService);
+    }
+
+    @Test
+    void findBlockingOnboardings_withUnknownProductBlocksEveryActiveOnboarding() {
+        Mockito.when(productService.getProduct(PRODUCT_ID))
+                .thenReturn(Uni.createFrom().failure(new ResourceNotFoundException("not found")));
+        mockActiveOnboardings("PSP");
+
+        assertEquals(1, findBlocking(InstitutionType.TSP).size());
+    }
+
+    private List<?> findBlocking(InstitutionType requestedType) {
+        return helper.findBlockingOnboardings("taxCode", null, null, null,
+                        it.pagopa.selfcare.onboarding.common.OnboardingStatus.COMPLETED, PRODUCT_ID, requestedType)
+                .await().indefinitely();
     }
 
     private void mockProduct(String[] matrixTypes) {

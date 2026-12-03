@@ -438,7 +438,8 @@ public class OnboardingServiceDefault implements OnboardingService {
     public Uni<List<OnboardingResponse>> verifyOnboarding(String taxCode, String subunitCode, String origin,
                                                            String originId, OnboardingStatus status,
                                                            String productId, InstitutionType institutionType) {
-        return validationHelper.verifyOnboarding(taxCode, subunitCode, origin, originId, status, productId, institutionType);
+        return validationHelper.findBlockingOnboardings(
+                taxCode, subunitCode, origin, originId, status, productId, institutionType);
     }
 
     @Override
