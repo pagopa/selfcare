@@ -342,6 +342,20 @@ class OnboardingValidationHelperTest {
     }
 
     @Test
+    void verifyAlreadyOnboarding_parentPrerequisiteIgnoresTheCompatibilityMatrix() {
+        mockActiveOnboardings("PA");
+        ProductResponse parent = productWithMatrix(new String[]{"PA", "PSP"});
+        parent.setProductId(PARENT_PRODUCT_ID);
+        Mockito.when(productService.getValidProduct(PARENT_PRODUCT_ID)).thenReturn(Uni.createFrom().item(parent));
+
+        UniAssertSubscriber<Void> subscriber = helper
+                .verifyAlreadyOnboarding(institutionWithTaxCode(), productWithParent(), false)
+                .subscribe().withSubscriber(UniAssertSubscriber.create());
+
+        assertInstanceOf(ResourceConflictException.class, subscriber.assertFailed().getFailure());
+    }
+
+    @Test
     void verifyAlreadyOnboarding_aggregatesIncrementIgnoresTheConflict() {
         mockActiveOnboardings("PSP");
 
