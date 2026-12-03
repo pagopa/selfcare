@@ -3,7 +3,11 @@ package it.pagopa.selfcare.onboarding.service.helper;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
+import io.quarkus.mongodb.panache.reactive.ReactivePanacheQuery;
+import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
+import io.smallrye.mutiny.Multi;
+import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.helpers.test.UniAssertSubscriber;
 import it.pagopa.selfcare.onboarding.common.InstitutionType;
 import it.pagopa.selfcare.onboarding.common.PartyRole;
@@ -12,10 +16,16 @@ import it.pagopa.selfcare.onboarding.entity.Billing;
 import it.pagopa.selfcare.onboarding.entity.Institution;
 import it.pagopa.selfcare.onboarding.entity.Onboarding;
 import it.pagopa.selfcare.onboarding.exception.InvalidRequestException;
+import it.pagopa.selfcare.onboarding.exception.ResourceConflictException;
+import it.pagopa.selfcare.onboarding.repository.OnboardingRepository;
+import it.pagopa.selfcare.onboarding.service.ProductService;
 import it.pagopa.selfcare.onboarding.util.ErrorMessage;
 import jakarta.inject.Inject;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.Mockito;
 import org.openapi.quarkus.product_json.model.Features;
 import org.openapi.quarkus.product_json.model.ProductResponse;
 
@@ -26,6 +36,12 @@ class OnboardingValidationHelperTest {
 
     @Inject
     OnboardingValidationHelper helper;
+
+    @InjectMock
+    ProductService productService;
+
+    @InjectMock
+    OnboardingRepository onboardingRepository;
 
     @Test
     void verifySameUserManagerAndDelegate_flagTrue_skipsValidation() {
@@ -211,6 +227,65 @@ class OnboardingValidationHelperTest {
 
         InvalidRequestException ex = assertInstanceOf(InvalidRequestException.class, failure);
         assertEquals(ErrorMessage.RECIPIENT_CODE_REQUIRED.getCode(), ex.getCode());
+    }
+
+    // -------------------------------------------------------------------------
+    // Duplicate check with the compatibleInstitutionTypes matrix
+    // -------------------------------------------------------------------------
+
+    @ParameterizedTest
+    @CsvSource(value = {
+            "NONE,PSP,TSP,true",
+            "PSP-TSP,PSP,TSP,false",
+            "PSP-TSP,TSP,PSP,false",
+            "PSP-TSP,PSP,PSP,true",
+            "PSP-TSP,PSP,PA,true",
+            "PSP-TSP,PSP|TSP,PSP,true",
+            "PSP-TSP,NULL,TSP,true",
+            "PSP-PA,PSP,TSP,true",
+            "NONE,PSP,PSP,true"
+    }, nullValues = "NIL")
+    void verifyAlreadyOnboarding_appliesCompatibilityMatrix(
+            String matrix, String activeTypes, String newType, boolean conflict) {
+        mockProduct("NONE".equals(matrix) ? null : matrix.split("-"));
+        mockActiveOnboardings(activeTypes);
+        Institution institution = institution(InstitutionType.valueOf(newType));
+        institution.setTaxCode("taxCode");
+
+        UniAssertSubscriber<Void> subscriber = helper
+                .verifyAlreadyOnboarding(institution, PRODUCT_ID, null, false)
+                .subscribe().withSubscriber(UniAssertSubscriber.create());
+
+        if (conflict) {
+            assertInstanceOf(ResourceConflictException.class, subscriber.assertFailed().getFailure());
+        } else {
+            subscriber.assertCompleted();
+        }
+    }
+
+    private void mockProduct(String[] matrixTypes) {
+        ProductResponse product = productWithFlag(false);
+        product.getFeatures().setEnabled(true);
+        if (matrixTypes != null) {
+            product.setCompatibleInstitutionTypes(List.of(java.util.Arrays.stream(matrixTypes)
+                    .map(org.openapi.quarkus.product_json.model.InstitutionType::valueOf)
+                    .toList()));
+        }
+        Mockito.when(productService.getValidProduct(PRODUCT_ID)).thenReturn(Uni.createFrom().item(product));
+    }
+
+    private void mockActiveOnboardings(String activeTypes) {
+        Onboarding[] active = java.util.Arrays.stream(activeTypes.split("\\|"))
+                .map(type -> {
+                    Onboarding onboarding = new Onboarding();
+                    onboarding.setInstitution(
+                            institution("NULL".equals(type) ? null : InstitutionType.valueOf(type)));
+                    return onboarding;
+                })
+                .toArray(Onboarding[]::new);
+        ReactivePanacheQuery<?> query = Mockito.mock(ReactivePanacheQuery.class);
+        Mockito.doReturn(Multi.createFrom().items(active)).when(query).stream();
+        Mockito.doReturn(query).when(onboardingRepository).find(Mockito.any(org.bson.Document.class));
     }
 
     // -------------------------------------------------------------------------
