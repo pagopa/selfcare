@@ -49,7 +49,7 @@ jobs:
           done
 
       - name: Cloud Login
-        uses: pagopa/dx/actions/csp-login@main
+        uses: pagopa/dx/actions/csp-login@ff4dd8cb711c5094db5fa09e247f62f25ffdf830 # main
 
       - name: Set Terraform Version
         id: set-terraform-version
