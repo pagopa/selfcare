@@ -51,6 +51,8 @@ public class OnboardingValidationHelper {
 
     private static final Pattern INDIVIDUAL_CF_PATTERN =
             Pattern.compile("^[A-Z]{6}\\d{2}[A-Z]\\d{2}[A-Z]\\d{3}[A-Z]$");
+    private static final List<Object> CENTRAL_ENTITY_SUBUNIT_CODES =
+            Collections.unmodifiableList(Arrays.asList(null, ""));
 
     /**
      * Institution types for which the recipient code (SDI) is never required, regardless of the
@@ -554,14 +556,33 @@ public class OnboardingValidationHelper {
 
     private Uni<List<OnboardingResponse>> findOnboardings(String taxCode, String originId, String subunitCode,
                                                             String origin, OnboardingStatus status, String productId) {
-        Map<String, Object> params = QueryUtils.createMapForInstitutionOnboardingsQueryParameter(
-                taxCode, subunitCode, origin, originId, status, productId);
+        boolean hasTaxCode = StringUtils.isNotBlank(taxCode);
+        Map<String, Object> params = getQueryParamsForInstitutionOnboarding(
+                taxCode, originId, subunitCode, origin, status, productId, hasTaxCode);
         Document query = QueryUtils.buildQuery(params);
         return onboardingRepository.find(query).stream()
                 .map(Onboarding.class::cast)
                 .map(onboardingMapper::toResponse)
                 .filter(r -> Objects.isNull(r.getReferenceOnboardingId()))
                 .collect().asList();
+    }
+
+    private static Map<String, Object> getQueryParamsForInstitutionOnboarding(
+            String taxCode, String originId, String subunitCode, String origin,
+            OnboardingStatus status, String productId, boolean hasTaxCode) {
+        Map<String, Object> params = QueryUtils.createMapForInstitutionOnboardingsQueryParameter(
+                taxCode,
+                subunitCode,
+                hasTaxCode ? null : origin,
+                hasTaxCode ? null : originId,
+                status,
+                productId);
+        if (hasTaxCode && StringUtils.isBlank(subunitCode)) {
+            params.put(
+                    QueryUtils.FieldNames.INSTITUTION_SUBUNIT_CODE,
+                    CENTRAL_ENTITY_SUBUNIT_CODES);
+        }
+        return params;
     }
 
     private boolean isAggregatorProdIo(Onboarding onboarding) {
