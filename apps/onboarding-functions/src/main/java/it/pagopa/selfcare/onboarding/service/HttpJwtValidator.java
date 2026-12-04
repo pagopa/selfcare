@@ -20,8 +20,10 @@ import java.security.KeyFactory;
 import java.security.PublicKey;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -49,6 +51,11 @@ public class HttpJwtValidator {
    * be sent immediately; otherwise it carries the caller identity built from the verified claims.
    */
   public HttpAuthorization authenticate(HttpRequestMessage<?> request, ExecutionContext context) {
+    return authenticate(request, context, null);
+  }
+
+  public HttpAuthorization authenticate(
+      HttpRequestMessage<?> request, ExecutionContext context, String functionName) {
     final String headerTenant;
     try {
       headerTenant = TenantContext.resolve(TenantContext.tenantHeader(request));
@@ -62,7 +69,22 @@ public class HttpJwtValidator {
     }
 
     try {
-      return HttpAuthorization.authorized(verifiedCaller(request, headerTenant));
+      Claims claims = verifiedClaims(request, headerTenant);
+      if (!operationAllowed(claims, functionName)) {
+        context.getLogger().warning("Service token policy violation on " + functionName);
+        if (config.serviceEnforce()) {
+          return HttpAuthorization.rejected(
+              request.createResponseBuilder(HttpStatus.FORBIDDEN).body("Forbidden").build());
+        }
+      }
+      JwtTenantClaimResolver.Resolution tokenTenant =
+          tenantClaimResolver().resolve(claims.get(JwtTenantClaimResolver.TENANT_CLAIM));
+      return HttpAuthorization.authorized(
+          CallerIdentity.fromClaims(
+              claims, tokenTenant.tenantId(),
+              tokenTenant.source() == JwtTenantClaimResolver.Source.CLAIM
+                  ? CallerIdentity.TENANT_SOURCE_CLAIM
+                  : CallerIdentity.TENANT_SOURCE_DEFAULT));
     } catch (JwtException | InvalidTenantClaimException | IllegalArgumentException exception) {
       context.getLogger().warning(() -> "Rejected request with invalid JWT: " + exception.getMessage());
       return HttpAuthorization.rejected(
@@ -74,7 +96,7 @@ public class HttpJwtValidator {
     }
   }
 
-  private CallerIdentity verifiedCaller(HttpRequestMessage<?> request, String headerTenant) {
+  private Claims verifiedClaims(HttpRequestMessage<?> request, String headerTenant) {
     String token = extractBearerToken(request);
     requireAlgorithm(token);
 
@@ -99,12 +121,39 @@ public class HttpJwtValidator {
     if (!tokenTenant.tenantId().equals(headerTenant)) {
       throw new JwtException("Tenant claim does not match tenant header");
     }
-    return CallerIdentity.fromClaims(
-        claims,
-        headerTenant,
-        tokenTenant.source() == JwtTenantClaimResolver.Source.CLAIM
-            ? CallerIdentity.TENANT_SOURCE_CLAIM
-            : CallerIdentity.TENANT_SOURCE_DEFAULT);
+    if (isServiceToken(claims)) {
+      if (!"PAGOPA".equals(claims.getIssuer())
+          || tokenTenant.source() != JwtTenantClaimResolver.Source.CLAIM) {
+        throw new JwtException("Invalid service token issuer or tenant");
+      }
+      // The expected aud is the one Auth sets: registry jwt.session.audience of the token tenant.
+      Optional<String> expected = tenantRegistry.jwtSessionAudience(tokenTenant.tenantId());
+      boolean audienceConfigured = expected.isPresent()
+          || tenantRegistry.supportedTenantIds().stream()
+              .anyMatch(tenant -> tenantRegistry.jwtSessionAudience(tenant).isPresent());
+      if (audienceConfigured) {
+        Object audience = claims.get(Claims.AUDIENCE);
+        boolean matches = expected.isPresent() && (audience instanceof String value
+            ? expected.get().equals(value)
+            : audience instanceof Collection<?> values && values.contains(expected.get()));
+        if (!matches) {
+          throw new JwtException("Unexpected service token audience");
+        }
+      }
+    }
+    return claims;
+  }
+
+  private boolean operationAllowed(Claims claims, String functionName) {
+    if (isServiceToken(claims)) {
+      return functionName != null && config.serviceAllowedOperations().contains(functionName);
+    }
+    return !"Notification".equals(functionName)
+        || (config.legacyServiceTokenEnabled() && "SPID".equals(claims.getIssuer()));
+  }
+
+  private static boolean isServiceToken(Claims claims) {
+    return "service".equals(claims.get("token_use"));
   }
 
   /**

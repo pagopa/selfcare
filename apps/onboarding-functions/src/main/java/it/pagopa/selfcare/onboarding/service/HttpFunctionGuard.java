@@ -26,7 +26,7 @@ public class HttpFunctionGuard {
    */
   public HttpAuthorization authorize(
       String functionName, HttpRequestMessage<?> request, ExecutionContext context) {
-    HttpAuthorization authorization = httpJwtValidator.authenticate(request, context);
+    HttpAuthorization authorization = httpJwtValidator.authenticate(request, context, functionName);
     if (!authorization.isRejected()) {
       functionInvocationLogger.logInvocation(functionName, authorization.caller(), request);
     }

@@ -37,6 +37,13 @@ Package `it.pagopa.selfcare.onboarding` (`apps/onboarding-functions/src/main/jav
 
 All HTTP triggers use `authLevel = FUNCTION` and pass through `HttpFunctionGuard.authorize`: function key, `X-Tenant-Id` header (missing/unsupported tenant: 400) and an RS256 JWT verified by `HttpJwtValidator` (invalid: 401).
 
+Auth service tokens additionally require `iss=PAGOPA`, explicit matching `tenant_id`
+and the audience configured for that tenant. The function-name allowlist defaults to
+`Notification`: violations are logged, or return `403` with `SERVICE_TOKEN_ENFORCE=true`.
+In enforcement mode `Notification` requires a service token, with a temporary SPID
+exception controlled by `JWT_LEGACY_SERVICE_TOKEN_ENABLED` (default `true`) for the
+unmigrated CDC. Other triggers retain legacy nonservice-token behavior.
+
 ### Orchestrations
 
 | Orchestrator | Started by | What it does |
@@ -88,6 +95,7 @@ From `apps/onboarding-functions/src/main/resources/application.properties`, `app
 | Group | Variables |
 |---|---|
 | Tenant / JWT | `TENANT_REGISTRY_JSON` (`selfcare-sdk-tenant`: JWT key, session audience, contracts storage, validated at startup), `TENANT_SUPPORTED_TENANTS`, `SELFCARE_TENANT_STRICT_DATA_ISOLATION`, `JWT_PUBLIC_KEY_<T>` (referenced by the registry), `JWT_ALLOWED_ISSUERS`, `JWT_DEFAULT_TENANT`, `JWT_TENANT_CLAIM_REQUIRED` |
+| Service-token validation | audience from `TENANT_REGISTRY_JSON` `jwt.session.audience`, `SERVICE_TOKEN_ENFORCE` (default `false`), `JWT_LEGACY_SERVICE_TOKEN_ENABLED` (default `true`); function allowlist: `onboarding-functions.jwt.validation.service-allowed-operations` |
 | Token issuing | `JWT_TOKEN_PRIVATE_KEY`, `JWT_TOKEN_KID`, `JWT_TOKEN_ISSUER`, `JWT_TOKEN_DURATION` (audience from the registry `jwt.session.audience`) |
 | Mongo / clients | `MONGODB_CONNECTION_URI`, `MS_CORE_URL`, `MS_USER_URL`, `MS_DOCUMENT_URL`, `MS_PRODUCT_URL`, `MS_PARTY_REGISTRY_URL`, `USER_REGISTRY_URL`, `USER_REGISTRY_API_KEY` |
 | Storage | `BLOB_STORAGE_ACCOUNT_NAME_PRODUCT`, `BLOB_STORAGE_MANAGED_IDENTITY_CLIENT_ID_PRODUCT`, `STORAGE_CONTAINER_PRODUCT`, `BLOB_STORAGE_MANAGED_IDENTITY_CLIENT_ID_CONTRACT_<T>` (referenced by the registry contracts storage) |
