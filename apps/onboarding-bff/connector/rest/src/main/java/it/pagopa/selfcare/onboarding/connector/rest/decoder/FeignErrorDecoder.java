@@ -27,8 +27,13 @@ public class FeignErrorDecoder extends ErrorDecoder.Default {
                 errorMessage = new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
                 try {
                     JsonNode root = objectMapper.readTree(errorMessage);
-                    if (root.has("errors") && root.get("errors").isArray()) {
+                    if (root != null && root.has("errors") && root.get("errors").isArray()) {
                         return new CustomVerifyException(response.status(), errorMessage);
+                    }
+                    JsonNode detail = root == null ? null : root.get("detail");
+                    if (response.status() >= 500 && response.status() < 599
+                            && detail != null && detail.isTextual() && !detail.asText().isBlank()) {
+                        errorMessage = detail.asText();
                     }
                 } catch (JsonProcessingException e) {
                     log.warn("Feign exception response: {}", errorMessage);
