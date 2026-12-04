@@ -69,6 +69,10 @@ locals {
 
   registry_proxy_app_settings = [
     {
+      name  = "SERVICE_TOKEN_ENFORCE"
+      value = "false"
+    },
+    {
       name  = "TENANT_SUPPORTED_TENANTS"
       value = "PNPG"
     },
@@ -82,6 +86,7 @@ locals {
         PNPG = {
           jwt = {
             publicKeyEnvVar = "JWT_PUBLIC_KEY_PNPG"
+            session         = { audience = module.local.config.tenant_registry["PNPG"].jwt_audience }
             issuers         = ["SPID", "PAGOPA"]
             audiences       = ["imprese.notifichedigitali.it", "api-pnpg.selfcare.pagopa.it"]
           }

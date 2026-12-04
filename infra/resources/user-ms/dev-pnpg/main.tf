@@ -86,7 +86,7 @@ locals {
         database               = module.cosmosdb.database_name
         connectionStringEnvVar = "MONGODB_CONNECTION_STRING_PNPG"
       }
-      jwt          = { publicKeyEnvVar = "JWT_PUBLIC_KEY_PNPG" }
+      jwt          = { publicKeyEnvVar = "JWT_PUBLIC_KEY_PNPG", session = { audience = module.local.config.tenant_registry["PNPG"].jwt_audience } }
       userRegistry = { apiKeyEnvVar = "USER_REGISTRY_API_KEY_PNPG" }
       storages = {
         products = {
@@ -102,6 +102,10 @@ locals {
   }
 
   app_settings_user_ms = [
+    {
+      name  = "SERVICE_TOKEN_ENFORCE"
+      value = "false"
+    },
     { name = "TENANT_SUPPORTED_TENANTS", value = local.tenant_id },
     { name = "TENANT_ENFORCEMENT_ENABLED", value = "true" },
     { name = "TENANT_REGISTRY_JSON", value = jsonencode(local.tenant_registry) },

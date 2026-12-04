@@ -59,6 +59,43 @@ class TenantResolutionIntegrationTest {
                           document.setId(tenantContext.requiredTenantId());
                           return document;
                         }));
+    Mockito.when(documentService.getCurrentSignedContract(anyString()))
+        .thenAnswer(invocation -> {
+          Document document = new Document();
+          document.setId(tenantContext.requiredTenantId());
+          return Uni.createFrom().item(document);
+        });
+  }
+
+  @Test
+  void shouldAuthorizeServiceTokensOnlyForTheirTenantAudienceKeyAndAllowlistedOperations() {
+    for (String tenant : List.of("AR", "PNPG")) {
+      var keys = "AR".equals(tenant) ? AR_KEYS : PNPG_KEYS;
+      String audience = "AR".equals(tenant) ? "api.ar" : "api.pnpg";
+      String otherTenant = "AR".equals(tenant) ? "PNPG" : "AR";
+      String valid = serviceToken(tenant, audience, keys);
+      given().auth().oauth2(valid).header(HEADER, tenant)
+          .get("/v1/documents/onboarding/onb-1")
+          .then().statusCode(200).body("id", equalTo(tenant));
+      given().auth().oauth2(valid).header(HEADER, tenant)
+          .get(DOCUMENT_PATH).then().statusCode(403);
+      given().auth().oauth2(valid).header(HEADER, otherTenant)
+          .get("/v1/documents/onboarding/onb-1").then().statusCode(401);
+      String wrongAudience = serviceToken(tenant, "wrong", keys);
+      given().auth().oauth2(wrongAudience).header(HEADER, tenant)
+          .get("/v1/documents/onboarding/onb-1").then().statusCode(401);
+      given().auth().oauth2(wrongAudience).header(HEADER, otherTenant)
+          .get("/v1/documents/onboarding/onb-1").then().statusCode(401);
+      String wrongKey = serviceToken(tenant, audience, "AR".equals(tenant) ? PNPG_KEYS : AR_KEYS);
+      given().auth().oauth2(wrongKey).header(HEADER, tenant)
+          .get("/v1/documents/onboarding/onb-1").then().statusCode(401);
+    }
+  }
+
+  private static String serviceToken(String tenant, String audience, java.security.KeyPair keys) {
+    return io.smallrye.jwt.build.Jwt.issuer("PAGOPA").claim("uid", "service")
+        .claim("tenant_id", tenant).claim("token_use", "service").audience(audience)
+        .expiresIn(300).jws().sign(keys.getPrivate());
   }
 
   @Test
@@ -177,21 +214,23 @@ class TenantResolutionIntegrationTest {
   public static class MultiTenantProfile implements QuarkusTestProfile {
     @Override
     public Map<String, String> getConfigOverrides() {
-      return Map.of(
+      Map<String, String> overrides = new java.util.HashMap<>(Map.of(
           "tenant.registry.json",
           "{\"AR\":{\"mongo\":{\"account\":\"cosmos-ar\",\"database\":\"selcDocument\","
               + "\"connectionStringEnvVar\":\"MONGODB_CONNECTION_STRING_AR\"},"
-              + "\"jwt\":{\"publicKeyEnvVar\":\"JWT_PUBLIC_KEY_AR\"}},"
+              + "\"jwt\":{\"publicKeyEnvVar\":\"JWT_PUBLIC_KEY_AR\",\"session\":{\"audience\":\"api.ar\"}}},"
               + "\"PNPG\":{\"mongo\":{\"account\":\"cosmos-pnpg\",\"database\":\"selcDocument\","
               + "\"connectionStringEnvVar\":\"MONGODB_CONNECTION_STRING_PNPG\"},"
-              + "\"jwt\":{\"publicKeyEnvVar\":\"JWT_PUBLIC_KEY_PNPG\"}}}",
+              + "\"jwt\":{\"publicKeyEnvVar\":\"JWT_PUBLIC_KEY_PNPG\",\"session\":{\"audience\":\"api.pnpg\"}}}}",
           "tenant.supported-tenants", "AR,PNPG",
           "tenant.storage.mandatory-keys", "",
           "tenant.enforcement.enabled", "true",
           "MONGODB_CONNECTION_STRING_PNPG", "mongodb://localhost:27017",
           "JWT_PUBLIC_KEY_AR", TenantJwtTestSupport.pem(AR_KEYS.getPublic()),
           "JWT_PUBLIC_KEY_PNPG", TenantJwtTestSupport.pem(PNPG_KEYS.getPublic()),
-          "mp.jwt.verify.publickey", "NONE");
+          "mp.jwt.verify.publickey", "NONE"));
+      overrides.put("selfcare.security.service-token.enforce", "true");
+      return overrides;
     }
   }
 }
