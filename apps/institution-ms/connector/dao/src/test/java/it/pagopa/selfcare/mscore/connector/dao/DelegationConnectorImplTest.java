@@ -320,7 +320,7 @@ class DelegationConnectorImplTest {
     }
 
     @Test
-    void findAndActivate_shouldSetIsTest() {
+    void findAndActivate_shouldUpdateInstitutionNamesAndSetIsTest() {
         DelegationEntity delegationEntity = new DelegationEntity();
         delegationEntity.setId("id");
         delegationEntity.setFrom("from");
@@ -329,14 +329,19 @@ class DelegationConnectorImplTest {
         delegationEntity.setType(DelegationType.PT);
         delegationEntity.setStatus(DelegationState.ACTIVE);
         delegationEntity.setIsTest(true);
+        Delegation requestedDelegation = delegationMapper.convertToDelegation(delegationEntity);
+        requestedDelegation.setInstitutionFromName("Updated From Institution");
+        requestedDelegation.setInstitutionToName("Updated To Institution");
         ArgumentCaptor<Update> updateCaptor = ArgumentCaptor.forClass(Update.class);
         when(delegationRepository.findAndModify(any(), updateCaptor.capture(), any(), any())).thenReturn(delegationEntity);
-        Delegation delegation = delegationConnectorImpl.findAndActivate(delegationEntity.getFrom(), delegationEntity.getTo(), delegationEntity.getProductId(), delegationEntity.getType(), delegationEntity.getIsTest());
+        Delegation delegation = delegationConnectorImpl.findAndActivate(requestedDelegation);
         Update update = updateCaptor.getValue();
         Document updateDoc = update.getUpdateObject();
 
         assertTrue(updateDoc.containsKey("$set"));
         Document setDoc = (Document) updateDoc.get("$set");
+        assertEquals("Updated From Institution", setDoc.getString(DelegationEntity.Fields.institutionFromName.name()));
+        assertEquals("Updated To Institution", setDoc.getString(DelegationEntity.Fields.institutionToName.name()));
         assertTrue(setDoc.containsKey(DelegationEntity.Fields.isTest.name()));
         assertNotNull(setDoc.get(DelegationEntity.Fields.isTest.name()));
         assertEquals(delegationEntity.getIsTest(), setDoc.get(DelegationEntity.Fields.isTest.name()));
@@ -362,7 +367,7 @@ class DelegationConnectorImplTest {
         delegationEntity.setStatus(DelegationState.ACTIVE);
         ArgumentCaptor<Update> updateCaptor = ArgumentCaptor.forClass(Update.class);
         when(delegationRepository.findAndModify(any(), updateCaptor.capture(), any(), any())).thenReturn(delegationEntity);
-        Delegation delegation = delegationConnectorImpl.findAndActivate(delegationEntity.getFrom(), delegationEntity.getTo(), delegationEntity.getProductId(), delegationEntity.getType(), delegationEntity.getIsTest());
+        Delegation delegation = delegationConnectorImpl.findAndActivate(delegationMapper.convertToDelegation(delegationEntity));
         Update update = updateCaptor.getValue();
         Document updateDoc = update.getUpdateObject();
 
