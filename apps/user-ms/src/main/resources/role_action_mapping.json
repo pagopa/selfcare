@@ -18,6 +18,8 @@
       "Selc:ListProductGroups",
       "Selc:CreateDelegation",
       "Selc:ViewInstitutionData",
+      "Selc:ViewContract",
+      "Selc:UpdateContract",
       "Selc:UpdateGeoTaxonomy"
     ],
     "prod-pagopa": [
@@ -422,6 +424,8 @@
       "Selc:ListProductGroups",
       "Selc:CreateDelegation",
       "Selc:ViewInstitutionData",
+      "Selc:ViewContract",
+      "Selc:UpdateContract",
       "Selc:UpdateGeoTaxonomy"
     ],
     "prod-pagopa": [
@@ -826,6 +830,8 @@
       "Selc:ListProductGroups",
       "Selc:CreateDelegation",
       "Selc:ViewInstitutionData",
+      "Selc:ViewContract",
+      "Selc:UpdateContract",
       "Selc:UpdateGeoTaxonomy"
     ],
     "prod-pagopa": [
