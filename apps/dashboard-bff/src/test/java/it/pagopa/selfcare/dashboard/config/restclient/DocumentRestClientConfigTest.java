@@ -14,9 +14,11 @@ import it.pagopa.selfcare.dashboard.client.DocumentContentRestClient;
 import it.pagopa.selfcare.dashboard.client.DocumentRestClient;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.cloud.openfeign.support.SpringMvcContract;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Import;
 
@@ -69,6 +71,17 @@ class DocumentRestClientConfigTest {
 
             assertThrows(UnresolvedTenantException.class, () -> interceptor.apply(template));
         }
+    }
+
+    @Test
+    void signedContractDownloadAcceptsBinaryContent() {
+        // OpenFeign uses only the first generated "produces" media type for Accept.
+        var contract = new SpringMvcContract().parseAndValidateMetadata(DocumentContentRestClient.class).stream()
+                .filter(method -> method.method().getName().equals("_getContractSigned"))
+                .findFirst()
+                .orElseThrow();
+
+        assertEquals(List.of("application/octet-stream"), contract.template().headers().get("Accept"));
     }
 
     private AnnotationConfigApplicationContext documentClientContext() {

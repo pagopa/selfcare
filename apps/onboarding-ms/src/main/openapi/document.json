@@ -1007,6 +1007,17 @@
           }
         } ],
         "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/octet-stream" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            }
+          },
           "404" : {
             "description" : "Signed contract or stored file not found",
             "content" : {
@@ -1020,17 +1031,6 @@
             "content" : {
               "application/problem+json" : {
                 "schema" : { "$ref" : "#/components/schemas/Problem" }
-              }
-            }
-          },
-          "200" : {
-            "description" : "OK",
-            "content" : {
-              "application/octet-stream" : {
-                "schema" : {
-                  "format" : "binary",
-                  "type" : "string"
-                }
               }
             }
           },
