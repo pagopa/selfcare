@@ -25,6 +25,8 @@ final class JwtTenantValidator {
   static final String DEFAULT_TENANT_ENV = "DEFAULT_TENANT";
   static final String SUPPORTED_TENANTS_ENV = "SUPPORTED_TENANTS";
   static final String TENANT_CLAIM_REQUIRED_ENV = "JWT_TENANT_CLAIM_REQUIRED";
+  static final String PAGOPA = "PAGOPA";
+  static final String SPID = "SPID";
   private static final JwtTenantValidator FROM_ENVIRONMENT = fromEnvironment(System::getenv);
 
   private final JwtTenantClaimResolver resolver;
@@ -83,8 +85,25 @@ final class JwtTenantValidator {
     return JwtTenantClaimResolver.normalize(tenantId);
   }
 
+  /**
+   * SPID tokens are always reconciled; PAGOPA tokens only when they are service tokens ({@code
+   * token_use=service}, issued by Auth with {@code tenant_id}). Other PAGOPA tokens (APIM, SAML
+   * sessions) keep the previous behavior.
+   */
+  static boolean requiresTenantValidation(JsonWebToken jwt) {
+    return SPID.equals(jwt.getIssuer())
+        || (PAGOPA.equals(jwt.getIssuer())
+            && ServiceTokenAuthorizationFilter.isServiceToken(
+                jwt.getClaim(ServiceTokenAuthorizationFilter.TOKEN_USE_CLAIM)));
+  }
+
   String resolveTokenTenant(JsonWebToken jwt) {
     try {
+      if (PAGOPA.equals(jwt.getIssuer())
+          && ServiceTokenAuthorizationFilter.isServiceToken(jwt.getClaim("token_use"))
+          && jwt.getClaim(JwtTenantClaimResolver.TENANT_CLAIM) == null) {
+        throw new TenantValidationException();
+      }
       return resolver.resolve(jwt.getClaim(JwtTenantClaimResolver.TENANT_CLAIM)).tenantId();
     } catch (InvalidTenantClaimException e) {
       throw new TenantValidationException();

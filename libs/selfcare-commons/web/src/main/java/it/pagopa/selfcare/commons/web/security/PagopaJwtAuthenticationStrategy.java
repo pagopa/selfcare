@@ -74,11 +74,13 @@ public class PagopaJwtAuthenticationStrategy implements JwtAuthenticationStrateg
 
         SelfCareUser user;
         String tenantId;
+        boolean serviceToken;
         try {
             Claims claims = tenantRegistry != null && tenantRegistry.isConfigured()
                     ? jwtService.getClaims(
                             authentication.getCredentials(), authentication.getTenantId())
                     : jwtService.getClaims(authentication.getCredentials());
+            serviceToken = "service".equals(claims.get("token_use"));
             tenantId = tenantAudienceResolutionEnabled
                     || (tenantRegistry != null && tenantRegistry.isConfigured())
                     ? resolveTenant(authentication.getTenantId(), claims)
@@ -91,11 +93,11 @@ public class PagopaJwtAuthenticationStrategy implements JwtAuthenticationStrateg
             SelfCareUserBuilder userBuilder = SelfCareUser.builder(uid.orElse("uid_not_provided"))
                     .issuer(claims.get(CLAIM_ISSUER, String.class))
                     .email(claims.get(CLAIM_EMAIL, String.class));
-            
+
             Optional.ofNullable(claims.get(CLAIM_NAME, String.class)).ifPresent(userBuilder::name);
             Optional.ofNullable(claims.get(CLAIM_SURNAME, String.class)).ifPresent(userBuilder::surname);
-            
-            user = userBuilder.build();        
+
+            user = userBuilder.build();
         } catch (TenantValidationException e) {
             MDC.remove(MDC_UID);
             throw e;
@@ -112,6 +114,7 @@ public class PagopaJwtAuthenticationStrategy implements JwtAuthenticationStrateg
         }
         JwtAuthenticationToken authenticationToken = new JwtAuthenticationToken(
                 authentication.getCredentials(), user, authorities, tenantId);
+        authenticationToken.setServiceToken(serviceToken);
 
         log.trace("authenticate end");
         return authenticationToken;

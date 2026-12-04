@@ -167,6 +167,17 @@ class PagopaJwtAuthenticationStrategyTest {
     }
 
     @Test
+    void authenticateMarksOnlyVerifiedServiceTokens() {
+        JwtAuthenticationToken request = new JwtAuthenticationToken("token");
+        when(jwtServiceMock.getClaims("token"))
+                .thenReturn(new DefaultClaims(Map.of(CLAIM_UID, "machine", "token_use", "service")))
+                .thenReturn(new DefaultClaims(Map.of(CLAIM_UID, "legacy")));
+
+        assertTrue(pagopaJwtAuthenticationStrategy.authenticate(request).isServiceToken());
+        assertFalse(pagopaJwtAuthenticationStrategy.authenticate(request).isServiceToken());
+    }
+
+    @Test
     void authenticate_rejectsTenantHeaderThatDoesNotMatchJwtClaim() {
         TenantRegistry tenantRegistry = Mockito.mock(TenantRegistry.class);
         ObjectProvider<TenantRegistry> tenantRegistryProvider = Mockito.mock(ObjectProvider.class);

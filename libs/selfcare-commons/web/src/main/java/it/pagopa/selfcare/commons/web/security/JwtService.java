@@ -91,6 +91,9 @@ public class JwtService {
         }
         var parsed = parser.parseClaimsJws(token);
         Claims claims = parsed.getBody();
+        if ("service".equals(claims.get("token_use"))) {
+            validateServiceToken(claims, tenantId, parsed.getHeader().getAlgorithm());
+        }
         if (tenantRegistry != null && tenantRegistry.isConfigured()) {
             var jwt = tenantRegistry.resolve(tenantId).jwt();
             if (jwt != null) {
@@ -114,6 +117,30 @@ public class JwtService {
             }
         }
         return claims;
+    }
+
+    private void validateServiceToken(Claims claims, String headerTenant, String algorithm) {
+        Object tenantClaim = claims.get("tenant_id");
+        if (!"PAGOPA".equals(claims.getIssuer())
+                || !"RS256".equals(algorithm)
+                || claims.getExpiration() == null
+                || !(claims.get("uid") instanceof String uid) || !StringUtils.hasText(uid)
+                || !(tenantClaim instanceof String tenantValue) || !StringUtils.hasText(tenantValue)) {
+            throw new JwtException("Invalid service token");
+        }
+        String tenant = tenantValue.trim().toUpperCase(java.util.Locale.ROOT);
+        if (tenantRegistry != null && tenantRegistry.isConfigured()) {
+            tenant = tenantRegistry.normalizeAndValidate(tenant);
+            if (!tenant.equals(tenantRegistry.normalizeAndValidate(headerTenant))) {
+                throw new JwtException("Service token tenant mismatch");
+            }
+        }
+        var jwt = tenantRegistry == null || !tenantRegistry.isConfigured()
+                ? null : tenantRegistry.resolve(tenant).jwt();
+        String expected = jwt == null || jwt.session() == null ? null : jwt.session().audience();
+        if (StringUtils.hasText(expected) && !audiences(claims).contains(expected.trim())) {
+            throw new JwtException("Invalid service token audience");
+        }
     }
 
     public String resolveTenantFromAudience(
