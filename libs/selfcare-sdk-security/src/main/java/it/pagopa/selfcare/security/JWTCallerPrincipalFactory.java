@@ -6,6 +6,7 @@ import io.smallrye.jwt.auth.principal.DefaultJWTCallerPrincipalFactory;
 import io.smallrye.jwt.auth.principal.JWTAuthContextInfo;
 import io.smallrye.jwt.auth.principal.JWTCallerPrincipal;
 import io.smallrye.jwt.auth.principal.ParseException;
+import it.pagopa.selfcare.tenant.JwtTenantClaimResolver;
 import it.pagopa.selfcare.tenant.TenantRegistry;
 import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -56,17 +57,27 @@ public class JWTCallerPrincipalFactory extends DefaultJWTCallerPrincipalFactory 
 
   private static final Logger LOG = Logger.getLogger(JWTCallerPrincipalFactory.class);
 
-  private final Set<String> validIssuers = Set.of("SPID", "PAGOPA");
+  static final String PAGOPA_ISSUER = "PAGOPA";
+
+  private final Set<String> validIssuers = Set.of("SPID", PAGOPA_ISSUER);
 
   /** Keyed by {@code kid}; empty/synthetic key when the config holds a single legacy PEM key. */
   final Map<String, PublicKey> publicKeysByKid;
+
+  /** Keys of each tenant of the {@link TenantRegistry}; empty on the legacy path. */
+  final Map<String, Map<String, PublicKey>> publicKeysByTenant;
+
+  /** Accepted {@code aud} of service tokens per tenant; empty disables the check. */
+  final Map<String, Set<String>> audiencesByTenant;
 
   @Inject
   public JWTCallerPrincipalFactory(
       @ConfigProperty(name = "mp.jwt.verify.publickey", defaultValue = "NONE") String pubKey,
       TenantRegistry tenantRegistry)
       throws Exception {
+    publicKeysByTenant = loadTenantPublicKeysByTenant(tenantRegistry);
     publicKeysByKid = loadPublicKeys(isNoneOrBlank(pubKey) ? "" : pubKey, tenantRegistry);
+    audiencesByTenant = loadAudiences(tenantRegistry);
   }
 
   private static boolean isNoneOrBlank(String value) {
@@ -75,34 +86,47 @@ public class JWTCallerPrincipalFactory extends DefaultJWTCallerPrincipalFactory 
 
   /** Convenience constructor for unit tests exercising the legacy, non-tenant-aware path. */
   JWTCallerPrincipalFactory(String pubKey) throws Exception {
-    publicKeysByKid = loadPublicKeys(pubKey, null);
+    this(pubKey, null);
   }
 
   @Override
   public JWTCallerPrincipal parse(String token, JWTAuthContextInfo authContextInfo) throws ParseException {
     try {
-      String issuer = extractIssuerFromJwt(token);
+      JsonNode payload = jwtSegmentAsJson(token, 1);
+      String issuer = payload.get("iss").asText();
       if (!validIssuers.contains(issuer)) {
         throw new ParseException("Invalid issuer: " + issuer);
       }
-
-      List<PublicKey> candidateKeys = selectCandidateKeys(extractKidFromJwt(token));
+      String tokenTenant = tenantClaim(payload);
+      boolean serviceToken = isServiceToken(payload);
+      if (serviceToken && (!PAGOPA_ISSUER.equals(issuer) || tokenTenant == null)) {
+        throw new ParseException("Invalid service token issuer or tenant");
+      }
+      List<PublicKey> candidateKeys =
+          selectCandidateKeys(extractKidFromJwt(token), serviceToken ? tokenTenant : null);
 
       ParseException lastFailure = null;
       for (PublicKey candidateKey : candidateKeys) {
         JWTAuthContextInfo contextInfo = new JWTAuthContextInfo(authContextInfo);
         contextInfo.setPublicVerificationKey(candidateKey);
         contextInfo.setIssuedBy(issuer);
-        contextInfo.setRequiredClaims(Set.of("uid"));
+        contextInfo.setRequiredClaims(
+            serviceToken ? Set.of("uid", "exp", "tenant_id") : Set.of("uid"));
         contextInfo.setDefaultSubjectClaim("uid");
+        JWTCallerPrincipal principal;
         try {
-          return super.parse(token, contextInfo);
+          principal = super.parse(token, contextInfo);
         } catch (Exception e) {
           // Signature didn't match this candidate key; try the next one (relevant only when the
           // token carries no kid and multiple tenant keys are configured, see
           // selectCandidateKeys). The final failure is surfaced only once every candidate fails.
           lastFailure = e instanceof ParseException pe ? pe : new ParseException("Token validation failed");
+          continue;
         }
+        if (serviceToken) {
+          validateAudience(principal.getAudience(), tokenTenant);
+        }
+        return principal;
       }
       throw lastFailure != null ? lastFailure : new ParseException("Token validation failed");
 
@@ -133,20 +157,103 @@ public class JWTCallerPrincipalFactory extends DefaultJWTCallerPrincipalFactory 
    * </ul>
    */
   List<PublicKey> selectCandidateKeys(String kid) throws ParseException {
-    if (publicKeysByKid.size() == 1) {
-      return List.copyOf(publicKeysByKid.values());
+    return selectCandidateKeys(kid, null);
+  }
+
+  /**
+   * Like {@link #selectCandidateKeys(String)}, but for service tokens only the keys of their
+   * mandatory tenant are candidates, even in a single-tenant deployment.
+   */
+  List<PublicKey> selectCandidateKeys(String kid, String tenant) throws ParseException {
+    Map<String, PublicKey> keys = publicKeysByKid;
+    if (tenant != null && !publicKeysByTenant.isEmpty()) {
+      keys = publicKeysByTenant.get(tenant);
+      if (keys == null) {
+        throw new ParseException("No verification key for tenant: " + tenant);
+      }
+    }
+    return selectCandidateKeys(keys, kid);
+  }
+
+  private static List<PublicKey> selectCandidateKeys(Map<String, PublicKey> keys, String kid)
+      throws ParseException {
+    if (keys.size() == 1) {
+      return List.copyOf(keys.values());
     }
     if (kid != null) {
-      PublicKey key = publicKeysByKid.get(kid);
+      PublicKey key = keys.get(kid);
       if (key == null) {
         throw new ParseException("No matching verification key for kid: " + kid);
       }
       return List.of(key);
     }
-    if (publicKeysByKid.isEmpty()) {
+    if (keys.isEmpty()) {
       throw new ParseException("No matching verification key for kid: null");
     }
-    return List.copyOf(publicKeysByKid.values());
+    return List.copyOf(keys.values());
+  }
+
+  /**
+   * Checks the {@code aud} of a {@code PAGOPA} service token against the {@code
+   * jwt.session.audience} of the token's mandatory {@code tenant_id} in the tenant registry, never
+   * of {@code X-Tenant-Id}. Disabled when no tenant configures an audience.
+   */
+  void validateAudience(Set<String> tokenAudiences, String tenant) throws ParseException {
+    if (audiencesByTenant.isEmpty()) {
+      return;
+    }
+    Set<String> expected = audiencesByTenant.getOrDefault(tenant, Set.of());
+    if (tokenAudiences == null || tokenAudiences.stream().noneMatch(expected::contains)) {
+      throw new ParseException("Invalid audience for tenant: " + tenant);
+    }
+  }
+
+  private static boolean isServiceToken(JsonNode payload) {
+    JsonNode tokenUse = payload.get(ServiceTokenAuthorizationFilter.TOKEN_USE_CLAIM);
+    return tokenUse != null
+        && ServiceTokenAuthorizationFilter.SERVICE_TOKEN_USE.equals(tokenUse.asText());
+  }
+
+  private static String tenantClaim(JsonNode payload) {
+    JsonNode tenant = payload.get(JwtTenantClaimResolver.TENANT_CLAIM);
+    return tenant != null && tenant.isTextual() && !tenant.asText().isBlank()
+        ? JwtTenantClaimResolver.normalize(tenant.asText())
+        : null;
+  }
+
+  /** Same registry field Auth uses to set the {@code aud} of the tokens it issues per tenant. */
+  static Map<String, Set<String>> loadAudiences(TenantRegistry tenantRegistry) {
+    if (tenantRegistry == null) {
+      return Map.of();
+    }
+    Map<String, Set<String>> audiences = new HashMap<>();
+    for (String tenantId : tenantRegistry.supportedTenantIds()) {
+      tenantRegistry
+          .jwtSessionAudience(tenantId)
+          .ifPresent(audience -> audiences.put(tenantId, Set.of(audience)));
+    }
+    if (!audiences.isEmpty()) {
+      LOG.infof("Audience check enabled for service tokens: %s", audiences);
+    }
+    return Map.copyOf(audiences);
+  }
+
+  private static Map<String, Map<String, PublicKey>> loadTenantPublicKeysByTenant(
+      TenantRegistry tenantRegistry) throws Exception {
+    if (tenantRegistry == null) {
+      return Map.of();
+    }
+    Map<String, Map<String, PublicKey>> keys = new HashMap<>();
+    for (String tenantId : tenantRegistry.supportedTenantIds()) {
+      Optional<String> keyMaterial = tenantRegistry.jwtPublicKey(tenantId);
+      if (keyMaterial.isPresent()) {
+        Map<String, PublicKey> tenantKeys = new HashMap<>();
+        loadPublicKeys(keyMaterial.get())
+            .forEach((kid, key) -> tenantKeys.put(kid == null ? "tenant:" + tenantId : kid, key));
+        keys.put(tenantId, Map.copyOf(tenantKeys));
+      }
+    }
+    return Map.copyOf(keys);
   }
 
   /**
