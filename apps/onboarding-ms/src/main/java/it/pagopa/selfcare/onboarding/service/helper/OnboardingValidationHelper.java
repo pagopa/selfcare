@@ -88,38 +88,83 @@ public class OnboardingValidationHelper {
      * Verifica se il prodotto (e il suo parent) è già stato sottoscritto dall'istituzione.
      * Nel flusso aggregates-increment, il conflitto è atteso: viene ignorato.
      */
-    public Uni<Void> verifyAlreadyOnboarding(Institution institution, String productId,
-                                              String parentId, boolean isAggregatesIncrement) {
+    public Uni<Void> verifyAlreadyOnboarding(Institution institution, ProductResponse product,
+                                              boolean isAggregatesIncrement) {
+        return resolveParentProduct(product)
+                .onItem().transformToUni(parent ->
+                        verifyAlreadyOnboarding(institution, product, parent, isAggregatesIncrement));
+    }
+
+    public Uni<Void> verifyAlreadyOnboarding(Institution institution, ProductResponse product,
+                                              ProductResponse parentProduct, boolean isAggregatesIncrement) {
         if (isAggregatesIncrement) {
-            return verifyAlreadyOnboardingForProductAndProductParent(institution, productId, parentId)
+            return verifyAlreadyOnboardingForProductAndProductParent(institution, product, parentProduct)
                     .onFailure(ResourceConflictException.class).recoverWithNull()
                     .replaceWithVoid();
         }
-        return verifyAlreadyOnboardingForProductAndProductParent(institution, productId, parentId)
+        return verifyAlreadyOnboardingForProductAndProductParent(institution, product, parentProduct)
                 .replaceWithVoid();
     }
 
+    /**
+     * Only the parent product, when present, is read: {@code product} is the one already loaded by the caller.
+     * The parent is a prerequisite, so any active onboarding on it satisfies the check regardless of the
+     * institution type; the compatibility matrix applies to the product itself.
+     */
     public Uni<Boolean> verifyAlreadyOnboardingForProductAndProductParent(
-            Institution institution, String productId, String productParentId) {
-        if (Objects.nonNull(productParentId)) {
+            Institution institution, ProductResponse product) {
+        return resolveParentProduct(product)
+                .onItem().transformToUni(parent ->
+                        verifyAlreadyOnboardingForProductAndProductParent(institution, product, parent));
+    }
+
+    public Uni<ProductResponse> resolveParentProduct(ProductResponse product) {
+        String productParentId = product.getParentId();
+        return Optional.ofNullable(productParentId)
+                .map(id -> productService.getValidProduct(id))
+                .orElse(Uni.createFrom().nullItem());
+    }
+
+    public Uni<Boolean> verifyAlreadyOnboardingForProductAndProductParent(
+            Institution institution, ProductResponse product, ProductResponse parentProduct) {
+        String productParentId = product.getParentId();
+        if (Optional.ofNullable(productParentId).isPresent()) {
+            Optional<ProductResponse> resolvedParentProduct = Optional.ofNullable(parentProduct);
+            if (resolvedParentProduct.isEmpty()) {
+                return Uni.createFrom().failure(new IllegalStateException(
+                        "Parent product " + productParentId + " must be resolved before onboarding validation"));
+            }
             log.info("Verifying already onboarding for institution: {}, productId: {}, parentId: {}",
-                    institution.getDescription(), productId, productParentId);
-            return checkIfAlreadyOnboardingAndValidateAllowedProductList(institution, productParentId)
-                    .onItem().transformToUni(result -> Uni.createFrom().<Boolean>failure(
-                            new InvalidRequestException(
-                                    String.format(PARENT_PRODUCT_NOT_ONBOARDED.getMessage(),
-                                            productParentId, institution.getTaxCode()),
-                                    PARENT_PRODUCT_NOT_ONBOARDED.getCode())))
-                    .onFailure(ResourceConflictException.class)
-                    .recoverWithUni(ignored -> checkIfAlreadyOnboardingAndValidateAllowedProductList(institution, productId));
+                    institution.getDescription(), product.getProductId(), productParentId);
+            return verifyParentOnboardedAndProductNotOnboarded(
+                    institution, product, resolvedParentProduct.get());
         } else {
             log.info("Verifying already onboarding for institution: {}, productId: {}",
-                    institution.getDescription(), productId);
-            return checkIfAlreadyOnboardingAndValidateAllowedProductList(institution, productId);
+                    institution.getDescription(), product.getProductId());
+            return checkIfAlreadyOnboardingAndValidateAllowedProductList(
+                    institution, product, institution.getInstitutionType());
         }
     }
 
-    public Uni<Boolean> verifyOnboardingNotExistForProductAndProductParent(
+  private Uni<Boolean> verifyParentOnboardedAndProductNotOnboarded(
+    Institution institution, ProductResponse product, ProductResponse parentProduct) {
+    return checkIfAlreadyOnboardingAndValidateAllowedProductList(institution, parentProduct, null)
+      .onItem().transformToUni(result -> getParentNotOnboardedFailure(institution, parentProduct))
+      .onFailure(ResourceConflictException.class)
+      .recoverWithUni(ignored -> checkIfAlreadyOnboardingAndValidateAllowedProductList(
+        institution, product, institution.getInstitutionType())
+      );
+    }
+
+  private static Uni<Boolean> getParentNotOnboardedFailure(Institution institution, ProductResponse parentProduct) {
+    return Uni.createFrom().<Boolean>failure(
+      new InvalidRequestException(
+        String.format(PARENT_PRODUCT_NOT_ONBOARDED.getMessage(),
+        parentProduct.getProductId(), institution.getTaxCode()),
+        PARENT_PRODUCT_NOT_ONBOARDED.getCode()));
+  }
+
+  public Uni<Boolean> verifyOnboardingNotExistForProductAndProductParent(
             Onboarding onboarding, String productId, String productParentId) {
         return Objects.nonNull(productParentId)
                 ? checkIfOnboardingNotExistAndValidateAllowedProductList(onboarding, productParentId)
@@ -433,21 +478,24 @@ public class OnboardingValidationHelper {
     // -------------------------------------------------------------------------
 
     private Uni<Boolean> checkIfAlreadyOnboardingAndValidateAllowedProductList(
-            Institution institution, String productId) {
-        return validateAllowedProductList(institution.getTaxCode(), institution.getSubunitCode(), productId)
-                .flatMap(product -> {
+            Institution institution, ProductResponse product, InstitutionType candidateType) {
+        String productId = product.getProductId();
+        return ensureProductAllowed(institution.getTaxCode(), institution.getSubunitCode(), product)
+                .flatMap(allowed -> {
                     String origin = institution.getOrigin() != null ? institution.getOrigin().getValue() : null;
                     return verifyOnboarding(institution.getTaxCode(), institution.getSubunitCode(),
                                     origin, institution.getOriginId(), COMPLETED, productId, institution.getInstitutionType())
-                            .flatMap(responses -> handleOnboardingResponses(responses, productId, institution, product));
+                            .flatMap(responses -> handleOnboardingResponses(
+                                    responses, productId, institution, allowed, candidateType));
                 });
     }
 
     private Uni<Boolean> handleOnboardingResponses(List<OnboardingResponse> responses, String productId,
-                                                    Institution institution, ProductResponse product) {
+                                                    Institution institution, ProductResponse product,
+                                                    InstitutionType candidateType) {
         if (responses.isEmpty()) return Uni.createFrom().item(Boolean.TRUE);
         if (isProductIoWithoutReferenceOnboarding(productId, responses)) return Uni.createFrom().item(Boolean.TRUE);
-        if (!isBlockedByActiveOnboardings(responses, institution.getInstitutionType(), product)) {
+        if (!isBlockedByActiveOnboardings(responses, candidateType, product)) {
             return Uni.createFrom().item(Boolean.TRUE);
         }
         return Uni.createFrom().failure(new ResourceConflictException(
@@ -491,22 +539,23 @@ public class OnboardingValidationHelper {
                 });
     }
 
-    private Uni<ProductResponse> validateAllowedProductList(String taxCode, String subunitCode, String productId) {
-        return validateAllowedProductList(taxCode, subunitCode, productId, null);
-    }
-
     private Uni<ProductResponse> validateAllowedProductList(String taxCode, String subunitCode,
                                                             String productId, String tenantId) {
-        log.info("Validating allowed map for: taxCode {}, subunitCode {}, product {}", taxCode, subunitCode, productId);
         Uni<ProductResponse> productUni = Objects.isNull(tenantId)
                 ? productService.getValidProduct(productId)
                 : productService.getValidProduct(productId, tenantId);
-        return productUni
-                .onItem().transformToUni(product -> isProductEnabledOrTaxCodeAllowed(product, taxCode)
-                        ? Uni.createFrom().item(product)
-                        : Uni.createFrom().failure(new OnboardingNotAllowedException(
-                                String.format(ONBOARDING_NOT_ALLOWED_ERROR_MESSAGE_TEMPLATE.getMessage(), taxCode, productId),
-                                DEFAULT_ERROR.getCode())));
+        return productUni.onItem().transformToUni(product -> ensureProductAllowed(taxCode, subunitCode, product));
+    }
+
+    private Uni<ProductResponse> ensureProductAllowed(String taxCode, String subunitCode, ProductResponse product) {
+        log.info("Validating allowed map for: taxCode {}, subunitCode {}, product {}",
+                taxCode, subunitCode, product.getProductId());
+        return isProductEnabledOrTaxCodeAllowed(product, taxCode)
+                ? Uni.createFrom().item(product)
+                : Uni.createFrom().failure(new OnboardingNotAllowedException(
+                        String.format(ONBOARDING_NOT_ALLOWED_ERROR_MESSAGE_TEMPLATE.getMessage(),
+                                taxCode, product.getProductId()),
+                        DEFAULT_ERROR.getCode()));
     }
 
     private boolean isProductEnabledOrTaxCodeAllowed(ProductResponse product, String taxCode) {

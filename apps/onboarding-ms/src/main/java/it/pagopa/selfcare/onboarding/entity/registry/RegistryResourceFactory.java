@@ -82,6 +82,15 @@ public class RegistryResourceFactory {
     };
   }
 
+  public RegistryManager<?> createAndRetrieveInstitution(Onboarding onboarding, String managerTaxCode) {
+    return retrieveInstitution(create(onboarding, managerTaxCode));
+  }
+
+  private static <T> RegistryManager<T> retrieveInstitution(RegistryManager<T> registryManager) {
+    registryManager.setResource(registryManager.retrieveInstitution());
+    return registryManager;
+  }
+
   private RegistryManager<?> getResourceFromIPA(Onboarding onboarding) {
     return switch (onboarding.getInstitution().getSubunitType() != null
         ? onboarding.getInstitution().getSubunitType()
