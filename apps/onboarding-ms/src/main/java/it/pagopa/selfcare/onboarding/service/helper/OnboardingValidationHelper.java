@@ -90,12 +90,19 @@ public class OnboardingValidationHelper {
      */
     public Uni<Void> verifyAlreadyOnboarding(Institution institution, ProductResponse product,
                                               boolean isAggregatesIncrement) {
+        return resolveParentProduct(product)
+                .onItem().transformToUni(parent ->
+                        verifyAlreadyOnboarding(institution, product, parent, isAggregatesIncrement));
+    }
+
+    public Uni<Void> verifyAlreadyOnboarding(Institution institution, ProductResponse product,
+                                              ProductResponse parentProduct, boolean isAggregatesIncrement) {
         if (isAggregatesIncrement) {
-            return verifyAlreadyOnboardingForProductAndProductParent(institution, product)
+            return verifyAlreadyOnboardingForProductAndProductParent(institution, product, parentProduct)
                     .onFailure(ResourceConflictException.class).recoverWithNull()
                     .replaceWithVoid();
         }
-        return verifyAlreadyOnboardingForProductAndProductParent(institution, product)
+        return verifyAlreadyOnboardingForProductAndProductParent(institution, product, parentProduct)
                 .replaceWithVoid();
     }
 
@@ -106,20 +113,31 @@ public class OnboardingValidationHelper {
      */
     public Uni<Boolean> verifyAlreadyOnboardingForProductAndProductParent(
             Institution institution, ProductResponse product) {
+        return resolveParentProduct(product)
+                .onItem().transformToUni(parent ->
+                        verifyAlreadyOnboardingForProductAndProductParent(institution, product, parent));
+    }
+
+    public Uni<ProductResponse> resolveParentProduct(ProductResponse product) {
         String productParentId = product.getParentId();
-        if (Objects.nonNull(productParentId)) {
+        return Optional.ofNullable(productParentId)
+                .map(id -> productService.getValidProduct(id))
+                .orElse(Uni.createFrom().nullItem());
+    }
+
+    public Uni<Boolean> verifyAlreadyOnboardingForProductAndProductParent(
+            Institution institution, ProductResponse product, ProductResponse parentProduct) {
+        String productParentId = product.getParentId();
+        if (Optional.ofNullable(productParentId).isPresent()) {
+            Optional<ProductResponse> resolvedParentProduct = Optional.ofNullable(parentProduct);
+            if (resolvedParentProduct.isEmpty()) {
+                return Uni.createFrom().failure(new IllegalStateException(
+                        "Parent product " + productParentId + " must be resolved before onboarding validation"));
+            }
             log.info("Verifying already onboarding for institution: {}, productId: {}, parentId: {}",
                     institution.getDescription(), product.getProductId(), productParentId);
-            return productService.getValidProduct(productParentId)
-                    .flatMap(parent -> checkIfAlreadyOnboardingAndValidateAllowedProductList(institution, parent, null))
-                    .onItem().transformToUni(result -> Uni.createFrom().<Boolean>failure(
-                            new InvalidRequestException(
-                                    String.format(PARENT_PRODUCT_NOT_ONBOARDED.getMessage(),
-                                            productParentId, institution.getTaxCode()),
-                                    PARENT_PRODUCT_NOT_ONBOARDED.getCode())))
-                    .onFailure(ResourceConflictException.class)
-                    .recoverWithUni(ignored -> checkIfAlreadyOnboardingAndValidateAllowedProductList(
-                            institution, product, institution.getInstitutionType()));
+            return verifyParentOnboardedAndProductNotOnboarded(
+                    institution, product, resolvedParentProduct.get());
         } else {
             log.info("Verifying already onboarding for institution: {}, productId: {}",
                     institution.getDescription(), product.getProductId());
@@ -128,7 +146,25 @@ public class OnboardingValidationHelper {
         }
     }
 
-    public Uni<Boolean> verifyOnboardingNotExistForProductAndProductParent(
+  private Uni<Boolean> verifyParentOnboardedAndProductNotOnboarded(
+    Institution institution, ProductResponse product, ProductResponse parentProduct) {
+    return checkIfAlreadyOnboardingAndValidateAllowedProductList(institution, parentProduct, null)
+      .onItem().transformToUni(result -> getParentNotOnboardedFailure(institution, parentProduct))
+      .onFailure(ResourceConflictException.class)
+      .recoverWithUni(ignored -> checkIfAlreadyOnboardingAndValidateAllowedProductList(
+        institution, product, institution.getInstitutionType())
+      );
+    }
+
+  private static Uni<Boolean> getParentNotOnboardedFailure(Institution institution, ProductResponse parentProduct) {
+    return Uni.createFrom().<Boolean>failure(
+      new InvalidRequestException(
+        String.format(PARENT_PRODUCT_NOT_ONBOARDED.getMessage(),
+        parentProduct.getProductId(), institution.getTaxCode()),
+        PARENT_PRODUCT_NOT_ONBOARDED.getCode()));
+  }
+
+  public Uni<Boolean> verifyOnboardingNotExistForProductAndProductParent(
             Onboarding onboarding, String productId, String productParentId) {
         return Objects.nonNull(productParentId)
                 ? checkIfOnboardingNotExistAndValidateAllowedProductList(onboarding, productParentId)

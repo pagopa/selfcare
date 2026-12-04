@@ -342,6 +342,17 @@ class OnboardingValidationHelperTest {
     }
 
     @Test
+    void verifyAlreadyOnboarding_withUnresolvedParentFailsInsteadOfCheckingOnlyTheProduct() {
+        UniAssertSubscriber<Boolean> subscriber = helper
+                .verifyAlreadyOnboardingForProductAndProductParent(
+                        institutionWithTaxCode(), productWithParent(), null)
+                .subscribe().withSubscriber(UniAssertSubscriber.create());
+
+        assertInstanceOf(IllegalStateException.class, subscriber.assertFailed().getFailure());
+        Mockito.verifyNoInteractions(onboardingRepository);
+    }
+
+    @Test
     void verifyAlreadyOnboarding_parentPrerequisiteIgnoresTheCompatibilityMatrix() {
         mockActiveOnboardings("PA");
         ProductResponse parent = productWithMatrix(new String[]{"PA", "PSP"});
