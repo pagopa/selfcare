@@ -66,7 +66,7 @@ jobs:
         fetch-depth: 0
 
     - name: Cloud Login
-      uses: pagopa/dx/actions/csp-login@main
+      uses: pagopa/dx/actions/csp-login@ff4dd8cb711c5094db5fa09e247f62f25ffdf830 # main
 
     - name: Upload config.json to blob storage
       run: |
