@@ -16,6 +16,7 @@
 - Onboarding bookkeeping on institutions (add/delete onboarded product, `HEAD /onboarding*` checks); on onboarding it upserts a `MailNotification` document consumed by [institution-send-mail-scheduler](institution-send-mail-scheduler.md).
 - Delegations between institutions (`Delegations` collection): create, list (v1 and paginated v2), count, delete; notification e-mails to the delegate (SMTP/PEC and OneMail).
   - Types in the model: `PT`, `AOO`, `EA`, `MEMBERSHIP`, `RECIPIENT`. The REST API only accepts and returns `PT`, `AOO` and `EA` (`DelegationTypeResource`), and the read queries always filter on these types (`DelegationType.VISIBLE_TYPES`), so that `MEMBERSHIP` and `RECIPIENT` stay hidden from the current consumers.
+  - Creating a delegation by institution IDs or tax codes reactivates a matching deleted record (same sender, recipient, product, and type), retains its ID, and saves the sender and recipient names from the new request.
 - Resend `sc-delegations` events from a date (`POST /events/delegations`). The normal event flow is done by [delegation-cdc](delegation-cdc.md); institution changes are published by [institution-cdc](institution-cdc.md).
 
 ## Architecture

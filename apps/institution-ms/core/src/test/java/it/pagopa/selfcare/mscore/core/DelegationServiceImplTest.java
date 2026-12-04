@@ -367,14 +367,14 @@ class DelegationServiceImplTest {
         institutionFrom.setId("id");
         institutionFrom.setTaxCode("taxCodeFrom");
         institutionFrom.setIsTest(false);
-        when(delegationConnector.findAndActivate(anyString(), anyString(), anyString(), eq(DelegationType.PT), anyBoolean())).thenReturn(dummyDelegationTaxCode);
+        when(delegationConnector.findAndActivate(dummyDelegationTaxCode)).thenReturn(dummyDelegationTaxCode);
         when(institutionService.getInstitutions(dummyDelegationTaxCode.getToTaxCode(), dummyDelegationTaxCode.getToSubunitCode())).thenReturn(List.of(institutionTo));
         when(institutionService.getInstitutions(dummyDelegationTaxCode.getFromTaxCode(), dummyDelegationTaxCode.getFromSubunitCode())).thenReturn(List.of(institutionFrom));
         doNothing().when(institutionService).updateInstitutionDelegation(any(),anyBoolean());
         when(delegationConnector.checkIfExistsWithStatus(dummyDelegationTaxCode, DelegationState.ACTIVE)).thenReturn(false);
         when(delegationConnector.checkIfExistsWithStatus(dummyDelegationTaxCode, DelegationState.DELETED)).thenReturn(true);
         Delegation response = delegationServiceImpl.createDelegationFromInstitutionsTaxCode(dummyDelegationTaxCode);
-        verify(delegationConnector).findAndActivate(anyString(), anyString(), anyString(), eq(DelegationType.PT), anyBoolean());
+        verify(delegationConnector).findAndActivate(dummyDelegationTaxCode);
         assertNotNull(response);
         assertNotNull(response.getId());
         assertEquals(dummyDelegationTaxCode.getId(), response.getId());
