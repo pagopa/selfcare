@@ -565,7 +565,8 @@
           "PRV",
           "PRV_PF",
           "GPU",
-          "SCEC"
+          "SCEC",
+          "TSP"
         ],
         "type": "string"
       },
