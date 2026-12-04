@@ -19,6 +19,50 @@ import org.junit.jupiter.api.Test;
 class TenantJwtServiceTest {
 
     @Test
+    void serviceTokensRequireTenantBoundAudienceKeyAndExpirationWithoutChangingLegacyTokens()
+            throws Exception {
+        KeyPair ar = keyPair();
+        KeyPair pnpg = keyPair();
+        TenantRegistry registry = mock(TenantRegistry.class);
+        when(registry.isConfigured()).thenReturn(true);
+        for (String tenant : java.util.Set.of("AR", "PNPG")) {
+            when(registry.normalizeAndValidate(tenant)).thenReturn(tenant);
+            when(registry.jwtPublicKey(tenant)).thenReturn(java.util.Optional.of(
+                    pem(("AR".equals(tenant) ? ar : pnpg).getPublic())));
+            when(registry.resolve(tenant)).thenReturn(new TenantDefinition(null,
+                    new TenantDefinition.JwtDefinition("KEY", null, null,
+                            new TenantDefinition.JwtSessionDefinition("api." + tenant.toLowerCase())),
+                    java.util.Map.of()));
+        }
+        JwtService service = new JwtService("", registry);
+        for (String tenant : java.util.Set.of("AR", "PNPG")) {
+            KeyPair key = "AR".equals(tenant) ? ar : pnpg;
+            String audience = "AR".equals(tenant) ? "api.ar" : "api.pnpg";
+            String otherTenant = "AR".equals(tenant) ? "PNPG" : "AR";
+            var builder = Jwts.builder().setIssuer("PAGOPA").claim("uid", "service")
+                    .claim("tenant_id", tenant).claim("token_use", "service")
+                    .setExpiration(new java.util.Date(System.currentTimeMillis() + 300_000))
+                    .signWith(key.getPrivate(), SignatureAlgorithm.RS256);
+            String valid = builder.setAudience(audience).compact();
+            assertEquals(tenant, service.getClaims(valid, tenant).get("tenant_id"));
+            assertThrows(RuntimeException.class, () -> service.getClaims(valid, otherTenant));
+            String wrongAudience = builder.setAudience("wrong").compact();
+            assertThrows(RuntimeException.class, () -> service.getClaims(wrongAudience, tenant));
+            String missingTenant = builder.setAudience(audience).claim("tenant_id", null).compact();
+            assertThrows(RuntimeException.class, () -> service.getClaims(missingTenant, tenant));
+            String expired = builder.claim("tenant_id", tenant)
+                    .setExpiration(new java.util.Date(1)).compact();
+            assertThrows(RuntimeException.class, () -> service.getClaims(expired, tenant));
+            String missingExpiration = builder.setExpiration(null).compact();
+            assertThrows(RuntimeException.class, () -> service.getClaims(missingExpiration, tenant));
+            String legacy = builder.setIssuer("SPID").claim("token_use", null)
+                    .setAudience("legacy-audience")
+                    .setExpiration(new java.util.Date(System.currentTimeMillis() + 300_000)).compact();
+            assertEquals("SPID", service.getClaims(legacy, tenant).getIssuer());
+        }
+    }
+
+    @Test
     void verifiesTokenWithKeySelectedByTenant() throws Exception {
         KeyPair ar = keyPair();
         KeyPair pnpg = keyPair();

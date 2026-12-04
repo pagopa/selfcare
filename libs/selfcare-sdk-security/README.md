@@ -7,7 +7,7 @@ This library replaces Quarkus's default JWT validation mechanism to enforce cust
 
 Multi-Issuer Validation: It enforces that any incoming JSON Web Token (JWT) must be issued by one of the following recognized authorities: SPID or PAGOPA.
 
-Custom Public Key Verification: Both JWT will use the same pre-configured shared public key for signature verification, simplifying trust management.
+Custom Public Key Verification: Keys come from the tenant registry, with the shared public key as a legacy fallback.
 
 Conditional Role Assignment: It conditionally augments the authenticated user's Security Identity by adding the SUPPORT role if the token's issuer is PAGOPA.
 
@@ -43,7 +43,7 @@ To use the SDK, add the following dependency to your consuming project's pom.xml
 <dependency>
     <groupId>it.pagopa.selfcare</groupId>
     <artifactId>selfcare-sdk-security</artifactId>
-    <version>0.0.1</version>
+    <version>0.9.0</version>
 </dependency>
 ```
 ### Application Properties Setup
@@ -62,6 +62,26 @@ The SPID tenant validation reads these optional environment variables:
 | `JWT_TENANT_CLAIM_REQUIRED` | `false` | When `true`, SPID tokens without the `tenant_id` claim are rejected with `401` instead of being attributed to `DEFAULT_TENANT`. Enable it only once every SPID issuer of the environment emits the claim (the PNPG SPID hub does not). |
 
 Invalid values are never replaced with defaults: tenant validation fails when it is first initialized.
+
+### Auth service tokens (since 0.9.0)
+
+Tokens marked `token_use=service` require `iss=PAGOPA`, `uid`, `exp` and an explicit
+`tenant_id`. With registry keys, only that tenant's key is tried; the verified tenant
+must match `X-Tenant-Id` and never falls back to `DEFAULT_TENANT`.
+
+| Property | Default | Meaning |
+|---|---|---|
+| Tenant registry `jwt.session.audience` | unset | Accepted audience for that tenant's service tokens (same field Auth uses for `aud`). Once any tenant has one, tokens of tenants without it are rejected. |
+| `selfcare.security.service-token.allowed-operations` | unset | Allowed Java resource method names (OpenAPI operation IDs). Version this list with the recipient. |
+| `selfcare.security.service-token.enforce` | `false` | Log service calls outside the allowlist; `true` rejects them with `403`. An empty enforced allowlist denies all service calls. |
+
+Audience validation is independent of allowlist enforcement: a configured audience
+is checked even in audit mode. `SUPPORT` remains assigned to `PAGOPA` tokens for
+compatibility, but does not bypass the enforced allowlist. Nonservice SPID and
+PAGOPA tokens retain their previous behavior.
+
+These are runtime properties of the released SDK, not a reason to publish a new
+SDK version for every rollout configuration change.
 
 ### How it Works (Technical Details)
 The custom logic is primarily executed within the overridden ```parse``` method of ```JWTCallerPrincipalFactory```.

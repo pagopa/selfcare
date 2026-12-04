@@ -104,6 +104,33 @@ class JwtTenantValidationFilterTest {
   }
 
   @Test
+  void filter_rejectsServiceTokenTenantMismatch() {
+    when(securityIdentity.getPrincipal()).thenReturn(jsonWebToken);
+    when(jsonWebToken.getIssuer()).thenReturn("PAGOPA");
+    when(jsonWebToken.getClaim("token_use")).thenReturn("service");
+    when(jsonWebToken.getClaim("tenant_id")).thenReturn("AR");
+    when(requestContext.getHeaderString("X-Tenant-Id")).thenReturn("PNPG");
+
+    filter.filter(requestContext);
+
+    var responseCaptor = org.mockito.ArgumentCaptor.forClass(Response.class);
+    verify(requestContext).abortWith(responseCaptor.capture());
+    assertEquals(Response.Status.UNAUTHORIZED.getStatusCode(), responseCaptor.getValue().getStatus());
+  }
+
+  @Test
+  void filter_skipsPagopaTokenThatIsNotAServiceToken() {
+    when(securityIdentity.getPrincipal()).thenReturn(jsonWebToken);
+    when(jsonWebToken.getIssuer()).thenReturn("PAGOPA");
+    when(jsonWebToken.getClaim("token_use")).thenReturn(null);
+
+    filter.filter(requestContext);
+
+    verify(requestContext, never()).abortWith(any());
+    verify(tenantContext, never()).setTenantId(any());
+  }
+
+  @Test
   void filter_rejectsMissingTenantClaimWhenClaimIsRequired() {
     filter.tenantValidator =
         JwtTenantValidator.fromEnvironment(Map.of("JWT_TENANT_CLAIM_REQUIRED", "true")::get);
