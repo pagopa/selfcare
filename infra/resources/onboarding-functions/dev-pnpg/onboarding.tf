@@ -13,7 +13,7 @@ module "local" {
 
   dns_zone_prefix                = "dev.selfcare"
   api_dns_zone_prefix            = "api.dev.selfcare"
-  private_dns_name_domain        = "whitemoss-eb7ef327.westeurope.azurecontainerapps.io"
+  private_dns_name_domain        = "blackhill-644148c0.westeurope.azurecontainerapps.io"
   container_app_environment_name = "selc-d-pnpg-cae-cp"
   ca_resource_group_name         = "selc-d-container-app-rg"
   container_app_min_replicas     = 0
