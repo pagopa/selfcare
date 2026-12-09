@@ -50,7 +50,6 @@ import org.openapi.quarkus.core_json.model.DelegationResponse;
 import org.openapi.quarkus.document_json.api.DocumentContentControllerApi;
 import org.openapi.quarkus.product_json.model.ManagingInstitution;
 import org.openapi.quarkus.product_json.model.OnboardingType;
-import org.openapi.quarkus.product_json.model.ProductResponse;
 import org.openapi.quarkus.product_json.model.SigningConfiguration;
 
 import java.time.Duration;

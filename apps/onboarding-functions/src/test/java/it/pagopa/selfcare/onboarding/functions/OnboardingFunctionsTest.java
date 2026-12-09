@@ -1814,7 +1814,7 @@ class OnboardingFunctionsTest {
 
     // then
     verifyNoInteractions(productService);
-    Mockito.verify(orchestrationContext, times(3)).callActivity(any(), any(), any(), any());
+    verify(orchestrationContext, times(3)).callActivity(any(), any(), any(), any());
   }
 
   @Test
@@ -2450,7 +2450,7 @@ class OnboardingFunctionsTest {
 
     assertEquals(SEND_MAIL_ONBOARDING_APPROVE_ACTIVITY, captorActivity.getAllValues().get(1));
 
-    Mockito.verify(orchestrationContext, times(1))
+    verify(orchestrationContext, times(1))
             .callSubOrchestrator(eq(BUILD_ATTACHMENTS_SAVE_TOKENS_ACTIVITY), any(), any());
 
     verify(service, times(1))
