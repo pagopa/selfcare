@@ -1,88 +1,73 @@
 package it.pagopa.selfcare.onboarding.client.auth;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
+import it.pagopa.selfcare.m2m.MachineTokenClient;
 import it.pagopa.selfcare.onboarding.context.TenantContext;
-import it.pagopa.selfcare.onboarding.service.JwtSessionService;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.core.MultivaluedHashMap;
-import org.junit.jupiter.api.Test;
-
 import java.util.List;
-import java.util.UUID;
-
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
+import java.util.concurrent.CompletableFuture;
+import org.junit.jupiter.api.Test;
 
 @QuarkusTest
 class AuthenticationPropagationHeadersFactoryTest {
 
-    @Inject
-    AuthenticationPropagationHeadersFactory authenticationPropagationHeadersFactory;
+  @Inject AuthenticationPropagationHeadersFactory factory;
 
-    @InjectMock
-    JwtSessionService jwtSessionService;
+  @InjectMock MachineTokenClient machineTokenClient;
 
-    @Test
-    void update() {
-        MultivaluedHashMap<String, String> incomingHeaders = new MultivaluedHashMap<>();
-        incomingHeaders.put(TenantContext.TENANT_HEADER, List.of("AR"));
-        MultivaluedHashMap<String, String> outgoingHeaders = new MultivaluedHashMap<>();
-        outgoingHeaders.put("user-uuid", List.of(UUID.randomUUID().toString()));
-        when(jwtSessionService.createJwt(any())).thenReturn("jwt");
-        authenticationPropagationHeadersFactory.update(incomingHeaders, outgoingHeaders);
-        assertTrue(outgoingHeaders.containsKey("Authorization"));
-        assertEquals(List.of("AR"), outgoingHeaders.get(TenantContext.TENANT_HEADER));
+  @Test
+  void addsServiceTokenOfIncomingTenant() {
+    MultivaluedHashMap<String, String> incoming = new MultivaluedHashMap<>();
+    incoming.put(TenantContext.TENANT_HEADER, List.of("AR"));
+    MultivaluedHashMap<String, String> outgoing = new MultivaluedHashMap<>();
+    when(machineTokenClient.token("AR")).thenReturn(CompletableFuture.completedFuture("ar-token"));
+
+    factory.update(incoming, outgoing);
+
+    assertEquals(List.of("Bearer ar-token"), outgoing.get("Authorization"));
+    assertEquals(List.of("AR"), outgoing.get(TenantContext.TENANT_HEADER));
+  }
+
+  @Test
+  void addsServiceTokenOfFunctionContextTenant() {
+    MultivaluedHashMap<String, String> outgoing = new MultivaluedHashMap<>();
+    when(machineTokenClient.token("PNPG")).thenReturn(CompletableFuture.completedFuture("pnpg-token"));
+
+    try (TenantContext.Scope ignored = TenantContext.open("PNPG")) {
+      factory.update(new MultivaluedHashMap<>(), outgoing);
     }
 
-    @Test
-    void updateWithNullJwt() {
-        MultivaluedHashMap<String, String> incomingHeaders = new MultivaluedHashMap<>();
-        incomingHeaders.put(TenantContext.TENANT_HEADER, List.of("AR"));
-        MultivaluedHashMap<String, String> outgoingHeaders = new MultivaluedHashMap<>();
-        outgoingHeaders.put("user-uuid", List.of(UUID.randomUUID().toString()));
-        when(jwtSessionService.createJwt(any())).thenReturn(null);
-        when(jwtSessionService.createMachineJwt()).thenReturn("machine-jwt");
-        authenticationPropagationHeadersFactory.update(incomingHeaders, outgoingHeaders);
-        assertEquals(List.of("Bearer machine-jwt"), outgoingHeaders.get("Authorization"));
-    }
+    assertEquals(List.of("Bearer pnpg-token"), outgoing.get("Authorization"));
+    assertEquals(List.of("PNPG"), outgoing.get(TenantContext.TENANT_HEADER));
+  }
 
-    @Test
-    void rejectsMissingTenant() {
-        MultivaluedHashMap<String, String> incomingHeaders = new MultivaluedHashMap<>();
-        MultivaluedHashMap<String, String> outgoingHeaders = new MultivaluedHashMap<>();
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> authenticationPropagationHeadersFactory.update(incomingHeaders, outgoingHeaders));
-    }
+  @Test
+  void failsWhenAuthIsUnavailable() {
+    MultivaluedHashMap<String, String> incoming = new MultivaluedHashMap<>();
+    incoming.put(TenantContext.TENANT_HEADER, List.of("AR"));
+    MultivaluedHashMap<String, String> outgoing = new MultivaluedHashMap<>();
+    when(machineTokenClient.token("AR"))
+        .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("HTTP 502")));
 
-    @Test
-    void propagatesIncomingTenantHeader() {
-        MultivaluedHashMap<String, String> incomingHeaders = new MultivaluedHashMap<>();
-        MultivaluedHashMap<String, String> outgoingHeaders = new MultivaluedHashMap<>();
-        incomingHeaders.put(TenantContext.TENANT_HEADER, List.of("AR"));
-        when(jwtSessionService.createMachineJwt()).thenReturn("machine-jwt");
+    assertThrows(IllegalStateException.class, () -> factory.update(incoming, outgoing));
+    assertFalse(outgoing.containsKey("Authorization"));
+  }
 
-        authenticationPropagationHeadersFactory.update(incomingHeaders, outgoingHeaders);
-
-        assertEquals(List.of("AR"), outgoingHeaders.get(TenantContext.TENANT_HEADER));
-        assertEquals(List.of("Bearer machine-jwt"), outgoingHeaders.get("Authorization"));
-    }
-
-    @Test
-    void propagatesTenantFromFunctionContext() {
-        MultivaluedHashMap<String, String> incomingHeaders = new MultivaluedHashMap<>();
-        MultivaluedHashMap<String, String> outgoingHeaders = new MultivaluedHashMap<>();
-        when(jwtSessionService.createMachineJwt()).thenReturn("machine-jwt");
-
-        try (TenantContext.Scope ignored = TenantContext.open("PNPG")) {
-            authenticationPropagationHeadersFactory.update(incomingHeaders, outgoingHeaders);
-        }
-
-        assertEquals(List.of("PNPG"), outgoingHeaders.get(TenantContext.TENANT_HEADER));
-    }
-
+  @Test
+  void rejectsMissingTenant() {
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> factory.update(new MultivaluedHashMap<>(), new MultivaluedHashMap<>()));
+    verify(machineTokenClient, never()).token(any());
+  }
 }
