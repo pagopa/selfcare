@@ -235,14 +235,11 @@ public class DelegationConnectorImpl implements DelegationConnector {
     @Override
     public void updateDelegation(Institution institutionUpdate) {
 
-        // If institution own some delegations, we also update "to" reference
-        // isDelegation is true if institution own some delegations
-        if (institutionUpdate.isDelegation()) {
-            Update updateFrom = new Update();
-            Query queryFrom = Query.query(Criteria.where(DelegationEntity.Fields.to.name()).is(institutionUpdate.getId()));
-            updateFrom.set(DelegationEntity.Fields.institutionToName.name(), institutionUpdate.getDescription());
-            repository.updateMulti(queryFrom, updateFrom, DelegationEntity.class);
-        }
+        // The institution may be the delegate ("to") of some delegations: update also the "to" reference
+        Update updateFrom = new Update();
+        Query queryFrom = Query.query(Criteria.where(DelegationEntity.Fields.to.name()).is(institutionUpdate.getId()));
+        updateFrom.set(DelegationEntity.Fields.institutionToName.name(), institutionUpdate.getDescription());
+        repository.updateMulti(queryFrom, updateFrom, DelegationEntity.class);
 
         Update updateTo = new Update();
         Query queryTo = Query.query(Criteria.where(DelegationEntity.Fields.from.name()).is(institutionUpdate.getId()));
