@@ -128,7 +128,7 @@ public class OnboardingCdcService {
             if (Objects.nonNull(cdcStartAtEntity))
                 return (String) cdcStartAtEntity.getProperty(CdcStartAtConstant.CDC_START_AT_PROPERTY);
         } catch (TableServiceException e) {
-            log.warn("Table StartAt row {} not found, it is starting from now ...", rowKey);
+            log.warn("Table StartAt not found, it is starting from now ...");
         }
         return null;
     }
