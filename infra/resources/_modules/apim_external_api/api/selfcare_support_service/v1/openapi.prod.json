@@ -1632,7 +1632,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem5"
+                  "$ref": "#/components/schemas/Problem6"
                 }
               }
             }
@@ -1642,7 +1642,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem5"
+                  "$ref": "#/components/schemas/Problem6"
                 }
               }
             }
@@ -1652,7 +1652,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem5"
+                  "$ref": "#/components/schemas/Problem6"
                 }
               }
             }
@@ -1694,7 +1694,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem5"
+                  "$ref": "#/components/schemas/Problem6"
                 }
               }
             }
@@ -1704,7 +1704,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem5"
+                  "$ref": "#/components/schemas/Problem6"
                 }
               }
             }
@@ -1714,7 +1714,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem5"
+                  "$ref": "#/components/schemas/Problem6"
                 }
               }
             }
@@ -3827,7 +3827,7 @@
         ],
         "type": "string"
       },
-      "Problem5": {
+      "Problem6": {
         "type": "object",
         "properties": {
           "detail": {
