@@ -48,11 +48,9 @@ class OnboardingExceptionHandlerTest {
     @Test
     void handleInternalGatewayErrorException() {
         //given
-        InternalGatewayErrorException exceptionMock = mock(InternalGatewayErrorException.class);
-        when(exceptionMock.getMessage())
-                .thenReturn(DETAIL_MESSAGE);
+        InternalGatewayErrorException exception = new InternalGatewayErrorException(DETAIL_MESSAGE);
         //when
-        ResponseEntity<Problem> responseEntity = handler.handleInternalGatewayErrorException(exceptionMock);
+        ResponseEntity<Problem> responseEntity = handler.handleInternalGatewayErrorException(exception);
         //then
         assertNotNull(responseEntity);
         assertEquals(BAD_GATEWAY, responseEntity.getStatusCode());

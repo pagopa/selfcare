@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Path | `libs/selfcare-sdk-security` |
-| Artifact | `it.pagopa.selfcare:selfcare-sdk-security:0.8.2` |
+| Artifact | `it.pagopa.selfcare:selfcare-sdk-security:0.9.0` |
 | Stack | Quarkus (`quarkus-smallrye-jwt`, `quarkus-rest-jackson`, `quarkus-rest-client-jackson`, BOM 3.11.2), Java 17, `java-jwt`, `jose4j`; parent [`selfcare-sdk-pom`](selfcare-sdk-pom.md); depends on [`selfcare-sdk-tenant`](selfcare-sdk-tenant.md) |
 | Used by | `document-ms`, `iam`, `onboarding-ms`, `product`, `user-ms`, `webhook` |
 
@@ -18,6 +18,7 @@ Package `it.pagopa.selfcare.security` (`libs/selfcare-sdk-security/src/main/java
 | `JWTCallerPrincipalFactory` | CDI `@Alternative` replacing the Quarkus JWT parser. Accepts only issuers `SPID` and `PAGOPA`; verifies with `mp.jwt.verify.publickey` and/or the per-tenant keys returned by `TenantRegistry.jwtPublicKey(...)`. |
 | `JWTSecurityIdentityAugmentor` | Adds roles to the `SecurityIdentity`; tokens issued by `PAGOPA` get the `SUPPORT` role. |
 | `JwtTenantValidator`, `JwtTenantValidationFilter` | For `SPID` tokens, reconcile the `tenant_id` claim (resolved by `selfcare-sdk-tenant` `JwtTenantClaimResolver`) with the `X-Tenant-Id` header (`401` on missing/unknown/mismatching header). |
+| `ServiceTokenAuthorizationFilter` | Audits or rejects service-token calls outside the recipient's method-name allowlist, including calls carrying `SUPPORT`. |
 | `LoggingContextFilter` | Copies the JWT claims listed in `selfcare.logging.mdc.claims` (default `uid`) into the MDC for every REST request. |
 | `tenant.TenantResolutionFilter` | Opt-in JAX-RS filter resolving the tenant from `tenantId` query param / `X-Tenant-Id` header, validating it with `TenantRegistry` and storing it in `TenantContext` (`400` problem on conflict). |
 | `tenant.EffectiveTenant` | Resolves an endpoint's optional `tenantId` param, falling back to `TenantContext` then to the JWT `tenant_id` claim. |
@@ -29,7 +30,7 @@ Package `it.pagopa.selfcare.security` (`libs/selfcare-sdk-security/src/main/java
 <dependency>
   <groupId>it.pagopa.selfcare</groupId>
   <artifactId>selfcare-sdk-security</artifactId>
-  <version>0.8.2</version>
+  <version>0.9.0</version>
 </dependency>
 ```
 
@@ -46,6 +47,15 @@ Main configuration (full details in `libs/selfcare-sdk-security/README.md`):
 | `selfcare.tenant.resolution-filter.query-param-enabled` | `true` | Read the `tenantId` query parameter. |
 | `tenant.enforcement.enabled` / `tenant.default` | `true` / `AR` | Fallback when no tenant is sent. |
 | `selfcare.logging.mdc.claims` | `uid` | Claims copied to the MDC. |
+| Tenant registry `jwt.session.audience` | unset | Accepted service-token audience for that tenant (same field Auth uses for `aud`), bound to the mandatory token tenant and its verification key. |
+| `selfcare.security.service-token.allowed-operations` | unset | Allowed resource Java method names for `token_use=service`. |
+| `selfcare.security.service-token.enforce` | `false` | Audit violations; `true` returns `403`, including when the allowlist is empty. |
+
+Service tokens require `iss=PAGOPA`, `exp`, `uid`, explicit `tenant_id` and matching
+`X-Tenant-Id`; SPID/default-tenant rules do not supply a missing service tenant.
+Configured audience checks always apply, independently of authorization audit mode.
+Legacy nonservice tokens retain their existing behavior. See the
+[service-token ADR](../specs/SERVICE_TOKEN/ADR.md) for recipient lists and rollout.
 
 Non tenant-aware apps can exclude the tenant beans with `quarkus.arc.exclude-types=...` and
 `selfcare.security.tenant-validation.enabled=false` (see the README section "Using the SDK in a non tenant-aware application").

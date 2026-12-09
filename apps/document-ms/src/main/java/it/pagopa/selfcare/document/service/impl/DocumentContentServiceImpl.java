@@ -155,10 +155,15 @@ public class DocumentContentServiceImpl implements DocumentContentService {
                 .onItem().transformToUni(document ->
                         fetchFileFromBlob(document.getContractSigned(), document.getStorageOrigin())
                                 .emitOn(Infrastructure.getDefaultWorkerPool())
-                                .onItem().transform(contract -> validateAndExtractSignedFile(contract, document.getContractSigned(), downloadP7MFile))
+                                .onItem().transformToUni(contract -> Uni.createFrom().item(() ->
+                                                validateAndExtractSignedFile(contract, document.getContractSigned(), downloadP7MFile))
+                                        .onFailure().transform(failure -> {
+                                            log.error("Unable to process stored signed contract for onboardingId={}",
+                                                    sanitize(onboardingId), failure);
+                                            return new InternalException("Stored signed contract cannot be processed");
+                                        }))
                                 .onItem().transform(processedFile -> buildDownloadResponse(processedFile, document, true))
-                )
-                .onFailure().recoverWithItem(() -> RestResponse.ResponseBuilder.<File>notFound().build());
+                );
     }
 
     private void isP7mValid(File contract) {

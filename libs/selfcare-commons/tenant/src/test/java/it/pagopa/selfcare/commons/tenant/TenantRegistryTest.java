@@ -17,7 +17,7 @@ class TenantRegistryTest {
                   "database": "groups-ar",
                   "connectionStringEnvVar": "MONGO_AR"
                 },
-                "jwt": { "publicKeyEnvVar": "JWT_AR" },
+                "jwt": { "publicKeyEnvVar": "JWT_AR", "session": { "audience": "api.ar" } },
                 "storages": {
                   "documents": {
                     "account": "storage-ar",
@@ -44,6 +44,7 @@ class TenantRegistryTest {
         assertEquals("groups-ar", registry.resolve(" ar ").mongo().database());
         assertEquals("mongodb://localhost:27017", registry.mongoConnectionString("AR").orElseThrow());
         assertEquals("public-key", registry.jwtPublicKey("AR").orElseThrow());
+        assertEquals("api.ar", registry.resolve("AR").jwt().session().audience());
         assertEquals("documents", registry.storage("AR", " DOCUMENTS ").container());
     }
 

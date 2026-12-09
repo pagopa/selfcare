@@ -2,6 +2,8 @@ package it.pagopa.selfcare.onboarding.functions;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -60,7 +62,7 @@ class HttpTriggerJwtEnforcementTest {
         new HttpResponseMessageMock.HttpResponseMessageBuilderMock()
             .status(HttpStatus.UNAUTHORIZED)
             .build();
-    when(httpJwtValidator.authenticate(any(), any()))
+    when(httpJwtValidator.authenticate(any(), any(), anyString()))
         .thenReturn(HttpAuthorization.rejected(unauthorized));
   }
 
@@ -80,7 +82,7 @@ class HttpTriggerJwtEnforcementTest {
 
     // then
     responses.forEach(HttpTriggerJwtEnforcementTest::assertUnauthorized);
-    verify(httpJwtValidator, times(4)).authenticate(request, context);
+    verify(httpJwtValidator, times(4)).authenticate(eq(request), eq(context), anyString());
     verifyNoInteractions(functionInvocationLogger);
   }
 
@@ -99,7 +101,7 @@ class HttpTriggerJwtEnforcementTest {
 
     // then
     responses.forEach(HttpTriggerJwtEnforcementTest::assertUnauthorized);
-    verify(httpJwtValidator, times(4)).authenticate(request, context);
+    verify(httpJwtValidator, times(4)).authenticate(eq(request), eq(context), anyString());
     verifyNoInteractions(functionInvocationLogger, durableContext);
   }
 
@@ -114,7 +116,7 @@ class HttpTriggerJwtEnforcementTest {
 
     // then
     assertUnauthorized(response);
-    verify(httpJwtValidator).authenticate(request, context);
+    verify(httpJwtValidator).authenticate(eq(request), eq(context), anyString());
     verifyNoInteractions(functionInvocationLogger, durableContext);
   }
 
@@ -132,7 +134,7 @@ class HttpTriggerJwtEnforcementTest {
 
     // then
     responses.forEach(HttpTriggerJwtEnforcementTest::assertUnauthorized);
-    verify(httpJwtValidator, times(3)).authenticate(request, context);
+    verify(httpJwtValidator, times(3)).authenticate(eq(request), eq(context), anyString());
     verifyNoInteractions(functionInvocationLogger, durableContext);
   }
 

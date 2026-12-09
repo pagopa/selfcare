@@ -108,7 +108,7 @@ Feature: Delegation
 
   @RemovePairOfMockInstitutionAfterScenario
   @RemoveCreatedDelegationAfterScenario
-  Scenario: Successfully enable deleted delegation while creating delegation
+  Scenario: Reactivate a deleted delegation with updated institution names
     Given User login with username "j.doe" and password "test"
     And A pair of mock institutions with id "123","456" and taxcode "112233","445566" with subunitCode "","" with an onboarding on product "prod-pagopa" and isTest "true", "false"
     And A mock delegation with id "123456" of type EA with productId "prod-pagopa" for institution with id "123" and "456" with status DELETED
@@ -117,8 +117,8 @@ Feature: Delegation
         {
           "from": "123",
           "to": "456",
-          "institutionFromName": "From Institution",
-          "institutionToName": "To Institution",
+          "institutionFromName": "Updated From Institution",
+          "institutionToName": "Updated To Institution",
           "productId": "prod-pagopa",
           "type": "EA",
           "institutionFromRootName": "From Root Institution"
@@ -127,15 +127,15 @@ Feature: Delegation
     When I send a POST request to "/delegations"
     Then The status code is 201
     And The response body contains:
-      | institutionId       | 123                   |
-      | institutionName     | From Institution      |
-      | institutionRootName | From Root Institution |
-      | type                | EA                    |
-      | productId           | prod-pagopa           |
-      | brokerId            | 456                   |
-      | brokerName          | To Institution        |
-      | status              | ACTIVE                |
-    And The response body contains field "id"
+      | id                  | 123456                   |
+      | institutionId       | 123                      |
+      | institutionName     | Updated From Institution |
+      | institutionRootName | From Root Institution    |
+      | type                | EA                       |
+      | productId           | prod-pagopa              |
+      | brokerId            | 456                      |
+      | brokerName          | Updated To Institution   |
+      | status              | ACTIVE                   |
     And The response body contains field "isTest"
     And The delegation flag returned for institution "123" is false
     And The delegation flag returned for institution "456" is true
@@ -445,7 +445,7 @@ Feature: Delegation
 
   @RemovePairOfMockInstitutionAfterScenario
   @RemoveCreatedDelegationAfterScenario
-  Scenario: Successfully enable deleted delegation while creating delegation from taxcode
+  Scenario: Reactivate a deleted delegation with updated institution names by tax code
     Given User login with username "j.doe" and password "test"
     And A pair of mock institutions with id "123","456" and taxcode "112233","445566" with subunitCode "S1","S2" with an onboarding on product "prod-pagopa" and isTest "true", "false"
     And A mock delegation with id "123456" of type EA with productId "prod-pagopa" for institution with id "123" and "456" with status DELETED
@@ -454,8 +454,8 @@ Feature: Delegation
         {
           "fromTaxCode": "112233",
           "toTaxCode": "445566",
-          "institutionFromName": "From Institution",
-          "institutionToName": "To Institution",
+          "institutionFromName": "Updated From Institution",
+          "institutionToName": "Updated To Institution",
           "productId": "prod-pagopa",
           "type": "EA",
           "fromSubunitCode": "S1",
@@ -465,15 +465,15 @@ Feature: Delegation
     When I send a POST request to "/delegations/from-taxcode"
     Then The status code is 201
     And The response body contains:
-      | institutionId       | 123                   |
-      | institutionName     | From Institution      |
-      | institutionRootName | From Root Institution |
-      | type                | EA                    |
-      | productId           | prod-pagopa           |
-      | brokerId            | 456                   |
-      | brokerName          | To Institution        |
-      | status              | ACTIVE                |
-    And The response body contains field "id"
+      | id                  | 123456                   |
+      | institutionId       | 123                      |
+      | institutionName     | Updated From Institution |
+      | institutionRootName | From Root Institution    |
+      | type                | EA                       |
+      | productId           | prod-pagopa              |
+      | brokerId            | 456                      |
+      | brokerName          | Updated To Institution   |
+      | status              | ACTIVE                   |
     And The response body contains field "isTest"
     And The delegation flag returned for institution "123" is false
     And The delegation flag returned for institution "456" is true

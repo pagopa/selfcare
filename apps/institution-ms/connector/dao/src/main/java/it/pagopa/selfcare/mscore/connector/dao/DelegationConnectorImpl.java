@@ -214,16 +214,18 @@ public class DelegationConnectorImpl implements DelegationConnector {
     }
 
     @Override
-    public Delegation findAndActivate(String from, String to, String productId, DelegationType type, Boolean isTest) {
-        Query query = Query.query(Criteria.where(DelegationEntity.Fields.from.name()).is(from)
-                .and(DelegationEntity.Fields.to.name()).is(to)
-                .and(DelegationEntity.Fields.productId.name()).is(productId)
-                .and(DelegationEntity.Fields.type.name()).is(type));
+    public Delegation findAndActivate(Delegation delegation) {
+        Query query = Query.query(Criteria.where(DelegationEntity.Fields.from.name()).is(delegation.getFrom())
+                .and(DelegationEntity.Fields.to.name()).is(delegation.getTo())
+                .and(DelegationEntity.Fields.productId.name()).is(delegation.getProductId())
+                .and(DelegationEntity.Fields.type.name()).is(delegation.getType()));
         Update update = new Update();
         update.set(DelegationEntity.Fields.updatedAt.name(), OffsetDateTime.now());
         update.set(DelegationEntity.Fields.closedAt.name(), null);
         update.set(DelegationEntity.Fields.status.name(), DelegationState.ACTIVE);
-        if(Boolean.TRUE.equals(isTest)){
+        update.set(DelegationEntity.Fields.institutionFromName.name(), delegation.getInstitutionFromName());
+        update.set(DelegationEntity.Fields.institutionToName.name(), delegation.getInstitutionToName());
+        if(Boolean.TRUE.equals(delegation.getIsTest())){
             update.set(DelegationEntity.Fields.isTest.name(), true);
         }
         FindAndModifyOptions findAndModifyOptions = FindAndModifyOptions.options().upsert(false).returnNew(true);
@@ -233,11 +235,14 @@ public class DelegationConnectorImpl implements DelegationConnector {
     @Override
     public void updateDelegation(Institution institutionUpdate) {
 
-        // The institution may be the delegate ("to") of some delegations: update also the "to" reference
-        Update updateFrom = new Update();
-        Query queryFrom = Query.query(Criteria.where(DelegationEntity.Fields.to.name()).is(institutionUpdate.getId()));
-        updateFrom.set(DelegationEntity.Fields.institutionToName.name(), institutionUpdate.getDescription());
-        repository.updateMulti(queryFrom, updateFrom, DelegationEntity.class);
+        // If institution own some delegations, we also update "to" reference
+        // isDelegation is true if institution own some delegations
+        if (institutionUpdate.isDelegation()) {
+            Update updateFrom = new Update();
+            Query queryFrom = Query.query(Criteria.where(DelegationEntity.Fields.to.name()).is(institutionUpdate.getId()));
+            updateFrom.set(DelegationEntity.Fields.institutionToName.name(), institutionUpdate.getDescription());
+            repository.updateMulti(queryFrom, updateFrom, DelegationEntity.class);
+        }
 
         Update updateTo = new Update();
         Query queryTo = Query.query(Criteria.where(DelegationEntity.Fields.from.name()).is(institutionUpdate.getId()));

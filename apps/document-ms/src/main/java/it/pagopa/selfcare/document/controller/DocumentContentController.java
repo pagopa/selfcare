@@ -5,6 +5,7 @@ import io.smallrye.mutiny.Uni;
 import it.pagopa.selfcare.document.exception.UpdateNotAllowedException;
 import it.pagopa.selfcare.document.model.dto.request.*;
 import it.pagopa.selfcare.document.model.dto.response.CreatePdfResponse;
+import it.pagopa.selfcare.document.model.dto.response.Problem;
 import it.pagopa.selfcare.document.service.DocumentContentService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -119,6 +120,13 @@ public class DocumentContentController {
             summary = "Retrieve contract signed for a given onboarding",
             description = "Downloads the contract file associated with the specified onboarding ID."
     )
+    @APIResponses({
+            @APIResponse(responseCode = "200", description = "Signed contract downloaded successfully"),
+            @APIResponse(responseCode = "404", description = "Signed contract or stored file not found",
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = Problem.class))),
+            @APIResponse(responseCode = "500", description = "Signed contract retrieval or processing failed",
+                    content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = Problem.class)))
+    })
     @GET
     @Produces(MediaType.APPLICATION_OCTET_STREAM)
     @Tag(name = "Document Content Controller")

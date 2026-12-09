@@ -33,7 +33,7 @@ public class JWTSecurityIdentityAugmentor implements SecurityIdentityAugmentor {
     identity.getRoles().forEach(builder::addRole);
     identity.getAttributes().forEach(builder::addAttribute);
     builder.addAttribute("jwt.issuer", issuer);
-    if (issuer.equals("SPID")) {
+    if (JwtTenantValidator.requiresTenantValidation(jwt)) {
       try {
         builder.addAttribute(
             JwtTenantValidator.TENANT_ATTRIBUTE, tenantValidator.resolveTokenTenant(jwt));
