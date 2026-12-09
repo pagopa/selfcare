@@ -63,8 +63,10 @@ public class OnboardingServiceDefault implements OnboardingService {
     public static final String SCEC_CATEGORY_INSTITUTION_TYPE = "S01G";
     private static final String TIMEOUT_ORCHESTRATION_RESPONSE = "70";
     private static final Consumer<OnboardingDecisionResponse> NO_SETTINGS = decision -> { };
+  private static final String STATUS = "status";
+  private static final String UPDATED_AT = "updatedAt";
 
-    // -------------------------------------------------------------------------
+  // -------------------------------------------------------------------------
     // Injected dependencies
     // -------------------------------------------------------------------------
 
@@ -244,7 +246,7 @@ public class OnboardingServiceDefault implements OnboardingService {
                         getProductByOnboarding(onboarding)
                                 .onItem().transformToUni(product ->
                                         validationHelper.verifyAlreadyOnboardingForProductAndProductParent(
-                                                onboarding.getInstitution(), product.getProductId(), product.getParentId()))
+                                                onboarding.getInstitution(), product))
                                 .replaceWith(onboarding))
             .onItem().call(onboarding ->
                     queryHelper.updateApproverUserUuid(onboardingId, approveRequest))
@@ -312,8 +314,8 @@ public class OnboardingServiceDefault implements OnboardingService {
                                 : Uni.createFrom().item(o))
                 .onItem().transformToUni(id -> {
                     Map<String, Object> params = Map.of(
-                            "status", OnboardingStatus.DELETED.name(),
-                            "updatedAt", LocalDateTime.now(),
+                      STATUS, OnboardingStatus.DELETED.name(),
+                            UPDATED_AT, LocalDateTime.now(),
                             "deletedAt", LocalDateTime.now());
                     return queryHelper.updateOnboardingStatus(onboardingId, params);
                 })
@@ -344,8 +346,8 @@ public class OnboardingServiceDefault implements OnboardingService {
                                 .replaceWith(o))
                 .onItem().transformToUni(o -> {
                     Map<String, Object> params = Map.of(
-                            "status", OnboardingStatus.DELETED.name(),
-                            "updatedAt", LocalDateTime.now(),
+                      STATUS, OnboardingStatus.DELETED.name(),
+                            UPDATED_AT, LocalDateTime.now(),
                             "deletedAt", LocalDateTime.now());
                     return queryHelper.updateOnboardingStatus(onboardingId, params);
                 });
@@ -483,7 +485,7 @@ public class OnboardingServiceDefault implements OnboardingService {
     public Uni<OnboardingGet> retrieveOnboardingByInstitutionId(String institutionId, String productId) {
         Document query = new Document("institution.id", institutionId)
                 .append("productId", productId)
-                .append("status", COMPLETED.name())
+                .append(STATUS, COMPLETED.name())
                 .append("workflowType", new Document("$ne", CONTRACT_UPDATE.name()));
         return onboardingRepository.find(query)
                 .firstResult()
@@ -514,39 +516,65 @@ public class OnboardingServiceDefault implements OnboardingService {
     }
 
     /**
-     * Admission first, so that a denied onboarding fails with 400 before any other check, then the existing
-     * onboarding check, the registry step and the validations. The product is the one returned with the
-     * admission: no other call to product-ms is needed.
+     * Resolves the onboarding admission before starting the existing-onboarding, registry and validation checks.
+     * It also resolves the parent product from the admitted product and executes the validations and onboarding
+     * handling with the admitted product, avoiding an additional product-ms lookup.
      */
-    private Uni<OnboardingResponse> fillUsersAndOnboarding(Onboarding onboarding, List<UserRequest> userRequests,
-                                                            List<AggregateInstitutionRequest> aggregates,
-                                                            boolean isAggregatesIncrement,
-                                                            UserRequesterDto userRequester,
-                                                            Uni<OnboardingAdmission> admission) {
-        onboarding.setCreatedAt(LocalDateTime.now());
-        return admission
-                .onItem().call(admitted -> validationHelper.verifyAlreadyOnboarding(onboarding.getInstitution(),
-                        admitted.product().getProductId(), admitted.product().getParentId(), isAggregatesIncrement))
-                .onItem().transformToUni(admitted ->
-                        handleOnboarding(onboarding, userRequests, aggregates, admitted, userRequester));
-    }
 
-    private Uni<OnboardingResponse> handleOnboarding(Onboarding onboarding, List<UserRequest> userRequests,
+  private Uni<OnboardingResponse> fillUsersAndOnboarding(Onboarding onboarding, List<UserRequest> userRequests,
+                                                         List<AggregateInstitutionRequest> aggregates,
+                                                         boolean isAggregatesIncrement,
+                                                         UserRequesterDto userRequester,
+                                                         Uni<OnboardingAdmission> admission) {
+    onboarding.setCreatedAt(LocalDateTime.now());
+    return admission.onItem().transformToUni(admitted ->
+      validationHelper.resolveParentProduct(admitted.product())
+        .onItem().transformToUni(parentProduct -> {
+          Uni<Void> validation = getParentProductAndProductValidation(onboarding, admitted, parentProduct);
+          validation = recoverConflictForAggregates(isAggregatesIncrement, validation);
+          return validation.chain(() -> handleOnboarding(
+            onboarding, userRequests, aggregates,
+            admitted, parentProduct, userRequester));
+        }));
+  }
+
+  private Uni<Void> recoverConflictForAggregates(boolean isAggregatesIncrement, Uni<Void> validation) {
+    if (isAggregatesIncrement) {
+      validation = validation
+        .onFailure(ResourceConflictException.class)
+        .recoverWithNull();
+    }
+    return validation;
+  }
+
+  private Uni<Void> getParentProductAndProductValidation(Onboarding onboarding, OnboardingAdmission admitted, ProductResponse parentProduct) {
+    return validationHelper
+      .verifyParentProduct(onboarding.getInstitution(), parentProduct)
+      .onFailure(ResourceConflictException.class)
+      .recoverWithNull()
+      .chain(() -> validationHelper.verifyProductNotOnboarded(
+        onboarding.getInstitution(), admitted.product())).replaceWithVoid();
+  }
+
+  private Uni<OnboardingResponse> handleOnboarding(Onboarding onboarding, List<UserRequest> userRequests,
                                                       List<AggregateInstitutionRequest> aggregates,
-                                                      OnboardingAdmission admission, UserRequesterDto userRequester) {
+                                                      OnboardingAdmission admission, ProductResponse parentProduct,
+                                                      UserRequesterDto userRequester) {
+        String managerTaxCode = getManagerTaxCode(userRequests);
         return Uni.createFrom()
-                .item(registryResourceFactory.create(onboarding, getManagerTaxCode(userRequests)))
-                .onItem().invoke(rm -> rm.setResource(rm.retrieveInstitution()))
+                .item(() -> registryResourceFactory.createAndRetrieveInstitution(onboarding, managerTaxCode))
                 .runSubscriptionOn(Infrastructure.getDefaultWorkerPool())
                 .onItem().transformToUni(rm -> admissionHelper.confirm(onboarding, admission)
                         .onItem().transformToUni(admitted -> validateAndPersistOnboarding(rm, onboarding,
-                                userRequests, aggregates, admitted.product(), userRequester)));
+                                userRequests, aggregates, admitted.product(), parentProduct,
+                                managerTaxCode, userRequester)));
     }
 
     private Uni<OnboardingResponse> validateAndPersistOnboarding(RegistryManager<?> rm, Onboarding onboarding,
                                                                    List<UserRequest> userRequests,
                                                                    List<AggregateInstitutionRequest> aggregates,
-                                                                    ProductResponse product, UserRequesterDto userRequester) {
+                                                                    ProductResponse product, ProductResponse parentProduct,
+                                                                    String managerTaxCode, UserRequesterDto userRequester) {
         log.info("Starting validateAndPersistOnboarding for institution: {}",
                 onboarding.getInstitution().getDescription());
         return rm.isValid()
@@ -557,9 +585,9 @@ public class OnboardingServiceDefault implements OnboardingService {
                 .onItem().transformToUni(ignored -> userRegistryHelper.addUserRequester(userRequester, onboarding.getUserRequester()))
                 .onItem().transformToUni(ignored -> rm.customValidation(product))
                 .onItem().invoke(() -> onboarding.setTestEnvProductIds(product.getTestEnvProductIds()))
-                .onItem().transformToUni(ignored -> validationHelper.validateAggregates(aggregates, getManagerTaxCode(userRequests)))
-                .onItem().transformToUni(current -> persistenceHelper.persistOnboarding(onboarding, userRequests, product, aggregates))
-                .onItem().transformToUni(persistenceHelper::updateOnboarding)
+                .onItem().transformToUni(ignored -> validationHelper.validateAggregates(aggregates, managerTaxCode))
+                .onItem().transformToUni(current ->
+                        persistenceHelper.persistOnboarding(onboarding, userRequests, product, aggregates, parentProduct))
                 .onItem().call(persisted ->
                         OnboardingStatus.REQUESTING.equals(persisted.getStatus())
                                 ? Uni.createFrom().nullItem()
@@ -567,44 +595,63 @@ public class OnboardingServiceDefault implements OnboardingService {
                 .onItem().transform(onboardingMapper::toResponse);
     }
 
-    private Uni<OnboardingResponse> fillUsersAndOnboardingForImport(Onboarding onboarding,
-                                                                      List<UserRequest> userRequests,
-                                                                      List<AggregateInstitutionRequest> aggregates,
-                                                                      OnboardingImportContract contract,
-                                                                      UserRequesterDto userRequester,
-                                                                      Uni<OnboardingAdmission> admission) {
-        onboarding.setCreatedAt(LocalDateTime.now());
-        return admission
-                .onItem().call(admitted -> verifyExistingOnboardingForImport(onboarding, admitted.product()))
-                .onItem().transformToUni(admitted ->
-                        handleOnboardingForImport(onboarding, userRequests, aggregates, admitted, contract))
-                .onFailure(IncrementRequiredException.class)
-                .recoverWithUni(throwable -> {
-                    log.info("Existing onboarding found for {} and {}, calling onboardingIncrement",
-                            onboarding.getInstitution().getTaxCode(), onboarding.getProductId());
-                    return onboardingIncrement(onboarding, userRequests, aggregates, userRequester);
-                });
-    }
+  private Uni<OnboardingResponse> fillUsersAndOnboardingForImport(Onboarding onboarding,
+                                                                  List<UserRequest> userRequests,
+                                                                  List<AggregateInstitutionRequest> aggregates,
+                                                                  OnboardingImportContract contract,
+                                                                  UserRequesterDto userRequester,
+                                                                  Uni<OnboardingAdmission> admission) {
+    onboarding.setCreatedAt(LocalDateTime.now());
+    return admission
+      .onItem().transformToUni(admitted ->
+        verifyExistingOnboardingForImport(onboarding, admitted.product())
+          .onItem().transformToUni(parentProduct ->
+            handleOnboardingForImport(onboarding, userRequests, aggregates,
+              admitted, parentProduct, contract)))
+      .onFailure(IncrementRequiredException.class)
+      .recoverWithUni(throwable -> {
+        log.info("Existing onboarding found for {} and {}, calling onboardingIncrement",
+          onboarding.getInstitution().getTaxCode(), onboarding.getProductId());
+        return onboardingIncrement(onboarding, userRequests, aggregates, userRequester);
+      });
+  }
 
     private Uni<ProductResponse> verifyExistingOnboardingForImport(Onboarding onboarding, ProductResponse product) {
-        return validationHelper.verifyAlreadyOnboardingForProductAndProductParent(
-                        onboarding.getInstitution(), product.getProductId(), product.getParentId())
-                .replaceWith(product)
-                .onFailure(ResourceConflictException.class)
-                .recoverWithUni(throwable -> validationHelper.handleConflictForImport(onboarding, product));
+        return validationHelper.resolveParentProduct(product)
+                .onItem().transformToUni(parentProduct -> {
+                    Uni<Boolean> preconditions;
+                    if (product.getParentId() == null) {
+                        preconditions = validationHelper.verifyProductNotOnboarded(
+                                onboarding.getInstitution(), product);
+                    } else {
+                        preconditions = validationHelper.verifyParentProduct(
+                                        onboarding.getInstitution(), parentProduct)
+                                .onFailure(ResourceConflictException.class)
+                                .recoverWithNull()
+                                .chain(() -> validationHelper.verifyProductNotOnboarded(
+                                        onboarding.getInstitution(), product));
+                    }
+                    return preconditions
+                            .replaceWith(parentProduct)
+                            .onFailure(ResourceConflictException.class)
+                            .recoverWithUni(throwable ->
+                                    validationHelper.handleConflictForImport(onboarding, product)
+                                            .replaceWith(parentProduct));
+                });
     }
 
     private Uni<OnboardingResponse> handleOnboardingForImport(Onboarding onboarding, List<UserRequest> userRequests,
                                                                List<AggregateInstitutionRequest> aggregates,
                                                                OnboardingAdmission admission,
+                                                               ProductResponse parentProduct,
                                                                OnboardingImportContract contract) {
+        String managerTaxCode = getManagerTaxCode(userRequests);
         return Uni.createFrom()
-                .item(registryResourceFactory.create(onboarding, getManagerTaxCode(userRequests)))
-                .onItem().invoke(rm -> rm.setResource(rm.retrieveInstitution()))
+                .item(() -> registryResourceFactory.createAndRetrieveInstitution(onboarding, managerTaxCode))
                 .runSubscriptionOn(Infrastructure.getDefaultWorkerPool())
                 .onItem().transformToUni(rm -> admissionHelper.confirm(onboarding, admission)
                         .onItem().transformToUni(admitted -> validateAndPersistOnboardingForImport(rm, onboarding,
-                                userRequests, aggregates, admitted.product(), contract)));
+                                userRequests, aggregates, admitted.product(), parentProduct, contract)));
     }
 
     private Uni<OnboardingResponse> validateAndPersistOnboardingForImport(RegistryManager<?> rm,
@@ -612,18 +659,18 @@ public class OnboardingServiceDefault implements OnboardingService {
                                                                             List<UserRequest> userRequests,
                                                                             List<AggregateInstitutionRequest> aggregates,
                                                                              ProductResponse product,
+                                                                            ProductResponse parentProduct,
                                                                             OnboardingImportContract contract) {
         return rm.isValid()
                 .onItem().transformToUni(ignored -> rm.customValidation(product))
                 .onItem().invoke(() -> onboarding.setTestEnvProductIds(product.getTestEnvProductIds()))
                 .onItem().transformToUni(ignored ->
-                        persistenceHelper.persistOnboarding(onboarding, userRequests, product, aggregates))
+                        persistenceHelper.persistOnboarding(onboarding, userRequests, product, aggregates, parentProduct))
                 .onItem().call(persisted ->
                         onboardingUtils.ensureSuccessfulDocumentResponse(
                                 documentService.persistDocumentForImport(
                                         onboardingDocumentMapper.toRequest(persisted, product, contract)),
                                 "persistDocumentForImport", persisted.getId()))
-                .onItem().transformToUni(persistenceHelper::updateOnboarding)
                 .onItem().call(persisted ->
                         orchestrationService.triggerOrchestrationIfEnabled(persisted.getId(), TIMEOUT_ORCHESTRATION_RESPONSE))
                 .onItem().transform(onboardingMapper::toResponse);
@@ -644,7 +691,6 @@ public class OnboardingServiceDefault implements OnboardingService {
                                                 .invoke(() -> validationHelper.verifyAllowManagerAsDelegate(userRequests)))
                                 .onItem().transformToUni(current ->
                                         persistenceHelper.persistOnboarding(onboarding, userRequests, product, null))
-                                .onItem().transformToUni(persistenceHelper::updateOnboarding)
                                 .onItem().call(persisted ->
                                         orchestrationService.triggerOrchestrationIfEnabled(persisted.getId(), null))
                                 .onItem().transform(onboardingMapper::toResponse));
@@ -699,9 +745,8 @@ public class OnboardingServiceDefault implements OnboardingService {
                         ? validationHelper.verifyOnboardingNotExistForProductAndProductParent(
                                         onboarding, product.getProductId(), product.getParentId())
                                 : validationHelper.verifyAlreadyOnboardingForProductAndProductParent(
-                                        onboarding.getInstitution(), product.getProductId(), product.getParentId()));
+                                        onboarding.getInstitution(), product));
     }
-
     private Uni<Onboarding> triggerOrchestrationIfEnabled(Onboarding onboarding) {
         return orchestrationService.triggerOrchestrationIfEnabled(onboarding.getId(), null)
                 .replaceWith(onboarding);
@@ -901,8 +946,8 @@ public class OnboardingServiceDefault implements OnboardingService {
                     mandatoryDocIds.size(), onboarding.getId());
             onboarding.setStatus(OnboardingStatus.REQUEST);
             Map<String, Object> params = Map.of(
-                    "status", OnboardingStatus.REQUEST.name(),
-                    "updatedAt", LocalDateTime.now());
+              STATUS, OnboardingStatus.REQUEST.name(),
+                    UPDATED_AT, LocalDateTime.now());
             return queryHelper.updateOnboardingStatus(onboarding.getId(), params)
                     .onItem().transformToUni(ignore -> triggerOrchestrationIfEnabled(onboarding).replaceWithVoid());
         }
