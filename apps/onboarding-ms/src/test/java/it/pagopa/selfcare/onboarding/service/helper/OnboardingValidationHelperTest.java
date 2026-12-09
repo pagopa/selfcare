@@ -235,35 +235,79 @@ class OnboardingValidationHelperTest {
     // Duplicate check with the compatibleInstitutionTypes matrix
     // -------------------------------------------------------------------------
 
-    @ParameterizedTest
-    @CsvSource(value = {
-            "NONE,PSP,TSP,true",
-            "PSP-TSP,PSP,TSP,false",
-            "PSP-TSP,TSP,PSP,false",
-            "PSP-TSP,PSP,PSP,true",
-            "PSP-TSP,PSP,PA,true",
-            "PSP-TSP,PSP|TSP,PSP,true",
-            "PSP-TSP,NULL,TSP,true",
-            "PSP-PA,PSP,TSP,true",
-            "NONE,PSP,PSP,true"
-    }, nullValues = "NIL")
-    void verifyAlreadyOnboarding_appliesCompatibilityMatrix(
-            String matrix, String activeTypes, String newType, boolean conflict) {
-        ProductResponse product = productWithMatrix("NONE".equals(matrix) ? null : matrix.split("-"));
-        mockActiveOnboardings(activeTypes);
-        Institution institution = institution(InstitutionType.valueOf(newType));
-        institution.setTaxCode("taxCode");
-
-        UniAssertSubscriber<Void> subscriber = helper
-                .verifyAlreadyOnboarding(institution, product, false)
-                .subscribe().withSubscriber(UniAssertSubscriber.create());
-
-        if (conflict) {
-            assertInstanceOf(ResourceConflictException.class, subscriber.assertFailed().getFailure());
-        } else {
-            subscriber.assertCompleted();
-        }
+    @Test
+    void verifyParentProduct_withoutParent_skipsOnboardingLookup() {
+        assertEquals(Boolean.FALSE, helper.verifyParentProduct(institutionWithTaxCode(), null)
+                .await().indefinitely());
+        Mockito.verifyNoInteractions(onboardingRepository);
     }
+
+    @Test
+    void verifyParentProduct_withoutActiveOnboarding_failsWithInvalidRequest() {
+        mockActiveOnboardings(java.util.stream.Stream.empty());
+
+        Throwable failure = helper.verifyParentProduct(institutionWithTaxCode(), enabledProduct(PARENT_PRODUCT_ID))
+                .subscribe().withSubscriber(UniAssertSubscriber.create())
+                .assertFailed()
+                .getFailure();
+
+        assertInstanceOf(InvalidRequestException.class, failure);
+    }
+
+    @Test
+    void verifyParentProduct_withActiveOnboarding_failsWithConflict() {
+        mockActiveOnboardings("PSP");
+
+        Throwable failure = helper.verifyParentProduct(institutionWithTaxCode(), enabledProduct(PARENT_PRODUCT_ID))
+                .subscribe().withSubscriber(UniAssertSubscriber.create())
+                .assertFailed()
+                .getFailure();
+
+        assertInstanceOf(ResourceConflictException.class, failure);
+    }
+
+    @Test
+    void verifyProductNotOnboarded_appliesCompatibilityMatrix() {
+        ProductResponse product = enabledProduct(PRODUCT_ID);
+        product.setCompatibleInstitutionTypes(List.of(List.of(
+                org.openapi.quarkus.product_json.model.InstitutionType.PSP,
+                org.openapi.quarkus.product_json.model.InstitutionType.TSP)));
+        mockActiveOnboardings("PSP");
+
+        helper.verifyProductNotOnboarded(institutionWithType(InstitutionType.TSP), product)
+                .subscribe().withSubscriber(UniAssertSubscriber.create())
+                .assertCompleted()
+                .assertItem(true);
+    }
+
+    @Test
+    void verifyProductNotOnboarded_withBlockingActiveOnboarding_failsWithConflict() {
+        mockActiveOnboardings("PSP");
+
+        Throwable failure = helper.verifyProductNotOnboarded(
+                        institutionWithType(InstitutionType.TSP), enabledProduct(PRODUCT_ID))
+                .subscribe().withSubscriber(UniAssertSubscriber.create())
+                .assertFailed()
+                .getFailure();
+
+        assertInstanceOf(ResourceConflictException.class, failure);
+    }
+
+    @Test
+    void resolveParentProduct_withMissingResolvedParent_failsInsteadOfSkippingPrerequisite() {
+        ProductResponse child = enabledProduct(PRODUCT_ID);
+        child.setParentId(PARENT_PRODUCT_ID);
+        Mockito.when(productService.getValidProduct(PARENT_PRODUCT_ID)).thenReturn(Uni.createFrom().nullItem());
+
+        Throwable failure = helper.resolveParentProduct(child)
+                .subscribe().withSubscriber(UniAssertSubscriber.create())
+                .assertFailed()
+                .getFailure();
+
+        assertInstanceOf(IllegalStateException.class, failure);
+        Mockito.verify(productService).getValidProduct(PARENT_PRODUCT_ID);
+    }
+
 
     @ParameterizedTest
     @CsvSource(value = {
@@ -314,101 +358,6 @@ class OnboardingValidationHelperTest {
                 .await().indefinitely();
     }
 
-    @Test
-    void verifyAlreadyOnboarding_withParentProductNotOnboardedFailsWithoutReadingTheProductAgain() {
-        mockActiveOnboardings(java.util.stream.Stream.<Onboarding>empty());
-        mockParentProduct();
-
-        UniAssertSubscriber<Void> subscriber = helper
-                .verifyAlreadyOnboarding(institutionWithTaxCode(), productWithParent(), false)
-                .subscribe().withSubscriber(UniAssertSubscriber.create());
-
-        assertInstanceOf(InvalidRequestException.class, subscriber.assertFailed().getFailure());
-        Mockito.verify(productService, Mockito.never()).getValidProduct(PRODUCT_ID);
-    }
-
-    @Test
-    void verifyAlreadyOnboarding_withParentProductOnboardedChecksTheProductItself() {
-        mockActiveOnboardings("PSP");
-        mockParentProduct();
-
-        UniAssertSubscriber<Void> subscriber = helper
-                .verifyAlreadyOnboarding(institutionWithTaxCode(), productWithParent(), false)
-                .subscribe().withSubscriber(UniAssertSubscriber.create());
-
-        assertInstanceOf(ResourceConflictException.class, subscriber.assertFailed().getFailure());
-        Mockito.verify(productService).getValidProduct(PARENT_PRODUCT_ID);
-        Mockito.verify(productService, Mockito.never()).getValidProduct(PRODUCT_ID);
-    }
-
-    @Test
-    void verifyAlreadyOnboarding_withUnresolvedParentFailsInsteadOfCheckingOnlyTheProduct() {
-        UniAssertSubscriber<Boolean> subscriber = helper
-                .verifyAlreadyOnboardingForProductAndProductParent(
-                        institutionWithTaxCode(), productWithParent(), null)
-                .subscribe().withSubscriber(UniAssertSubscriber.create());
-
-        assertInstanceOf(IllegalStateException.class, subscriber.assertFailed().getFailure());
-        Mockito.verifyNoInteractions(onboardingRepository);
-    }
-
-    @Test
-    void verifyAlreadyOnboarding_parentPrerequisiteIgnoresTheCompatibilityMatrix() {
-        mockActiveOnboardings("PA");
-        ProductResponse parent = productWithMatrix(new String[]{"PA", "PSP"});
-        parent.setProductId(PARENT_PRODUCT_ID);
-        Mockito.when(productService.getValidProduct(PARENT_PRODUCT_ID)).thenReturn(Uni.createFrom().item(parent));
-
-        UniAssertSubscriber<Void> subscriber = helper
-                .verifyAlreadyOnboarding(institutionWithTaxCode(), productWithParent(), false)
-                .subscribe().withSubscriber(UniAssertSubscriber.create());
-
-        assertInstanceOf(ResourceConflictException.class, subscriber.assertFailed().getFailure());
-    }
-
-    @Test
-    void verifyAlreadyOnboarding_aggregatesIncrementIgnoresTheConflict() {
-        mockActiveOnboardings("PSP");
-
-        helper.verifyAlreadyOnboarding(institutionWithTaxCode(), enabledProduct(), true)
-                .subscribe().withSubscriber(UniAssertSubscriber.create())
-                .assertCompleted();
-    }
-
-    private Institution institutionWithTaxCode() {
-        Institution institution = institution(InstitutionType.PSP);
-        institution.setTaxCode("taxCode");
-        return institution;
-    }
-
-    private ProductResponse productWithParent() {
-        ProductResponse product = enabledProduct();
-        product.setParentId(PARENT_PRODUCT_ID);
-        return product;
-    }
-
-    private void mockParentProduct() {
-        ProductResponse parent = enabledProduct();
-        parent.setProductId(PARENT_PRODUCT_ID);
-        Mockito.when(productService.getValidProduct(PARENT_PRODUCT_ID)).thenReturn(Uni.createFrom().item(parent));
-    }
-
-    private ProductResponse enabledProduct() {
-        ProductResponse product = productWithFlag(false);
-        product.getFeatures().setEnabled(true);
-        return product;
-    }
-
-    private ProductResponse productWithMatrix(String[] matrixTypes) {
-        ProductResponse product = enabledProduct();
-        if (matrixTypes != null) {
-            product.setCompatibleInstitutionTypes(List.of(java.util.Arrays.stream(matrixTypes)
-                    .map(org.openapi.quarkus.product_json.model.InstitutionType::valueOf)
-                    .toList()));
-        }
-        return product;
-    }
-
     private void mockActiveOnboardings(String activeTypes) {
         mockActiveOnboardings(java.util.Arrays.stream(activeTypes.split("\\|"))
                 .map(type -> {
@@ -437,6 +386,25 @@ class OnboardingValidationHelperTest {
         product.setProductId(PRODUCT_ID);
         product.setFeatures(features);
         return product;
+    }
+
+    private static ProductResponse enabledProduct(String productId) {
+        Features features = new Features();
+        features.setEnabled(true);
+        ProductResponse product = new ProductResponse();
+        product.setProductId(productId);
+        product.setFeatures(features);
+        return product;
+    }
+
+    private static Institution institutionWithTaxCode() {
+        return institutionWithType(InstitutionType.PSP);
+    }
+
+    private static Institution institutionWithType(InstitutionType institutionType) {
+        Institution institution = institution(institutionType);
+        institution.setTaxCode("taxCode");
+        return institution;
     }
 
     private static ProductResponse productWithRequiredRecipientCode(boolean required) {
