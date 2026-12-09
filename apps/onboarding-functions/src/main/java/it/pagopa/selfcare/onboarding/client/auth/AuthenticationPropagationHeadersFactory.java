@@ -26,7 +26,12 @@ public class AuthenticationPropagationHeadersFactory implements ClientHeadersFac
       LoggerFactory.getLogger(AuthenticationPropagationHeadersFactory.class);
   private static final long TOKEN_TIMEOUT_SECONDS = 15;
 
-  @Inject MachineTokenClient machineTokenClient;
+  private final MachineTokenClient machineTokenClient;
+
+  @Inject
+  public AuthenticationPropagationHeadersFactory(MachineTokenClient machineTokenClient) {
+    this.machineTokenClient = machineTokenClient;
+  }
 
   @Override
   public MultivaluedMap<String, String> update(

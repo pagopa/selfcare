@@ -104,9 +104,11 @@ class AuthenticationPropagationHeadersFactoryTest {
 
   @Test
   void rejectsMissingTenant() {
+    MultivaluedHashMap<String, String> incoming = new MultivaluedHashMap<>();
+    MultivaluedHashMap<String, String> outgoing = new MultivaluedHashMap<>();
     assertThrows(
         IllegalArgumentException.class,
-        () -> factory.update(new MultivaluedHashMap<>(), new MultivaluedHashMap<>()));
+        () -> factory.update(incoming, outgoing));
     verify(machineTokenClient, never()).token(any());
   }
 }

@@ -42,6 +42,7 @@ import it.pagopa.selfcare.onboarding.service.UserService;
 import it.pagopa.selfcare.onboarding.service.ProductService;
 import it.pagopa.selfcare.onboarding.utils.InstitutionUtils;
 import it.pagopa.selfcare.onboarding.utils.ProductConfigUtils;
+import it.pagopa.selfcare.onboarding.dto.AttachmentTemplate;
 import it.pagopa.selfcare.onboarding.workflow.*;
 import jakarta.ws.rs.core.Response;
 import org.apache.commons.lang3.StringUtils;
@@ -56,6 +57,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeoutException;
@@ -564,15 +566,16 @@ public class OnboardingFunctions {
     String onboardingString = ctx.getInput(String.class);
     Onboarding onboarding = objectMapper.readValue(onboardingString, Onboarding.class);
     try (TenantContext.Scope ignored = TenantContext.open(onboarding.getTenantId())) {
-    ProductResponse product = productService.getValidProduct(onboarding.getProductId());
+    // product lookup in a retried activity: outbound calls need an Auth service token
+    AttachmentTemplate[] attachments =
+        ctx.callActivity(
+                GET_ATTACHMENT_TEMPLATES_ACTIVITY,
+                onboardingString,
+                optionsRetry,
+                AttachmentTemplate[].class)
+            .await();
 
-    ProductConfigUtils.attachments(product, OnboardingType.INSTITUTION,
-        InstitutionUtils.getCurrentInstitutionType(onboarding))
-        .stream()
-        .filter(
-            attachment ->
-                attachment.getWorkflowType().contains(onboarding.getWorkflowType())
-                    && onboarding.getStatus().equals(attachment.getWorkflowState()))
+    Arrays.stream(Objects.requireNonNullElse(attachments, new AttachmentTemplate[0]))
         .forEach(
             attachment -> {
               OnboardingAttachment onboardingAttachment =
@@ -1234,6 +1237,26 @@ public class OnboardingFunctions {
             ONBOARDING_ID, onboarding.getId(),
             PRODUCT_ID, onboarding.getProductId()));
     runWithTenant(onboarding, () -> onboardingService.updateOnboardingExpiringDate(onboarding));
+  }
+
+  @FunctionName(GET_ATTACHMENT_TEMPLATES_ACTIVITY)
+  public AttachmentTemplate[] getAttachmentTemplates(
+      @DurableActivityTrigger(name = "onboardingString") String onboardingString,
+      final ExecutionContext context) {
+    Onboarding onboarding = readOnboardingValue(objectMapper, onboardingString);
+    return callWithTenant(
+        onboarding,
+        () ->
+            ProductConfigUtils.attachments(
+                    productService.getValidProduct(onboarding.getProductId()),
+                    OnboardingType.INSTITUTION,
+                    InstitutionUtils.getCurrentInstitutionType(onboarding))
+                .stream()
+                .filter(
+                    attachment ->
+                        attachment.getWorkflowType().contains(onboarding.getWorkflowType())
+                            && onboarding.getStatus().equals(attachment.getWorkflowState()))
+                .toArray(AttachmentTemplate[]::new));
   }
 
   @FunctionName(GET_SIGNING_CONFIGURATION_ACTIVITY)

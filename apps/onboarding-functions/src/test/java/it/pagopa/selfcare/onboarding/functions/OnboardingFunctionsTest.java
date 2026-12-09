@@ -1797,45 +1797,51 @@ class OnboardingFunctionsTest {
   @Test
   void buildAttachmentAndSaveToken_invokeActivity() throws JsonProcessingException {
     // given
-    ProductResponse product = createDummyProduct();
-    when(productService.getValidProduct(anyString())).thenReturn(product);
-
     TaskOrchestrationContext orchestrationContext = mock(TaskOrchestrationContext.class);
     when(orchestrationContext.getInput(String.class)).thenReturn(onboardingString);
 
     Task task = mock(Task.class);
     when(orchestrationContext.callActivity(any(), any(), any(), any())).thenReturn(task);
     when(task.await()).thenReturn("false");
-    when(orchestrationContext.allOf(anyList())).thenReturn(task);
+    Task templatesTask = mock(Task.class);
+    when(templatesTask.await()).thenReturn(new AttachmentTemplate[] {new AttachmentTemplate()});
+    when(orchestrationContext.callActivity(
+            eq(GET_ATTACHMENT_TEMPLATES_ACTIVITY), any(), any(), eq(AttachmentTemplate[].class)))
+        .thenReturn(templatesTask);
 
     // when
     function.buildAttachmentAndSaveToken(orchestrationContext, executionContext);
 
     // then
-    verify(productService, times(1)).getValidProduct(anyString());
-    Mockito.verify(orchestrationContext, times(2)).callActivity(any(), any(), any(), any());
+    verifyNoInteractions(productService);
+    Mockito.verify(orchestrationContext, times(3)).callActivity(any(), any(), any(), any());
   }
 
   @Test
   void buildAttachmentAndSaveToken_noAttachments_invokeActivity() throws JsonProcessingException {
     // given
-    ProductResponse product = createDummyProduct();
-
-    when(productService.getValidProduct(anyString())).thenReturn(product);
-
     TaskOrchestrationContext orchestrationContext = mock(TaskOrchestrationContext.class);
     when(orchestrationContext.getInput(String.class)).thenReturn(onboardingString2);
 
-    Task task = mock(Task.class);
-    when(orchestrationContext.callActivity(any(), any(), any(), any())).thenReturn(task);
-    when(task.await()).thenReturn("false");
-    when(orchestrationContext.allOf(anyList())).thenReturn(task);
+    Task templatesTask = mock(Task.class);
+    when(templatesTask.await()).thenReturn(null);
+    when(orchestrationContext.callActivity(any(), any(), any(), any())).thenReturn(templatesTask);
 
     // when
     function.buildAttachmentAndSaveToken(orchestrationContext, executionContext);
 
     // then
-    verify(productService, times(1)).getValidProduct(anyString());
+    verifyNoInteractions(productService);
+    Mockito.verify(orchestrationContext, times(1))
+        .callActivity(eq(GET_ATTACHMENT_TEMPLATES_ACTIVITY), any(), any(), any());
+  }
+
+  @Test
+  void getAttachmentTemplates_filtersByWorkflowTypeAndStatus() {
+    when(productService.getValidProduct(anyString())).thenReturn(createDummyProduct());
+
+    assertEquals(1, function.getAttachmentTemplates(onboardingString, executionContext).length);
+    assertEquals(0, function.getAttachmentTemplates(onboardingString2, executionContext).length);
   }
 
   @Test
