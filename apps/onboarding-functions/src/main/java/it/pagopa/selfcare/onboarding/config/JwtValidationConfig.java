@@ -26,4 +26,14 @@ public interface JwtValidationConfig {
   /** When {@code true}, tokens without the {@code tenant_id} claim are rejected. */
   @WithDefault("false")
   boolean tenantClaimRequired();
+
+  @WithDefault("Notification")
+  Set<String> serviceAllowedOperations();
+
+  @WithDefault("false")
+  boolean serviceEnforce();
+
+  /** Temporary compatibility with the static SPID token used by onboarding-cdc. */
+  @WithDefault("true")
+  boolean legacyServiceTokenEnabled();
 }

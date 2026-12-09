@@ -154,6 +154,10 @@ locals {
 
   registry_proxy_app_settings = [
     {
+      name  = "SERVICE_TOKEN_ENFORCE"
+      value = "false"
+    },
+    {
       name  = "TENANT_SUPPORTED_TENANTS"
       value = "AR"
     },
@@ -167,6 +171,7 @@ locals {
         AR = {
           jwt = {
             publicKeyEnvVar = "JWT_PUBLIC_KEY_AR"
+            session         = { audience = module.local.config.tenant_registry["AR"].jwt_audience }
             issuers         = ["SPID", "PAGOPA"]
             audiences       = ["api.selfcare.pagopa.it"]
           }
