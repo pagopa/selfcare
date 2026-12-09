@@ -2,8 +2,11 @@ package it.pagopa.selfcare.onboarding.client.auth;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -16,6 +19,8 @@ import jakarta.inject.Inject;
 import jakarta.ws.rs.core.MultivaluedHashMap;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Test;
 
 @QuarkusTest
@@ -60,6 +65,40 @@ class AuthenticationPropagationHeadersFactoryTest {
         .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("HTTP 502")));
 
     assertThrows(IllegalStateException.class, () -> factory.update(incoming, outgoing));
+    assertFalse(outgoing.containsKey("Authorization"));
+  }
+
+  @Test
+  void preservesInterruptWhenTokenAcquisitionIsInterrupted() {
+    MultivaluedHashMap<String, String> incoming = new MultivaluedHashMap<>();
+    incoming.putSingle(TenantContext.TENANT_HEADER, "AR");
+    MultivaluedHashMap<String, String> outgoing = new MultivaluedHashMap<>();
+    when(machineTokenClient.token("AR")).thenReturn(new CompletableFuture<>());
+
+    try {
+      Thread.currentThread().interrupt();
+      var failure = assertThrows(IllegalStateException.class, () -> factory.update(incoming, outgoing));
+      assertTrue(Thread.currentThread().isInterrupted());
+      assertInstanceOf(InterruptedException.class, failure.getCause());
+      assertFalse(outgoing.containsKey("Authorization"));
+    } finally {
+      Thread.interrupted();
+    }
+  }
+
+  @Test
+  void failsWithoutAuthorizationWhenTokenAcquisitionTimesOut() throws Exception {
+    MultivaluedHashMap<String, String> incoming = new MultivaluedHashMap<>();
+    incoming.putSingle(TenantContext.TENANT_HEADER, "AR");
+    MultivaluedHashMap<String, String> outgoing = new MultivaluedHashMap<>();
+    @SuppressWarnings("unchecked")
+    CompletableFuture<String> pending = mock(CompletableFuture.class);
+    when(pending.toCompletableFuture()).thenReturn(pending);
+    when(pending.get(15, TimeUnit.SECONDS)).thenThrow(new TimeoutException());
+    when(machineTokenClient.token("AR")).thenReturn(pending);
+
+    var failure = assertThrows(IllegalStateException.class, () -> factory.update(incoming, outgoing));
+    assertInstanceOf(TimeoutException.class, failure.getCause());
     assertFalse(outgoing.containsKey("Authorization"));
   }
 
