@@ -89,6 +89,10 @@ resource "azurerm_role_assignment" "document_user_attachments_blob_identity_role
 locals {
   app_settings_document_ms = [
     {
+      name  = "SERVICE_TOKEN_ENFORCE"
+      value = "false"
+    },
+    {
       name  = "JAVA_TOOL_OPTIONS"
       value = "-javaagent:applicationinsights-agent.jar -XX:-UseBASE64Intrinsics"
     },
@@ -139,6 +143,10 @@ locals {
     {
       name  = "AZURE_CLIENT_ID_AR_DOCUMENTS"
       value = data.azurerm_user_assigned_identity.document_storage_blob_identity.client_id
+    },
+    {
+      name  = "JWT_SESSION_AUDIENCE_AR"
+      value = module.local.config.tenant_registry["AR"].jwt_audience
     },
     {
       name  = "TENANT_SUPPORTED_TENANTS"

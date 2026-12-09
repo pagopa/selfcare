@@ -70,6 +70,10 @@ module "collection_contract_templates" {
 locals {
   app_settings_product_ms = [
     {
+      name  = "SERVICE_TOKEN_ENFORCE"
+      value = "false"
+    },
+    {
       name  = "JAVA_TOOL_OPTIONS"
       value = "-javaagent:applicationinsights-agent.jar -XX:-UseBASE64Intrinsics"
     },
@@ -107,7 +111,7 @@ locals {
     },
     {
       name  = "TENANT_REGISTRY_JSON"
-      value = "{\"AR\":{\"mongo\":{\"account\":\"cosmos-ar\",\"database\":\"selcProduct\",\"connectionStringEnvVar\":\"MONGODB_CONNECTION_STRING_AR\"},\"jwt\":{\"publicKeyEnvVar\":\"JWT_PUBLIC_KEY_AR\"},\"storages\":{\"contracts\":{\"account\":\"documents-storage\",\"container\":\"sc-${module.local.config.env_short}-documents-blob\",\"pathPrefix\":\"\",\"authentication\":{\"type\":\"CONNECTION_STRING\",\"connectionStringEnvVar\":\"BLOB_STORAGE_CONNECTION_STRING_CONTRACT_TEMPLATE_AR\"}}}}}"
+      value = "{\"AR\":{\"mongo\":{\"account\":\"cosmos-ar\",\"database\":\"selcProduct\",\"connectionStringEnvVar\":\"MONGODB_CONNECTION_STRING_AR\"},\"jwt\":{\"publicKeyEnvVar\":\"JWT_PUBLIC_KEY_AR\",\"session\":{\"audience\":\"${module.local.config.tenant_registry["AR"].jwt_audience}\"}},\"storages\":{\"contracts\":{\"account\":\"documents-storage\",\"container\":\"sc-${module.local.config.env_short}-documents-blob\",\"pathPrefix\":\"\",\"authentication\":{\"type\":\"CONNECTION_STRING\",\"connectionStringEnvVar\":\"BLOB_STORAGE_CONNECTION_STRING_CONTRACT_TEMPLATE_AR\"}}}}}"
     },
     {
       name  = "BLOB_STORAGE_CONTAINER_CONTRACT_TEMPLATE"

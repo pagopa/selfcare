@@ -28,7 +28,7 @@ class HttpFunctionGuardTest {
   void authorizeReturnsRejectionWithoutTrackingInvocation() {
     // given
     HttpResponseMessage unauthorized = mock(HttpResponseMessage.class);
-    when(httpJwtValidator.authenticate(request, context))
+    when(httpJwtValidator.authenticate(request, context, "TestFunction"))
         .thenReturn(HttpAuthorization.rejected(unauthorized));
 
     // when
@@ -44,7 +44,7 @@ class HttpFunctionGuardTest {
   void authorizeTracksInvocationWithVerifiedCaller() {
     // given
     CallerIdentity caller = new CallerIdentity("token-uid", "SPID", "apim", null, null, null, null);
-    when(httpJwtValidator.authenticate(request, context))
+    when(httpJwtValidator.authenticate(request, context, "TestFunction"))
         .thenReturn(HttpAuthorization.authorized(caller));
 
     // when
