@@ -32,9 +32,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -111,11 +113,29 @@ public class TokenServiceImplTest {
     void verifyOnboarding() {
         //given
         final String onboardingId = "onboardingId";
+        when(onboardingMsConnector.getOnboarding(onboardingId)).thenReturn(new OnboardingData());
         // when
         tokenService.verifyOnboarding(onboardingId);
         //then
         verify(onboardingMsConnector, times(1))
                 .getOnboarding(onboardingId);
+        verifyNoInteractions(productAzureService);
+    }
+
+    @Test
+    void verifyOnboarding_setsExpirationDaysFromProduct() {
+        //given
+        final String onboardingId = "onboardingId";
+        OnboardingData onboardingData = new OnboardingData();
+        onboardingData.setProductId("prod-rtp");
+        Product product = new Product();
+        product.setExpirationDate(30);
+        when(onboardingMsConnector.getOnboarding(onboardingId)).thenReturn(onboardingData);
+        when(productAzureService.getProduct("prod-rtp", null)).thenReturn(product);
+        // when
+        OnboardingData result = tokenService.verifyOnboarding(onboardingId);
+        //then
+        assertEquals(30, result.getExpirationDays());
     }
 
     @Test
