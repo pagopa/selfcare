@@ -40,7 +40,7 @@
   "paths" : {
     "/institutions/{institutionId}/created-at" : {
       "put" : {
-        "tags" : [ "internal-v1", "Institution" ],
+        "tags" : [ "Institution", "internal-v1" ],
         "summary" : "The service updates the createdAt field for the institution-product pair",
         "description" : "The service updates the createdAt field for the institution-product pair",
         "operationId" : "updateCreatedAtUsingPUT",
@@ -105,7 +105,7 @@
     },
     "/institutions/{id}" : {
       "get" : {
-        "tags" : [ "internal-v1", "external-pnpg", "external-v2", "Institution" ],
+        "tags" : [ "Institution", "external-pnpg", "external-v2", "internal-v1" ],
         "summary" : "Gets the corresponding institution using internal institution id",
         "description" : "Gets the corresponding institution using internal institution id",
         "operationId" : "retrieveInstitutionByIdUsingGET",
@@ -165,7 +165,7 @@
         } ]
       },
       "put" : {
-        "tags" : [ "Institution", "support-pnpg", "support" ],
+        "tags" : [ "Institution", "support", "support-pnpg" ],
         "summary" : "update institution data of given institution",
         "description" : "update institution data of given institution",
         "operationId" : "updateInstitutionUsingPUT",
@@ -237,7 +237,7 @@
     },
     "/institutions" : {
       "get" : {
-        "tags" : [ "external-v2", "Institution", "support-pnpg", "support" ],
+        "tags" : [ "Institution", "external-v2", "support", "support-pnpg" ],
         "summary" : "Gets institutions filtering by taxCode and/or subunitCode",
         "description" : "Gets institutions filtering by taxCode and/or subunitCode",
         "operationId" : "getInstitutionsUsingGET",
@@ -1122,7 +1122,7 @@
     },
     "/delegations" : {
       "get" : {
-        "tags" : [ "external-v2", "support", "Delegation" ],
+        "tags" : [ "Delegation", "external-v2", "support" ],
         "summary" : "Retrieve institution's delegations",
         "description" : "Retrieve institution's delegations",
         "operationId" : "getDelegationsUsingGET",
@@ -1242,7 +1242,7 @@
         } ]
       },
       "post" : {
-        "tags" : [ "support", "Delegation" ],
+        "tags" : [ "Delegation", "support" ],
         "summary" : "Create an association between institution id and technical partner",
         "description" : "Create an association between institution id and technical partner",
         "operationId" : "createDelegationUsingPOST",
@@ -1261,7 +1261,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/DelegationResponse"
+                  "$ref" : "#/components/schemas/DelegationCreationResponse"
                 }
               }
             }
@@ -1304,7 +1304,7 @@
     },
     "/delegations/from-taxcode" : {
       "post" : {
-        "tags" : [ "internal-v1", "Delegation" ],
+        "tags" : [ "Delegation", "internal-v1" ],
         "summary" : "Create an association between institution and technical partner using taxCode for both instead of internal id. It is useful when we don't know institution's internal id.",
         "description" : "Create an association between institution and technical partner using taxCode for both instead of internal id. It is useful when we don't know institution's internal id.",
         "operationId" : "createDelegationFromInstitutionsTaxCodeUsingPOST",
@@ -1323,7 +1323,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/DelegationResponse"
+                  "$ref" : "#/components/schemas/DelegationCreationResponse"
                 }
               }
             }
@@ -1641,7 +1641,7 @@
     },
     "/v2/delegations" : {
       "get" : {
-        "tags" : [ "internal-v1", "external-v2", "support", "Delegation" ],
+        "tags" : [ "Delegation", "external-v2", "internal-v1", "support" ],
         "summary" : "Retrieve institution's delegations with pagination",
         "description" : "Retrieve institution's delegations with pagination",
         "operationId" : "getDelegationsUsingGET_1",
@@ -1765,7 +1765,7 @@
     },
     "/v2/delegations/delegations-with-pagination" : {
       "get" : {
-        "tags" : [ "internal-v1", "external-v2", "support", "Delegation" ],
+        "tags" : [ "Delegation", "external-v2", "internal-v1", "support" ],
         "summary" : "Retrieve institution's delegations with pagination",
         "description" : "Retrieve institution's delegations with pagination",
         "operationId" : "getDelegationsUsingGET_2",
@@ -1955,7 +1955,7 @@
     },
     "/institutions/{institutionId}/onboardings" : {
       "get" : {
-        "tags" : [ "external-v2", "Institution" ],
+        "tags" : [ "Institution", "external-v2" ],
         "summary" : "Retrieve institution information",
         "description" : "Retrieve institution information",
         "operationId" : "getOnboardingsInstitutionUsingGET",
@@ -2508,7 +2508,7 @@
     },
     "/delegations/delegators/{institutionId}" : {
       "get" : {
-        "tags" : [ "external-v2", "support", "Delegation" ],
+        "tags" : [ "Delegation", "external-v2", "support" ],
         "summary" : "Returns the delegators of an institution with the details of each",
         "description" : "Returns the list of institutions that have granted a delegation to the institution specified in the request path parameter.<br><br> Example: /delegations/delegators/D --> Returns institution details of A,B,C<br><br> <img src=\"https://img.plantuml.biz/plantuml/svg/SoWkIImgoStCIybDBE0goIzGACbNICelASdFLKZ9B4fDBidCp-FI1efQANZc5PTabfI2H1HSk7Hr5TAAydDHXHsn2pjX5tRcSaW5MWor7000\">",
         "operationId" : "getDelegatorInstitutionsUsingGET",
@@ -2606,7 +2606,7 @@
     },
     "/delegations/delegates/{institutionId}" : {
       "get" : {
-        "tags" : [ "external-v2", "support", "Delegation" ],
+        "tags" : [ "Delegation", "external-v2", "support" ],
         "summary" : "Returns the delegates of an institution with the details of each",
         "description" : "Returns the list of institutions of all delegations created by the institution specified in the request path parameter.<br><br> Example: /delegations/delegates/A --> Returns institution details of B,C,D<br><br> <img src=\"https://img.plantuml.biz/plantuml/svg/SoWkIImgoStCIybDBE0goIzGACbNICelASdFLKZ9B4fDBidCp-FIKaWhoi-rKl3CAox9B2a5YIauScbf0HMZ2ZfX4tJ69kZ2vP0Aj1HgCG00\">",
         "operationId" : "getDelegateInstitutionsUsingGET",
@@ -2704,7 +2704,7 @@
     },
     "/delegations/count" : {
       "get" : {
-        "tags" : [ "support", "Delegation" ],
+        "tags" : [ "Delegation", "support" ],
         "summary" : "Returns the number of delegations created in a certain period of time, optionally filtered by productId",
         "description" : "Returns the number of delegations created in a certain period of time, optionally filtered by productId",
         "operationId" : "countDelegationsUsingGET",
@@ -2845,7 +2845,7 @@
     },
     "/delegations/{delegationId}" : {
       "delete" : {
-        "tags" : [ "support", "Delegation" ],
+        "tags" : [ "Delegation", "support" ],
         "summary" : "Delete an association between institution id and technical partner setting its status to DELETED and setting delegation to false on institution if it has no more delegations",
         "description" : "Delete an association between institution id and technical partner setting its status to DELETED and setting delegation to false on institution if it has no more delegations",
         "operationId" : "deleteDelegationUsingDELETE",
@@ -3914,15 +3914,15 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "PT", "AOO", "EA" ]
+            "enum" : [ "PT", "AOO", "EA", "MEMBERSHIP", "RECIPIENT" ]
           },
           "institutionFromRootName" : {
             "type" : "string"
           }
         }
       },
-      "DelegationResponse" : {
-        "title" : "DelegationResponse",
+      "DelegationCreationResponse" : {
+        "title" : "DelegationCreationResponse",
         "required" : [ "brokerId", "id", "institutionId", "institutionName", "productId", "type" ],
         "type" : "object",
         "properties" : {
@@ -3940,7 +3940,7 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "PT", "AOO", "EA" ]
+            "enum" : [ "PT", "AOO", "EA", "MEMBERSHIP", "RECIPIENT" ]
           },
           "productId" : {
             "type" : "string"
@@ -4002,7 +4002,7 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "PT", "AOO", "EA" ]
+            "enum" : [ "PT", "AOO", "EA", "MEMBERSHIP", "RECIPIENT" ]
           },
           "fromSubunitCode" : {
             "type" : "string"
@@ -4117,6 +4117,65 @@
           },
           "originId" : {
             "type" : "string"
+          }
+        }
+      },
+      "DelegationResponse" : {
+        "title" : "DelegationResponse",
+        "required" : [ "brokerId", "id", "institutionId", "institutionName", "productId", "type" ],
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "institutionId" : {
+            "type" : "string"
+          },
+          "institutionName" : {
+            "type" : "string"
+          },
+          "institutionRootName" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "PT", "AOO", "EA" ]
+          },
+          "productId" : {
+            "type" : "string"
+          },
+          "taxCode" : {
+            "type" : "string"
+          },
+          "institutionType" : {
+            "type" : "string"
+          },
+          "brokerId" : {
+            "type" : "string"
+          },
+          "brokerTaxCode" : {
+            "type" : "string"
+          },
+          "brokerType" : {
+            "type" : "string"
+          },
+          "brokerName" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "ACTIVE", "DELETED" ]
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "isTest" : {
+            "type" : "boolean"
           }
         }
       },

@@ -3,7 +3,13 @@ package it.pagopa.selfcare.mscore.integration_test.steps;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.java.After;
 import io.cucumber.java.en.And;
+import io.restassured.RestAssured;
+import io.restassured.http.ContentType;
+import io.restassured.response.ExtractableResponse;
+import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
 import it.pagopa.selfcare.commons.tenant.TenantContext;
+import it.pagopa.selfcare.cucumber.utils.SharedStepData;
 import it.pagopa.selfcare.mscore.connector.dao.DelegationRepository;
 import it.pagopa.selfcare.mscore.connector.dao.InstitutionRepository;
 import it.pagopa.selfcare.mscore.connector.dao.model.DelegationEntity;
@@ -17,6 +23,7 @@ import org.junit.jupiter.api.Assertions;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -26,19 +33,24 @@ import java.util.Optional;
 
 public class DelegationSteps {
 
+    private static final String TENANT_HEADER = "X-Tenant-Id";
+
     private final InstitutionRepository institutionRepository;
     private final DelegationRepository delegationRepository;
     private final MongoTemplate mongoTemplate;
     private final TenantContext tenantContext;
+    private final SharedStepData sharedStepData;
 
     public DelegationSteps(InstitutionRepository institutionRepository,
                            DelegationRepository delegationRepository,
                            MongoTemplate mongoTemplate,
-                           TenantContext tenantContext) {
+                           TenantContext tenantContext,
+                           SharedStepData sharedStepData) {
         this.institutionRepository = institutionRepository;
         this.delegationRepository = delegationRepository;
         this.mongoTemplate = mongoTemplate;
         this.tenantContext = tenantContext;
+        this.sharedStepData = sharedStepData;
     }
 
     private String mockInstitutionId1;
@@ -146,8 +158,27 @@ public class DelegationSteps {
         mockDelegationId = savedDelegation.getId();
     }
 
-    @And("The delegation flag for institution {string} is {} on db")
+    @And("The delegation flag returned for institution {string} is {}")
     public void checkDelegationFlag(String institutionId, Boolean expectedValue) {
+        final RequestSpecification request = RestAssured.given()
+                .header("Authorization", "Bearer " + sharedStepData.getToken())
+                .accept(ContentType.JSON);
+        Optional.ofNullable(sharedStepData.getTenantId())
+                .filter(tenantId -> !tenantId.isBlank())
+                .ifPresent(tenantId -> request.header(TENANT_HEADER, tenantId));
+        final ExtractableResponse<Response> response = request.get("/institutions/{id}", institutionId).then().extract();
+        Assertions.assertEquals(200, response.statusCode());
+        Assertions.assertEquals(expectedValue, response.jsonPath().getBoolean("delegation"));
+    }
+
+    @And("The institution {string} has the delegation flag set to {} on db")
+    public void setDelegationFlagOnDb(String institutionId, Boolean value) {
+        mongoTemplate.updateFirst(new Query(Criteria.where("_id").is(institutionId)),
+                new Update().set("delegation", value), InstitutionEntity.class);
+    }
+
+    @And("The delegation flag stored on db for institution {string} is {}")
+    public void checkStoredDelegationFlag(String institutionId, Boolean expectedValue) {
         final InstitutionEntity institution = institutionRepository.findById(institutionId).orElseThrow();
         Assertions.assertEquals(expectedValue, institution.isDelegation());
     }
@@ -164,6 +195,11 @@ public class DelegationSteps {
         final DelegationEntity delegation = delegationRepository.findById(delegationId).orElseThrow();
         Assertions.assertEquals(delegationState, delegation.getStatus());
         Assertions.assertNull(delegation.getClosedAt());
+    }
+
+    @And("There is no delegation from institution {string} to institution {string} on db")
+    public void checkNoDelegation(String institutionFromId, String institutionToId) {
+        Assertions.assertFalse(mongoTemplate.exists(new Query(Criteria.where("from").is(institutionFromId).and("to").is(institutionToId)), DelegationEntity.class));
     }
 
     @And("The delegation from institution {string} to institution {string} for product {string} was saved to db successfully")

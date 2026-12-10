@@ -19,7 +19,7 @@ public class DelegationRequest {
     @NotBlank
     private String productId;
     @NotNull
-    private DelegationTypeResource type;
+    private DelegationCreationTypeResource type;
 
     private String institutionFromRootName;
 
