@@ -3,6 +3,7 @@ package it.pagopa.selfcare.onboarding.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.microsoft.azure.functions.ExecutionContext;
+import com.mongodb.client.result.UpdateResult;
 import io.quarkus.mongodb.panache.common.PanacheUpdate;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
@@ -62,6 +63,9 @@ public class CompletionServiceDefaultTest {
 
     @Inject
     CompletionServiceImpl completionServiceDefault;
+
+    @Inject
+    ObjectMapper configuredObjectMapper;
 
     @InjectMock
     OnboardingRepository onboardingRepository;
@@ -427,20 +431,31 @@ public class CompletionServiceDefaultTest {
     void rejectOutdatedOnboardings() {
 
         Onboarding onboarding = createOnboarding();
+        onboarding.setId("currentOnboardingId");
         onboarding.getInstitution().setOriginId("originId");
         onboarding.getInstitution().setOrigin(Origin.IPA);
 
-        PanacheUpdate panacheUpdateMock = mock(PanacheUpdate.class);
-        when(panacheUpdateMock.where("productId = ?1 and institution.origin = ?2 and institution.originId = ?3 and status = PENDING or status = TOBEVALIDATED",
-                onboarding.getProductId(), onboarding.getInstitution().getOrigin(), onboarding.getInstitution().getOriginId()))
-                .thenReturn(Long.valueOf(1));
-        when(onboardingRepository.update("status = ?1 and updatedAt = ?2 ", any(), any()))
-                .thenReturn(panacheUpdateMock);
+        com.mongodb.client.MongoCollection mongoCollection = mock(com.mongodb.client.MongoCollection.class);
+        when(onboardingRepository.mongoCollection()).thenReturn(mongoCollection);
 
         completionServiceDefault.rejectOutdatedOnboardings(onboarding);
 
-        verify(onboardingRepository, times(1))
-                .update("status = ?1 and updatedAt = ?2 ", any(), any());
+        ArgumentCaptor<org.bson.Document> queryCaptor = ArgumentCaptor.forClass(org.bson.Document.class);
+        ArgumentCaptor<org.bson.Document> updateCaptor = ArgumentCaptor.forClass(org.bson.Document.class);
+        verify(mongoCollection, times(1)).updateMany(queryCaptor.capture(), updateCaptor.capture());
+
+        org.bson.Document query = queryCaptor.getValue();
+        assertEquals(onboarding.getProductId(), query.getString("productId"));
+        assertEquals("IPA", query.getString("institution.origin"));
+        assertEquals("originId", query.getString("institution.originId"));
+        assertEquals(new org.bson.Document("$ne", "currentOnboardingId"), query.get("_id"));
+
+        org.bson.Document statusQuery = query.get("status", org.bson.Document.class);
+        assertEquals(List.of("PENDING", "TOBEVALIDATED"), statusQuery.getList("$in", String.class));
+
+        org.bson.Document setDoc = updateCaptor.getValue().get("$set", org.bson.Document.class);
+        assertEquals("REJECTED", setDoc.getString("status"));
+        assertNotNull(setDoc.get("updatedAt"));
     }
 
     @Test
@@ -453,8 +468,9 @@ public class CompletionServiceDefaultTest {
 
         com.mongodb.client.MongoCollection mongoCollection = mock(com.mongodb.client.MongoCollection.class);
         when(onboardingRepository.mongoCollection()).thenReturn(mongoCollection);
-        when(mongoCollection.updateMany(any(org.bson.Document.class), any(org.bson.Document.class)))
-                .thenReturn(mock(com.mongodb.client.result.UpdateResult.class));
+      UpdateResult updateResult = mock(UpdateResult.class);
+      when(mongoCollection.updateMany(any(org.bson.Document.class), any(org.bson.Document.class)))
+                .thenReturn(updateResult);
 
         completionServiceDefault.overridePendingOnboardings(onboarding);
 
@@ -487,8 +503,9 @@ public class CompletionServiceDefaultTest {
 
         com.mongodb.client.MongoCollection mongoCollection = mock(com.mongodb.client.MongoCollection.class);
         when(onboardingRepository.mongoCollection()).thenReturn(mongoCollection);
-        when(mongoCollection.updateMany(any(org.bson.Document.class), any(org.bson.Document.class)))
-                .thenReturn(mock(com.mongodb.client.result.UpdateResult.class));
+      UpdateResult updateResult = mock(UpdateResult.class);
+      when(mongoCollection.updateMany(any(org.bson.Document.class), any(org.bson.Document.class)))
+                .thenReturn(updateResult);
 
         completionServiceDefault.overridePendingOnboardings(onboarding);
 
@@ -501,6 +518,120 @@ public class CompletionServiceDefaultTest {
         assertEquals("originId", query.getString("institution.originId"));
         assertEquals(onboarding.getProductId(), query.getString("productId"));
         assertEquals("SUB001", query.getString("institution.subunitCode"));
+    }
+
+    @Test
+    void overridePendingOnboardings_contractUpdate_overridesOnlyRelatedPendingUpdates() {
+        Onboarding onboarding = createOnboarding();
+        onboarding.setId("updateId");
+        onboarding.setReferenceOnboardingId("adhesionId");
+        onboarding.setWorkflowType(WorkflowType.CONTRACT_UPDATE);
+
+        com.mongodb.client.MongoCollection mongoCollection = mock(com.mongodb.client.MongoCollection.class);
+        when(onboardingRepository.mongoCollection()).thenReturn(mongoCollection);
+
+        completionServiceDefault.overridePendingOnboardings(onboarding);
+
+        ArgumentCaptor<org.bson.Document> queryCaptor = ArgumentCaptor.forClass(org.bson.Document.class);
+        ArgumentCaptor<org.bson.Document> updateCaptor = ArgumentCaptor.forClass(org.bson.Document.class);
+        verify(mongoCollection, times(1)).updateMany(queryCaptor.capture(), updateCaptor.capture());
+        org.bson.Document query = queryCaptor.getValue();
+        assertEquals("adhesionId", query.getString("referenceOnboardingId"));
+        assertEquals("CONTRACT_UPDATE", query.getString("workflowType"));
+        assertEquals(new org.bson.Document("$ne", "updateId"), query.get("_id"));
+        assertEquals(new org.bson.Document("$in", List.of("REQUEST", "PENDING")), query.get("status"));
+        assertNull(query.get("institution.taxCode"));
+        assertEquals("OVERRIDDEN", updateCaptor.getValue().get("$set", org.bson.Document.class).getString("status"));
+    }
+
+    @Test
+    void syncProductUsers() {
+        Onboarding onboarding = createOnboarding();
+        onboarding.setId("updateId");
+        onboarding.getInstitution().setId("institutionId");
+        onboarding.getInstitution().setDescription("description");
+        onboarding.getInstitution().setParentDescription("root");
+        User user = new User();
+        user.setId("userId");
+        user.setRole(PartyRole.DELEGATE);
+        user.setProductRole("admin");
+        user.setUserMailUuid("mailUuid");
+        onboarding.setUsers(List.of(user));
+        when(userInstitutionApi.updateProductUsers(any(), any(), any())).thenReturn(Response.noContent().build());
+
+        completionServiceDefault.syncProductUsers(onboarding);
+
+        ArgumentCaptor<org.openapi.quarkus.user_json.model.UpdateProductUsersDto> captor =
+                ArgumentCaptor.forClass(org.openapi.quarkus.user_json.model.UpdateProductUsersDto.class);
+        verify(userInstitutionApi).updateProductUsers(eq("institutionId"), eq(productId), captor.capture());
+        assertEquals("description", captor.getValue().getInstitutionDescription());
+        assertEquals("root", captor.getValue().getInstitutionRootName());
+        assertEquals("updateId", captor.getValue().getTokenId());
+        org.openapi.quarkus.user_json.model.ProductUser productUser = captor.getValue().getUsers().get(0);
+        assertEquals("userId", productUser.getUserId());
+        assertEquals("DELEGATE", productUser.getRole());
+        assertEquals(List.of("admin"), productUser.getProductRoles());
+        assertEquals("mailUuid", productUser.getUserMailUuid());
+    }
+
+    @Test
+    void syncProductUsers_shouldThrowWhenResponseIsNotSuccessful() {
+        Onboarding onboarding = createOnboarding();
+        onboarding.getInstitution().setId("institutionId");
+        when(userInstitutionApi.updateProductUsers(any(), any(), any())).thenReturn(Response.serverError().build());
+
+        assertThrows(GenericOnboardingException.class, () -> completionServiceDefault.syncProductUsers(onboarding));
+    }
+
+    @Test
+    void activateContract() {
+        Onboarding onboarding = createOnboarding();
+        onboarding.setId("updateId");
+        when(documentService.activateContract("updateId")).thenReturn(Response.ok().build());
+
+        completionServiceDefault.activateContract(onboarding);
+
+        verify(documentService).activateContract("updateId");
+    }
+
+    @Test
+    void activateContract_shouldThrowWhenResponseIsNotSuccessful() {
+        Onboarding onboarding = createOnboarding();
+        onboarding.setId("updateId");
+        when(documentService.activateContract("updateId")).thenReturn(Response.status(404).build());
+
+        assertThrows(GenericOnboardingException.class, () -> completionServiceDefault.activateContract(onboarding));
+    }
+
+    @Test
+    void clearContractUpdateRequired_shouldUpdateAdhesionOnceWithActivatedAt() {
+        Onboarding onboarding = createOnboarding();
+        onboarding.setId("updateId");
+        onboarding.setReferenceOnboardingId("adhesionId");
+        LocalDateTime activatedAt = LocalDateTime.of(2026, 1, 1, 10, 0);
+        Onboarding persisted = new Onboarding();
+        persisted.setActivatedAt(activatedAt);
+        when(onboardingRepository.findByIdOptional("updateId")).thenReturn(Optional.of(persisted));
+        com.mongodb.client.MongoCollection mongoCollection = mock(com.mongodb.client.MongoCollection.class);
+        when(onboardingRepository.mongoCollection()).thenReturn(mongoCollection);
+
+        completionServiceDefault.clearContractUpdateRequired(onboarding);
+
+        ArgumentCaptor<org.bson.Document> updateCaptor = ArgumentCaptor.forClass(org.bson.Document.class);
+        verify(mongoCollection, times(1)).updateOne(eq(new org.bson.Document("_id", "adhesionId")), updateCaptor.capture());
+        assertEquals(
+                new org.bson.Document("$set", new org.bson.Document("contractUpdateRequired", false).append("updatedAt", activatedAt)),
+                updateCaptor.getValue());
+    }
+
+    @Test
+    void clearContractUpdateRequired_shouldThrowWhenActivatedAtIsMissing() {
+        Onboarding onboarding = createOnboarding();
+        onboarding.setId("updateId");
+        when(onboardingRepository.findByIdOptional("updateId")).thenReturn(Optional.of(new Onboarding()));
+
+        assertThrows(GenericOnboardingException.class, () -> completionServiceDefault.clearContractUpdateRequired(onboarding));
+        verify(onboardingRepository, never()).mongoCollection();
     }
 
     @Test
@@ -857,6 +988,22 @@ public class CompletionServiceDefaultTest {
     }
 
     @Test
+    void sendCompletedEmail_contractUpdate_shouldSendOnlyToPec() {
+        ProductResponse product = createDummyProduct();
+        Onboarding onboarding = createOnboarding();
+        onboarding.setWorkflowType(WorkflowType.CONTRACT_UPDATE);
+        onboarding.getInstitution().setDigitalAddress("test@pec.it");
+        createDummyUser(onboarding);
+        OnboardingWorkflow onboardingWorkflow = new OnboardingWorkflowInstitution(onboarding, "INSTITUTION");
+        when(productService.getValidProduct(onboarding.getProductId())).thenReturn(product);
+
+        completionServiceDefault.sendCompletedEmail(onboardingWorkflow);
+
+        verify(notificationService).sendCompletedEmail(List.of("test@pec.it"), product, onboardingWorkflow);
+        verifyNoInteractions(userRegistryApi);
+    }
+
+    @Test
     void sendCompletedEmail_shouldSkipWhenDigitalAddressIsNull() {
 
         Onboarding onboarding = createOnboarding();
@@ -869,6 +1016,30 @@ public class CompletionServiceDefaultTest {
                 .sendCompletedEmail(any(), any(), any());
         Mockito.verify(productService, times(0))
                 .getValidProduct(any());
+    }
+
+    @Test
+    void sendCompletedEmail_shouldSkipWhenDigitalAddressIsBlank() {
+        Onboarding onboarding = createOnboarding();
+        onboarding.getInstitution().setDigitalAddress("");
+        OnboardingWorkflow onboardingWorkflow = new OnboardingWorkflowInstitution(onboarding, "INSTITUTION");
+
+        completionServiceDefault.sendCompletedEmail(onboardingWorkflow);
+
+        verify(notificationService, never()).sendCompletedEmail(any(), any(), any());
+        verify(productService, never()).getValidProduct(any());
+    }
+
+    @Test
+    void sendDeletedEmail_shouldSkipWhenDigitalAddressIsBlank() {
+        Onboarding onboarding = createOnboarding();
+        onboarding.getInstitution().setDigitalAddress("");
+        when(onboardingRepository.findByIdOptional("onboardingId")).thenReturn(Optional.of(onboarding));
+
+        completionServiceDefault.sendDeletedEmail("onboardingId");
+
+        verify(notificationService, never()).sendDeletedEmail(any(), any(), any());
+        verify(productService, never()).getValidProduct(any());
     }
 
     @Test
@@ -1155,6 +1326,58 @@ public class CompletionServiceDefaultTest {
     }
 
     @Test
+    void resolveAggregatorInstitutionIdAlreadyPresent() throws Exception {
+        Onboarding onboarding = createSampleOnboarding();
+        onboarding.getInstitution().setId("aggregator-id");
+        ObjectMapper mapper = configuredObjectMapper;
+        String original = mapper.writeValueAsString(onboarding);
+
+        String result = completionServiceDefault.resolveAggregatorInstitutionId(onboarding);
+
+        assertEquals(mapper.readTree(original), mapper.readTree(result));
+        verifyNoInteractions(onboardingRepository);
+    }
+
+    @Test
+    void resolveAggregatorInstitutionIdFound() throws Exception {
+        Onboarding onboarding = createSampleOnboarding();
+        onboarding.getInstitution().setOriginId("origin-id");
+        Onboarding found = createSampleOnboarding();
+        found.getInstitution().setId("aggregator-id");
+        when(onboardingRepository.findByFilters("taxCodeAggregate", null, "IPA", "origin-id", productId))
+                .thenReturn(List.of(found));
+        PanacheUpdate update = mock(PanacheUpdate.class);
+        when(onboardingRepository.update("institution.id = ?1", "aggregator-id")).thenReturn(update);
+
+        String result = completionServiceDefault.resolveAggregatorInstitutionId(onboarding);
+
+        Onboarding resolved = configuredObjectMapper.readValue(result, Onboarding.class);
+        assertEquals("aggregator-id", resolved.getInstitution().getId());
+        assertEquals("aggregator-id", onboarding.getInstitution().getId());
+        verify(onboardingRepository).findByFilters("taxCodeAggregate", null, "IPA", "origin-id", productId);
+        verify(onboardingRepository).update("institution.id = ?1", "aggregator-id");
+        verify(update).where("_id", onboarding.getId());
+        verifyNoMoreInteractions(onboardingRepository);
+    }
+
+    @Test
+    void resolveAggregatorInstitutionIdNotFound() throws Exception {
+        Onboarding onboarding = createSampleOnboarding();
+        onboarding.getInstitution().setOriginId("origin-id");
+        ObjectMapper mapper = configuredObjectMapper;
+        String original = mapper.writeValueAsString(onboarding);
+        when(onboardingRepository.findByFilters("taxCodeAggregate", null, "IPA", "origin-id", productId))
+                .thenReturn(List.of());
+
+        String result = assertDoesNotThrow(() -> completionServiceDefault.resolveAggregatorInstitutionId(onboarding));
+
+        assertNull(mapper.readValue(result, Onboarding.class).getInstitution().getId());
+        assertEquals(mapper.readTree(original), mapper.readTree(result));
+        verify(onboardingRepository).findByFilters("taxCodeAggregate", null, "IPA", "origin-id", productId);
+        verifyNoMoreInteractions(onboardingRepository);
+    }
+
+    @Test
     void testCreateAggregateOnboardingRequest() {
         // Given
         OnboardingAggregateOrchestratorInput input = createSampleOnboardingInput();
@@ -1168,6 +1391,8 @@ public class CompletionServiceDefaultTest {
 
         assertNotEquals(onboardingToUpdate.getId(), onboardingId);
         assertEquals(input.getAggregate().getTaxCode(), onboardingToUpdate.getInstitution().getTaxCode());
+        verify(onboardingRepository, never()).findByFilters(any(), any(), any(), any(), any());
+        verify(onboardingRepository, never()).update(anyString(), any(Object[].class));
     }
 
     @Test
@@ -1177,6 +1402,7 @@ public class CompletionServiceDefaultTest {
         input.getInstitution().setId(null);
         Onboarding onboardingToUpdate = createSampleOnboarding();
         Institution aggregator = new Institution();
+        aggregator.setId("aggregator-id");
         Onboarding onboardingAggregator = new Onboarding();
         onboardingAggregator.setInstitution(aggregator);
         List<Onboarding> onboardingList = new ArrayList<>();
@@ -1184,8 +1410,8 @@ public class CompletionServiceDefaultTest {
 
         // When
         when(onboardingRepository.findByFilters(any(), eq(null), any(), any(), any())).thenReturn(onboardingList);
-        when(onboardingRepository.findById(any())).thenReturn(onboardingAggregator);
-        doNothing().when(onboardingRepository).persistOrUpdate(any(Onboarding.class));
+        PanacheUpdate update = mock(PanacheUpdate.class);
+        when(onboardingRepository.update("institution.id = ?1", "aggregator-id")).thenReturn(update);
         String onboardingId = completionServiceDefault.createAggregateOnboardingRequest(input);
 
         ObjectMapper mapper = new ObjectMapper();
@@ -1193,6 +1419,15 @@ public class CompletionServiceDefaultTest {
 
         assertNotEquals(onboardingToUpdate.getId(), onboardingId);
         assertEquals(input.getAggregate().getTaxCode(), onboardingToUpdate.getInstitution().getTaxCode());
+        assertEquals("aggregator-id", input.getInstitution().getId());
+        verify(onboardingRepository).update("institution.id = ?1", "aggregator-id");
+        verify(update).where("_id", input.getId());
+        verify(onboardingRepository, never()).findById(any());
+        ArgumentCaptor<Onboarding> persisted = ArgumentCaptor.forClass(Onboarding.class);
+        verify(onboardingRepository).persistOrUpdate(persisted.capture());
+        assertEquals(onboardingId, persisted.getValue().getId());
+        assertNotEquals(input.getId(), persisted.getValue().getId());
+        assertEquals("aggregator-id", persisted.getValue().getAggregator().getId());
     }
 
     public static OnboardingAggregateOrchestratorInput createSampleOnboardingInput() {
@@ -1356,28 +1591,37 @@ public class CompletionServiceDefaultTest {
         input.setAggregate(aggregate);
         input.setInstitution(aggregator);
         Onboarding onboardingAggregator = new Onboarding();
+        Institution foundInstitution = new Institution();
+        foundInstitution.setId("aggregator-id");
 
         input.getInstitution().setOrigin(Origin.IPA);
         input.getInstitution().setOriginId("originId");
         input.getInstitution().setTaxCode("taxCode");
-        onboardingAggregator.setInstitution(aggregator);
+        onboardingAggregator.setInstitution(foundInstitution);
+        input.setId("onboarding-id");
         input.setProductId("prod-io");
 
         List<Onboarding> onboardingList = new ArrayList<>();
         onboardingList.add(onboardingAggregator);
 
         when(onboardingRepository.findByFilters(any(), eq(null), any(), any(), any())).thenReturn(onboardingList);
-        when(onboardingRepository.findById(any())).thenReturn(onboardingAggregator);
-        doNothing().when(onboardingRepository).persistOrUpdate(any(Onboarding.class));
+        PanacheUpdate update = mock(PanacheUpdate.class);
+        when(onboardingRepository.update("institution.id = ?1", "aggregator-id")).thenReturn(update);
 
         DelegationWithPaginationResponse delegationWithPaginationResponse = new DelegationWithPaginationResponse();
         delegationWithPaginationResponse.setDelegations(Collections.emptyList());
-        when(delegationApi.getDelegationsUsingGET1(null, aggregator.getId(), null, null, aggregator.getTaxCode(), null, null, null))
+        when(delegationApi.getDelegationsUsingGET1(null, "aggregator-id", null, null, aggregate.getTaxCode(), null, null, null))
                 .thenReturn(delegationWithPaginationResponse);
 
         String result = completionServiceDefault.existsDelegation(input);
 
         assertFalse(Boolean.parseBoolean(result));
+        assertEquals("aggregator-id", input.getInstitution().getId());
+        verify(onboardingRepository).update("institution.id = ?1", "aggregator-id");
+        verify(update).where("_id", input.getId());
+        verify(onboardingRepository, never()).findById(any());
+        verify(onboardingRepository, never()).persistOrUpdate(any(Onboarding.class));
+        verify(delegationApi).getDelegationsUsingGET1(null, "aggregator-id", null, null, aggregate.getTaxCode(), null, null, null);
     }
 
     @Test

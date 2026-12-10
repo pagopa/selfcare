@@ -74,8 +74,12 @@ module "collection_contract_templates" {
 locals {
   app_settings_product_ms = [
     {
+      name  = "SERVICE_TOKEN_ENFORCE"
+      value = "false"
+    },
+    {
       name  = "JAVA_TOOL_OPTIONS"
-      value = "-javaagent:applicationinsights-agent.jar -Djava.net.preferIPv4Stack=true -Dnetworkaddress.cache.ttl=30 -Dnetworkaddress.cache.negative.ttl=1"
+      value = "-javaagent:applicationinsights-agent.jar -XX:-UseBASE64Intrinsics -Djava.net.preferIPv4Stack=true -Dnetworkaddress.cache.ttl=30 -Dnetworkaddress.cache.negative.ttl=1"
     },
     {
       name  = "APPLICATIONINSIGHTS_ROLE_NAME"
@@ -98,6 +102,10 @@ locals {
       value = 3
     },
     {
+      name  = "PRODUCT_MS_ONBOARDING_RULES_ALLOWED_WORKFLOW_TYPES_SELC"
+      value = "FOR_APPROVE,IMPORT,FOR_APPROVE_PT,FOR_APPROVE_GPU,CONFIRMATION,CONFIRMATION_AGGREGATOR,INCREMENT_REGISTRATION_AGGREGATOR,CONTRACT_WITH_COUNTERSIGNATURE,CONTRACT_REGISTRATION"
+    },
+    {
       name  = "MONGODB_DATABASE_NAME"
       value = "selcProduct"
     },
@@ -111,7 +119,7 @@ locals {
     },
     {
       name  = "TENANT_REGISTRY_JSON"
-      value = "{\"PNPG\":{\"mongo\":{\"account\":\"cosmos-pnpg\",\"database\":\"selcProduct\",\"connectionStringEnvVar\":\"MONGODB_CONNECTION_STRING_PNPG\"},\"jwt\":{\"publicKeyEnvVar\":\"JWT_PUBLIC_KEY_PNPG\"}}}"
+      value = "{\"PNPG\":{\"mongo\":{\"account\":\"cosmos-pnpg\",\"database\":\"selcProduct\",\"connectionStringEnvVar\":\"MONGODB_CONNECTION_STRING_PNPG\"},\"jwt\":{\"publicKeyEnvVar\":\"JWT_PUBLIC_KEY_PNPG\",\"session\":{\"audience\":\"${module.local.config.tenant_registry["PNPG"].jwt_audience}\"}}}}"
     }
   ]
 

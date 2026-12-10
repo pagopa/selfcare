@@ -19,6 +19,50 @@ import org.junit.jupiter.api.Test;
 class TenantJwtServiceTest {
 
     @Test
+    void serviceTokensRequireTenantBoundAudienceKeyAndExpirationWithoutChangingLegacyTokens()
+            throws Exception {
+        KeyPair ar = keyPair();
+        KeyPair pnpg = keyPair();
+        TenantRegistry registry = mock(TenantRegistry.class);
+        when(registry.isConfigured()).thenReturn(true);
+        for (String tenant : java.util.Set.of("AR", "PNPG")) {
+            when(registry.normalizeAndValidate(tenant)).thenReturn(tenant);
+            when(registry.jwtPublicKey(tenant)).thenReturn(java.util.Optional.of(
+                    pem(("AR".equals(tenant) ? ar : pnpg).getPublic())));
+            when(registry.resolve(tenant)).thenReturn(new TenantDefinition(null,
+                    new TenantDefinition.JwtDefinition("KEY", null, null,
+                            new TenantDefinition.JwtSessionDefinition("api." + tenant.toLowerCase())),
+                    java.util.Map.of()));
+        }
+        JwtService service = new JwtService("", registry);
+        for (String tenant : java.util.Set.of("AR", "PNPG")) {
+            KeyPair key = "AR".equals(tenant) ? ar : pnpg;
+            String audience = "AR".equals(tenant) ? "api.ar" : "api.pnpg";
+            String otherTenant = "AR".equals(tenant) ? "PNPG" : "AR";
+            var builder = Jwts.builder().setIssuer("PAGOPA").claim("uid", "service")
+                    .claim("tenant_id", tenant).claim("token_use", "service")
+                    .setExpiration(new java.util.Date(System.currentTimeMillis() + 300_000))
+                    .signWith(key.getPrivate(), SignatureAlgorithm.RS256);
+            String valid = builder.setAudience(audience).compact();
+            assertEquals(tenant, service.getClaims(valid, tenant).get("tenant_id"));
+            assertThrows(RuntimeException.class, () -> service.getClaims(valid, otherTenant));
+            String wrongAudience = builder.setAudience("wrong").compact();
+            assertThrows(RuntimeException.class, () -> service.getClaims(wrongAudience, tenant));
+            String missingTenant = builder.setAudience(audience).claim("tenant_id", null).compact();
+            assertThrows(RuntimeException.class, () -> service.getClaims(missingTenant, tenant));
+            String expired = builder.claim("tenant_id", tenant)
+                    .setExpiration(new java.util.Date(1)).compact();
+            assertThrows(RuntimeException.class, () -> service.getClaims(expired, tenant));
+            String missingExpiration = builder.setExpiration(null).compact();
+            assertThrows(RuntimeException.class, () -> service.getClaims(missingExpiration, tenant));
+            String legacy = builder.setIssuer("SPID").claim("token_use", null)
+                    .setAudience("legacy-audience")
+                    .setExpiration(new java.util.Date(System.currentTimeMillis() + 300_000)).compact();
+            assertEquals("SPID", service.getClaims(legacy, tenant).getIssuer());
+        }
+    }
+
+    @Test
     void verifiesTokenWithKeySelectedByTenant() throws Exception {
         KeyPair ar = keyPair();
         KeyPair pnpg = keyPair();
@@ -86,6 +130,42 @@ class TenantJwtServiceTest {
         assertThrows(RuntimeException.class, () -> service.getClaims(invalidAudienceToken, "AR"));
     }
 
+    @Test
+    void audienceResolutionReconcilesClaimsAndHonorsStrictMode() throws Exception {
+        TenantRegistry registry = mock(TenantRegistry.class);
+        when(registry.isConfigured()).thenReturn(true);
+        when(registry.supportedTenantIds()).thenReturn(java.util.Set.of("AR"));
+        when(registry.normalizeAndValidate("AR")).thenReturn("AR");
+        when(registry.resolve("AR")).thenReturn(new TenantDefinition(null,
+                new TenantDefinition.JwtDefinition("KEY", java.util.Set.of("SPID"),
+                        java.util.Set.of("ar-audience")), java.util.Map.of()));
+        JwtService service = new JwtService("", registry);
+        Claims claims = Jwts.claims().setAudience("ar-audience");
+
+        assertEquals("AR", service.resolveTenantFromAudience(claims, "AR", false));
+        assertThrows(TenantValidationException.class,
+                () -> service.resolveTenantFromAudience(claims, "AR", true));
+        claims.put("tenant_id", "AR");
+        assertEquals("AR", service.resolveTenantFromAudience(claims, "AR", true));
+    }
+
+    @Test
+    void audienceResolutionRejectsAmbiguousRegistryBindings() throws Exception {
+        TenantRegistry registry = mock(TenantRegistry.class);
+        when(registry.isConfigured()).thenReturn(true);
+        when(registry.supportedTenantIds()).thenReturn(java.util.Set.of("AR", "PNPG"));
+        var definition = new TenantDefinition(null,
+                new TenantDefinition.JwtDefinition("KEY", java.util.Set.of("SPID"),
+                        java.util.Set.of("shared-audience")), java.util.Map.of());
+        when(registry.resolve("AR")).thenReturn(definition);
+        when(registry.resolve("PNPG")).thenReturn(definition);
+        JwtService service = new JwtService("", registry);
+
+        assertThrows(TenantValidationException.class,
+                () -> service.resolveTenantFromAudience(
+                        Jwts.claims().setAudience("shared-audience"), "AR", false));
+    }
+
     private static KeyPair keyPair() throws Exception {
         KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048);
@@ -116,6 +196,8 @@ class TenantJwtServiceTest {
                         .signWith(ar.getPrivate(), SignatureAlgorithm.RS256).compact(),
                 Jwts.builder().setIssuer("SPID").setAudience("pnpg-audience").setExpiration(expiry)
                         .signWith(ar.getPrivate(), SignatureAlgorithm.RS256).compact(),
+                Jwts.builder().setIssuer("SPID").claim("aud", java.util.List.of("ar-audience"))
+                        .setExpiration(expiry).signWith(ar.getPrivate(), SignatureAlgorithm.RS256).compact(),
                 Jwts.builder().setIssuer("SPID").setAudience("ar-audience")
                         .signWith(ar.getPrivate(), SignatureAlgorithm.RS256).compact(),
                 Jwts.builder().setIssuer("SPID").setAudience("ar-audience").setExpiration(expiry)

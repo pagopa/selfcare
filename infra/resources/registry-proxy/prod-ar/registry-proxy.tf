@@ -154,6 +154,10 @@ locals {
 
   registry_proxy_app_settings = [
     {
+      name  = "SERVICE_TOKEN_ENFORCE"
+      value = "false"
+    },
+    {
       name  = "TENANT_SUPPORTED_TENANTS"
       value = "AR"
     },
@@ -167,6 +171,7 @@ locals {
         AR = {
           jwt = {
             publicKeyEnvVar = "JWT_PUBLIC_KEY_AR"
+            session         = { audience = module.local.config.tenant_registry["AR"].jwt_audience }
             issuers         = ["SPID", "PAGOPA"]
             audiences       = ["api.selfcare.pagopa.it"]
           }
@@ -201,11 +206,15 @@ locals {
     },
     {
       name  = "JAVA_TOOL_OPTIONS"
-      value = "-javaagent:applicationinsights-agent.jar -XX:MaxRAMPercentage=75.0"
+      value = "-javaagent:applicationinsights-agent.jar -XX:-UseBASE64Intrinsics -XX:MaxRAMPercentage=75.0"
     },
     {
       name  = "APPLICATIONINSIGHTS_INSTRUMENTATION_LOGGING_LEVEL"
       value = "OFF"
+    },
+    {
+      name  = "APPLICATIONINSIGHTS_ROLE_NAME"
+      value = "registry-proxy"
     },
     {
       name  = "MS_PARTY_REGISTRY_PROXY_LOG_LEVEL"

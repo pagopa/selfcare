@@ -3,17 +3,24 @@ package it.pagopa.selfcare.product.service;
 import it.pagopa.selfcare.product.config.OnboardingRulesConfig;
 import it.pagopa.selfcare.product.config.OnboardingRulesConfig.ValidationMode;
 import it.pagopa.selfcare.product.exception.InvalidRequestException;
+import it.pagopa.selfcare.product.model.ContractTemplateConfig;
 import it.pagopa.selfcare.product.model.OriginEntry;
 import it.pagopa.selfcare.product.model.Product;
+import it.pagopa.selfcare.product.model.RoleMapping;
 import it.pagopa.selfcare.product.model.WorkflowRule;
+import it.pagopa.selfcare.product.model.enums.ContractType;
 import it.pagopa.selfcare.product.model.enums.InstitutionType;
+import it.pagopa.selfcare.product.model.enums.OnboardingType;
 import it.pagopa.selfcare.product.model.enums.Origin;
 import it.pagopa.selfcare.product.model.enums.WorkflowType;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -39,6 +46,9 @@ public class OnboardingRules {
   static final String ORIGIN_MISMATCH =
       "InstitutionType '%s' is not allowed for origin '%s'. Allowed institution types: [%s]";
   static final String INVALID_RULES = "Invalid onboarding rules for product %s: %s";
+  private static final String ORIGINS_PREFIX = "institutionOrigins ";
+  private static final String WORKFLOW_RULES_PREFIX = "workflowRules ";
+  private static final String DUPLICATED_SUFFIX = " is duplicated";
 
   private final OnboardingRulesConfig config;
 
@@ -144,6 +154,7 @@ public class OnboardingRules {
     for (WorkflowRule rule : Optional.ofNullable(product.getWorkflowRules()).orElse(List.of())) {
       validateWorkflowRule(rule, pairs, rulePairs, problems);
     }
+    validateCompatibleInstitutionTypes(product, problems);
     return problems;
   }
 
@@ -171,25 +182,25 @@ public class OnboardingRules {
     InstitutionType institutionType = entry.getInstitutionType();
     Origin origin = entry.getOrigin();
     if (Objects.isNull(institutionType) || Objects.isNull(origin)) {
-      problems.add("institutionOrigins entry without institutionType or origin");
+      problems.add(ORIGINS_PREFIX + "entry without institutionType or origin");
       return;
     }
     String pair = institutionType + "/" + origin;
     if (!pairs.add(pair)) {
-      problems.add("institutionOrigins " + pair + " is duplicated");
+      problems.add(ORIGINS_PREFIX + pair + DUPLICATED_SUFFIX);
     }
     checkOriginCoherence(institutionType, origin)
-        .ifPresent(message -> problems.add("institutionOrigins " + pair + ": " + message));
+        .ifPresent(message -> problems.add(ORIGINS_PREFIX + pair + ": " + message));
     if (!isSelfOnboardingAllowed(entry)) {
       return;
     }
     Optional<WorkflowType> workflowType =
         resolveWorkflowType(product, institutionType, origin, false);
     if (workflowType.isEmpty()) {
-      problems.add("institutionOrigins " + pair + " is self-onboardable but has no workflow");
+      problems.add(ORIGINS_PREFIX + pair + " is self-onboardable but has no workflow");
     } else if (!isWorkflowAllowedForOrigin(product, origin, workflowType.get())) {
       problems.add(
-          "institutionOrigins "
+          ORIGINS_PREFIX
               + pair
               + " resolves workflow "
               + workflowType.get()
@@ -203,16 +214,140 @@ public class OnboardingRules {
     if (Objects.isNull(rule.getInstitutionType())
         || Objects.isNull(rule.getOrigin())
         || Objects.isNull(rule.getWorkflowType())) {
-      problems.add("workflowRules entry without institutionType, origin or workflowType");
+      problems.add(WORKFLOW_RULES_PREFIX + "entry without institutionType, origin or workflowType");
       return;
     }
     String pair = rule.getInstitutionType() + "/" + rule.getOrigin();
     if (!rulePairs.add(pair)) {
-      problems.add("workflowRules " + pair + " is duplicated");
+      problems.add(WORKFLOW_RULES_PREFIX + pair + DUPLICATED_SUFFIX);
     }
     if (!pairs.contains(pair)) {
-      problems.add("workflowRules " + pair + " has no institutionOrigins entry");
+      problems.add(WORKFLOW_RULES_PREFIX + pair + " has no institutionOrigins entry");
     }
+  }
+
+  /**
+   * Validates {@code compatibleInstitutionTypes}. Skipped when absent or empty, so products
+   * without the matrix keep their configuration untouched.
+   */
+  private void validateCompatibleInstitutionTypes(Product product, List<String> problems) {
+    List<List<InstitutionType>> groups = product.getCompatibleInstitutionTypes();
+    if (Objects.isNull(groups) || groups.isEmpty()) {
+      return;
+    }
+    Set<String> allowed = allowedInstitutionTypeNames(product);
+    Set<Set<InstitutionType>> seenGroups = new HashSet<>();
+    Set<InstitutionType> matrixTypes = EnumSet.noneOf(InstitutionType.class);
+
+    for (List<InstitutionType> group : groups) {
+      String structuralProblem = structuralProblem(group);
+      if (Objects.nonNull(structuralProblem)) {
+        problems.add(matrixProblem("group " + group + " " + structuralProblem));
+        continue;
+      }
+      Set<InstitutionType> types = EnumSet.copyOf(group);
+      if (!seenGroups.add(types)) {
+        problems.add(matrixProblem("group " + group + DUPLICATED_SUFFIX));
+      }
+      if (!allowed.isEmpty()) {
+        types.stream()
+            .filter(type -> !allowed.contains(type.name()))
+            .forEach(
+                type ->
+                    problems.add(
+                        matrixProblem("type " + type + " is not in institutionTypesAllowed")));
+      }
+      matrixTypes.addAll(types);
+    }
+    validateContracts(product, matrixTypes, problems);
+    validateRoleMappings(product, matrixTypes, problems);
+  }
+
+  private static Set<String> allowedInstitutionTypeNames(Product product) {
+    return Optional.ofNullable(product.getInstitutionTypesAllowed()).orElse(List.of()).stream()
+        .map(type -> type.toUpperCase(Locale.ROOT))
+        .collect(Collectors.toSet());
+  }
+
+  /** Returns why the group is malformed, or {@code null} when it is valid. */
+  private static String structuralProblem(List<InstitutionType> group) {
+    if (Objects.isNull(group) || group.size() < 2) {
+      return "must have at least 2 types";
+    }
+    // unknown values are deserialized as DEFAULT, so DEFAULT here means an invalid type
+    if (group.stream().anyMatch(type -> normalize(type) == InstitutionType.DEFAULT)) {
+      return "contains a missing, unknown or DEFAULT institution type";
+    }
+    if (EnumSet.copyOf(group).size() != group.size()) {
+      return "contains duplicated types";
+    }
+    return null;
+  }
+
+  private void validateContracts(
+      Product product, Set<InstitutionType> matrixTypes, List<String> problems) {
+    Set<InstitutionType> covered = EnumSet.noneOf(InstitutionType.class);
+    Set<ContractKey> seen = new HashSet<>();
+    for (ContractTemplateConfig contract :
+        Optional.ofNullable(product.getContracts()).orElse(List.of())) {
+      if (!isEnabledContract(contract)) {
+        continue;
+      }
+      InstitutionType type = normalize(contract.getInstitutionType());
+      covered.add(type);
+      boolean relevant = type == InstitutionType.DEFAULT || matrixTypes.contains(type);
+      if (relevant && !seen.add(new ContractKey(type, contract.getOnboardingType()))) {
+        problems.add(
+            "contracts: more than one enabled CONTRACT for institutionType "
+                + type
+                + " and onboardingType "
+                + contract.getOnboardingType());
+      }
+    }
+    reportUncovered(matrixTypes, covered, "has no enabled CONTRACT", problems);
+  }
+
+  private void validateRoleMappings(
+      Product product, Set<InstitutionType> matrixTypes, List<String> problems) {
+    Set<InstitutionType> covered = EnumSet.noneOf(InstitutionType.class);
+    List<RoleMapping> roleMappings =
+        Optional.ofNullable(product.getRoleMappings()).orElse(List.of());
+    for (RoleMapping roleMapping : roleMappings) {
+      if (Objects.nonNull(roleMapping)) {
+        covered.add(normalize(roleMapping.getInstitutionType()));
+      }
+    }
+    reportUncovered(matrixTypes, covered, "has no roleMappings", problems);
+  }
+
+  /** A type is covered by its own configuration or by the {@code DEFAULT} fallback. */
+  private static void reportUncovered(
+      Set<InstitutionType> required,
+      Set<InstitutionType> covered,
+      String detail,
+      List<String> problems) {
+    if (covered.contains(InstitutionType.DEFAULT)) {
+      return;
+    }
+    required.stream()
+        .filter(type -> !covered.contains(type))
+        .forEach(type -> problems.add(matrixProblem("type " + type + " " + detail)));
+  }
+
+  private static boolean isEnabledContract(ContractTemplateConfig contract) {
+    return Objects.nonNull(contract)
+        && ContractType.CONTRACT == contract.getContractType()
+        && contract.isEnabled();
+  }
+
+  private static String matrixProblem(String detail) {
+    return "compatibleInstitutionTypes " + detail;
+  }
+
+  private record ContractKey(InstitutionType institutionType, OnboardingType onboardingType) {}
+
+  private static InstitutionType normalize(InstitutionType type) {
+    return Objects.isNull(type) ? InstitutionType.DEFAULT : type;
   }
 
   private static boolean hasParent(Product product) {

@@ -4,7 +4,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.swagger.v3.oas.annotations.tags.Tags;
-import it.pagopa.selfcare.mscore.constant.DelegationType;
 import it.pagopa.selfcare.mscore.constant.GenericError;
 import it.pagopa.selfcare.mscore.constant.Order;
 import it.pagopa.selfcare.mscore.core.DelegationService;
@@ -162,12 +161,12 @@ public class DelegationController {
                                                                                         @Parameter(description = "${swagger.mscore.institutions.model.productId}")
                                                                                         @RequestParam(name = "productId", required = false) String productId,
                                                                                         @Parameter(description = "${swagger.mscore.delegation.model.type}")
-                                                                                        @RequestParam(name = "type", required = false) DelegationType type,
+                                                                                        @RequestParam(name = "type", required = false) DelegationTypeResource type,
                                                                                         @Parameter(description = "${swagger.mscore.page.cursor}")
                                                                                         @RequestParam(name = "cursor", required = false) Long cursor,
                                                                                         @Parameter(description = "${swagger.mscore.page.size}")
                                                                                         @RequestParam(name = "size", required = false, defaultValue = "100") @Min(1) @Max(100) Integer size) {
-        return ResponseEntity.status(HttpStatus.OK).body(delegationService.getDelegators(institutionId, productId, type, cursor, size)
+        return ResponseEntity.status(HttpStatus.OK).body(delegationService.getDelegators(institutionId, productId, delegationMapper.toDelegationType(type), cursor, size)
                 .stream().map(d -> delegationMapper.toDelegationInstitutionResponse(d, productId)).toList());
     }
 
@@ -189,12 +188,12 @@ public class DelegationController {
                                                                                        @Parameter(description = "${swagger.mscore.institutions.model.productId}")
                                                                                        @RequestParam(name = "productId", required = false) String productId,
                                                                                        @Parameter(description = "${swagger.mscore.delegation.model.type}")
-                                                                                       @RequestParam(name = "type", required = false) DelegationType type,
+                                                                                       @RequestParam(name = "type", required = false) DelegationTypeResource type,
                                                                                        @Parameter(description = "${swagger.mscore.page.cursor}")
                                                                                        @RequestParam(name = "cursor", required = false) Long cursor,
                                                                                        @Parameter(description = "${swagger.mscore.page.size}")
                                                                                        @RequestParam(name = "size", required = false, defaultValue = "100") @Min(1) @Max(100) Integer size) {
-        return ResponseEntity.status(HttpStatus.OK).body(delegationService.getDelegates(institutionId, productId, type, cursor, size)
+        return ResponseEntity.status(HttpStatus.OK).body(delegationService.getDelegates(institutionId, productId, delegationMapper.toDelegationType(type), cursor, size)
                 .stream().map(d -> delegationMapper.toDelegationInstitutionResponse(d, productId)).toList());
     }
 

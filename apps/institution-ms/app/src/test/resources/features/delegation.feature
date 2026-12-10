@@ -107,7 +107,7 @@ Feature: Delegation
 
   @RemovePairOfMockInstitutionAfterScenario
   @RemoveCreatedDelegationAfterScenario
-  Scenario: Successfully enable deleted delegation while creating delegation
+  Scenario: Reactivate a deleted delegation with updated institution names
     Given User login with username "j.doe" and password "test"
     And A pair of mock institutions with id "123","456" and taxcode "112233","445566" with subunitCode "","" with an onboarding on product "prod-pagopa" and isTest "true", "false"
     And A mock delegation with id "123456" of type EA with productId "prod-pagopa" for institution with id "123" and "456" with status DELETED
@@ -116,8 +116,8 @@ Feature: Delegation
         {
           "from": "123",
           "to": "456",
-          "institutionFromName": "From Institution",
-          "institutionToName": "To Institution",
+          "institutionFromName": "Updated From Institution",
+          "institutionToName": "Updated To Institution",
           "productId": "prod-pagopa",
           "type": "EA",
           "institutionFromRootName": "From Root Institution"
@@ -126,19 +126,48 @@ Feature: Delegation
     When I send a POST request to "/delegations"
     Then The status code is 201
     And The response body contains:
-      | institutionId       | 123                   |
-      | institutionName     | From Institution      |
-      | institutionRootName | From Root Institution |
-      | type                | EA                    |
-      | productId           | prod-pagopa           |
-      | brokerId            | 456                   |
-      | brokerName          | To Institution        |
-      | status              | ACTIVE                |
-    And The response body contains field "id"
+      | id                  | 123456                   |
+      | institutionId       | 123                      |
+      | institutionName     | Updated From Institution |
+      | institutionRootName | From Root Institution    |
+      | type                | EA                       |
+      | productId           | prod-pagopa              |
+      | brokerId            | 456                      |
+      | brokerName          | Updated To Institution   |
+      | status              | ACTIVE                   |
     And The response body contains field "isTest"
     And The delegation flag for institution "123" is false on db
     And The delegation flag for institution "456" is true on db
     And The delegation from institution "123" to institution "456" for product "prod-pagopa" was saved to db successfully
+
+  @RemovePairOfMockInstitutionAfterScenario
+  @RemoveCreatedDelegationAfterScenario
+  Scenario: Successfully enable only the deleted delegation with the requested type while creating delegation
+    Given User login with username "j.doe" and password "test"
+    And A pair of mock institutions with id "123","456" and taxcode "112233","445566" with subunitCode "","" with an onboarding on product "prod-pagopa" and isTest "true", "false"
+    And A mock delegation with id "123456" of type EA with productId "prod-pagopa" for institution with id "123" and "456" with status DELETED
+    And A mock delegation with id "654321" of type AOO with productId "prod-pagopa" for institution with id "123" and "456" with status DELETED
+    And The following request body:
+      """
+        {
+          "from": "123",
+          "to": "456",
+          "institutionFromName": "From Institution",
+          "institutionToName": "To Institution",
+          "productId": "prod-pagopa",
+          "type": "AOO",
+          "institutionFromRootName": "From Root Institution"
+        }
+      """
+    When I send a POST request to "/delegations"
+    Then The status code is 201
+    And The response body contains:
+      | id        | 654321      |
+      | type      | AOO         |
+      | productId | prod-pagopa |
+      | status    | ACTIVE      |
+    And The delegation with id "654321" is in state ACTIVE and closedAt is null on db
+    And The delegation with id "123456" is in state DELETED and closedAt is not null on db
 
   Scenario: Bad request while creating delegation with missing from field
     Given User login with username "j.doe" and password "test"
@@ -258,6 +287,23 @@ Feature: Delegation
     And The response body contains:
       | status | 400              |
       | detail | INVALID ARGUMENT |
+
+  Scenario: Bad request while creating delegation with a type not exposed by the API
+    Given User login with username "j.doe" and password "test"
+    And The following request body:
+      """
+        {
+          "from": "123",
+          "to": "456",
+          "institutionFromName": "From Institution",
+          "institutionToName": "To Institution",
+          "productId": "prod-io",
+          "type": "MEMBERSHIP",
+          "institutionFromRootName": "From Root Institution"
+        }
+      """
+    When I send a POST request to "/delegations"
+    Then The status code is 400
 
 # POST /delegations/from-taxcode
 
@@ -398,7 +444,7 @@ Feature: Delegation
 
   @RemovePairOfMockInstitutionAfterScenario
   @RemoveCreatedDelegationAfterScenario
-  Scenario: Successfully enable deleted delegation while creating delegation from taxcode
+  Scenario: Reactivate a deleted delegation with updated institution names by tax code
     Given User login with username "j.doe" and password "test"
     And A pair of mock institutions with id "123","456" and taxcode "112233","445566" with subunitCode "S1","S2" with an onboarding on product "prod-pagopa" and isTest "true", "false"
     And A mock delegation with id "123456" of type EA with productId "prod-pagopa" for institution with id "123" and "456" with status DELETED
@@ -407,8 +453,8 @@ Feature: Delegation
         {
           "fromTaxCode": "112233",
           "toTaxCode": "445566",
-          "institutionFromName": "From Institution",
-          "institutionToName": "To Institution",
+          "institutionFromName": "Updated From Institution",
+          "institutionToName": "Updated To Institution",
           "productId": "prod-pagopa",
           "type": "EA",
           "fromSubunitCode": "S1",
@@ -418,15 +464,15 @@ Feature: Delegation
     When I send a POST request to "/delegations/from-taxcode"
     Then The status code is 201
     And The response body contains:
-      | institutionId       | 123                   |
-      | institutionName     | From Institution      |
-      | institutionRootName | From Root Institution |
-      | type                | EA                    |
-      | productId           | prod-pagopa           |
-      | brokerId            | 456                   |
-      | brokerName          | To Institution        |
-      | status              | ACTIVE                |
-    And The response body contains field "id"
+      | id                  | 123456                   |
+      | institutionId       | 123                      |
+      | institutionName     | Updated From Institution |
+      | institutionRootName | From Root Institution    |
+      | type                | EA                       |
+      | productId           | prod-pagopa              |
+      | brokerId            | 456                      |
+      | brokerName          | Updated To Institution   |
+      | status              | ACTIVE                   |
     And The response body contains field "isTest"
     And The delegation flag for institution "123" is false on db
     And The delegation flag for institution "456" is true on db
@@ -540,6 +586,22 @@ Feature: Delegation
       | status | 400              |
       | detail | INVALID ARGUMENT |
 
+  Scenario: Bad request while creating delegation from taxcode with a type not exposed by the API
+    Given User login with username "j.doe" and password "test"
+    And The following request body:
+      """
+        {
+          "fromTaxCode": "112233",
+          "toTaxCode": "445566",
+          "institutionFromName": "From Institution",
+          "institutionToName": "To Institution",
+          "productId": "prod-io",
+          "type": "RECIPIENT"
+        }
+      """
+    When I send a POST request to "/delegations/from-taxcode"
+    Then The status code is 400
+
 # GET /delegations
 
   Scenario: Successfully get delegations with institutionId,brokerId,productId,search
@@ -586,6 +648,23 @@ Feature: Delegation
     And The response body contains:
       | status | 400                                          |
       | detail | institutionId or brokerId must not be null!! |
+
+  @RemoveCreatedDelegationsAfterScenario
+  Scenario: Get delegations returns only PT, AOO and EA delegations
+    Given User login with username "j.doe" and password "test"
+    And The following mock delegations exist:
+      | id         | createdAt            | from | to  | fromTaxCode | toTaxCode | fromType | toType | productId   | type       | status |
+      | del-pt     | 2026-08-01T10:00:00Z | 123  | 456 | 112233      | 445566    | PA       | PT     | prod-pagopa | PT         | ACTIVE |
+      | del-member | 2026-08-02T10:00:00Z | 123  | 456 | 112233      | 445566    | PA       | PT     | prod-pagopa | MEMBERSHIP | ACTIVE |
+      | del-recip  | 2026-08-03T10:00:00Z | 123  | 456 | 112233      | 445566    | PA       | PT     | prod-pagopa | RECIPIENT  | ACTIVE |
+    And The following query params:
+      | institutionId | 123 |
+    When I send a GET request to "/delegations"
+    Then The status code is 200
+    And The response body contains the list "" of size 1
+    And The response body contains:
+      | [0].id   | del-pt |
+      | [0].type | PT     |
 
 # DELETE /delegations/{delegationId}
 
@@ -859,6 +938,47 @@ Feature: Delegation
     When I send a GET request to "/delegations/delegates/{institutionId}"
     Then The status code is 400
 
+  @RemovePairOfMockInstitutionAfterScenario
+  @RemoveCreatedDelegationsAfterScenario
+  Scenario Outline: Get <endpoint> returns only PT, AOO and EA delegations
+    Given User login with username "j.doe" and password "test"
+    And A pair of mock institutions with id "123","456" and taxcode "112233","445566" with subunitCode "","" with an onboarding on product "prod-pagopa" and isTest "false", "false"
+    And The following mock delegations exist:
+      | id         | createdAt            | from | to  | fromTaxCode | toTaxCode | fromType | toType | productId   | type       | status |
+      | del-pt     | 2026-08-01T10:00:00Z | 123  | 456 | 112233      | 445566    | PT       | PT     | prod-pagopa | PT         | ACTIVE |
+      | del-member | 2026-08-02T10:00:00Z | 123  | 456 | 112233      | 445566    | PT       | PT     | prod-pagopa | MEMBERSHIP | ACTIVE |
+      | del-recip  | 2026-08-03T10:00:00Z | 123  | 456 | 112233      | 445566    | PT       | PT     | prod-pagopa | RECIPIENT  | ACTIVE |
+    And The following path params:
+      | institutionId | <institutionId> |
+    And The following query params:
+      | productId | prod-pagopa |
+    When I send a GET request to "/delegations/<endpoint>/{institutionId}"
+    Then The status code is 200
+    And The response body contains the list "" of size 1
+    And The response body contains:
+      | [0].delegationId   | del-pt |
+      | [0].delegationType | PT     |
+
+    Examples:
+      | endpoint   | institutionId |
+      | delegators | 456           |
+      | delegates  | 123           |
+
+  Scenario Outline: Bad request while getting <endpoint> with a type not exposed by the API
+    Given User login with username "j.doe" and password "test"
+    And The following path params:
+      | institutionId | 123 |
+    And The following query params:
+      | productId | prod-pagopa |
+      | type      | <type>      |
+    When I send a GET request to "/delegations/<endpoint>/{institutionId}"
+    Then The status code is 400
+
+    Examples:
+      | endpoint   | type       |
+      | delegators | MEMBERSHIP |
+      | delegates  | RECIPIENT  |
+
   # GET /delegations/count
 
   @RemoveCreatedDelegationsAfterScenario
@@ -901,6 +1021,25 @@ Feature: Delegation
     And The response body contains:
       | [0].count     | 1      |
       | [1].count     | 1      |
+
+  @RemoveCreatedDelegationsAfterScenario
+  Scenario: Get delegations count counts only PT, AOO and EA delegations
+    Given User login with username "j.doe" and password "test"
+    And The following mock delegations exist:
+      | id         | createdAt            | from | to  | fromTaxCode | toTaxCode | fromType | toType | productId   | type       | status |
+      | del-pt     | 2026-08-01T10:00:00Z | 123  | 456 | 112233      | 445566    | PA       | PT     | prod-pagopa | PT         | ACTIVE |
+      | del-member | 2026-08-01T11:00:00Z | 123  | 456 | 112233      | 445566    | PA       | PT     | prod-pagopa | MEMBERSHIP | ACTIVE |
+      | del-recip  | 2026-08-01T12:00:00Z | 123  | 456 | 112233      | 445566    | PA       | PT     | prod-pagopa | RECIPIENT  | ACTIVE |
+    And The following query params:
+      | fromDate  | 2026-07-30T10:00:00Z |
+      | toDate    | 2026-08-02T10:00:00Z |
+      | productId | prod-pagopa          |
+    When I send a GET request to "/delegations/count"
+    Then The status code is 200
+    And The response body contains the list "" of size 1
+    And The response body contains:
+      | [0].productId | prod-pagopa |
+      | [0].count     | 1           |
 
   Scenario: Successfully get zero delegations count when no delegation exists
     Given User login with username "j.doe" and password "test"

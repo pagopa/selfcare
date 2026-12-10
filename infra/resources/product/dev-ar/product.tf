@@ -70,8 +70,12 @@ module "collection_contract_templates" {
 locals {
   app_settings_product_ms = [
     {
+      name  = "SERVICE_TOKEN_ENFORCE"
+      value = "false"
+    },
+    {
       name  = "JAVA_TOOL_OPTIONS"
-      value = "-javaagent:applicationinsights-agent.jar"
+      value = "-javaagent:applicationinsights-agent.jar -XX:-UseBASE64Intrinsics"
     },
     {
       name  = "APPLICATIONINSIGHTS_ROLE_NAME"
@@ -94,6 +98,10 @@ locals {
       value = 3
     },
     {
+      name  = "PRODUCT_MS_ONBOARDING_RULES_ALLOWED_WORKFLOW_TYPES_SELC"
+      value = "FOR_APPROVE,IMPORT,FOR_APPROVE_PT,FOR_APPROVE_GPU,CONFIRMATION,CONFIRMATION_AGGREGATOR,INCREMENT_REGISTRATION_AGGREGATOR,CONTRACT_WITH_COUNTERSIGNATURE,CONTRACT_REGISTRATION"
+    },
+    {
       name  = "MONGODB_DATABASE_NAME"
       value = "selcProduct"
     },
@@ -103,7 +111,7 @@ locals {
     },
     {
       name  = "TENANT_REGISTRY_JSON"
-      value = "{\"AR\":{\"mongo\":{\"account\":\"cosmos-ar\",\"database\":\"selcProduct\",\"connectionStringEnvVar\":\"MONGODB_CONNECTION_STRING_AR\"},\"jwt\":{\"publicKeyEnvVar\":\"JWT_PUBLIC_KEY_AR\"},\"storages\":{\"contracts\":{\"account\":\"documents-storage\",\"container\":\"sc-${module.local.config.env_short}-documents-blob\",\"pathPrefix\":\"\",\"authentication\":{\"type\":\"CONNECTION_STRING\",\"connectionStringEnvVar\":\"BLOB_STORAGE_CONNECTION_STRING_CONTRACT_TEMPLATE_AR\"}}}}}"
+      value = "{\"AR\":{\"mongo\":{\"account\":\"cosmos-ar\",\"database\":\"selcProduct\",\"connectionStringEnvVar\":\"MONGODB_CONNECTION_STRING_AR\"},\"jwt\":{\"publicKeyEnvVar\":\"JWT_PUBLIC_KEY_AR\",\"session\":{\"audience\":\"${module.local.config.tenant_registry["AR"].jwt_audience}\"}},\"storages\":{\"contracts\":{\"account\":\"documents-storage\",\"container\":\"sc-${module.local.config.env_short}-documents-blob\",\"pathPrefix\":\"\",\"authentication\":{\"type\":\"CONNECTION_STRING\",\"connectionStringEnvVar\":\"BLOB_STORAGE_CONNECTION_STRING_CONTRACT_TEMPLATE_AR\"}}}}}"
     },
     {
       name  = "BLOB_STORAGE_CONTAINER_CONTRACT_TEMPLATE"

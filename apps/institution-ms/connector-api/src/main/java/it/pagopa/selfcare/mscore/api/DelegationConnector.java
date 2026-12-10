@@ -25,7 +25,7 @@ public interface DelegationConnector {
 
     boolean checkIfDelegationsAreActive(String institutionId);
 
-    Delegation findAndActivate(String from, String to, String productId, Boolean isTest);
+    Delegation findAndActivate(Delegation delegation);
 
     void updateDelegation(Institution update);
 

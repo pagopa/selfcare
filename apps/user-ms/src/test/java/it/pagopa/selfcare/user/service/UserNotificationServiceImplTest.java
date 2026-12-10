@@ -43,6 +43,9 @@ import static org.mockito.Mockito.*;
 
 @QuarkusTest
 class UserNotificationServiceImplTest {
+    @Inject it.pagopa.selfcare.tenant.TenantContext tenantContext;
+    @org.junit.jupiter.api.BeforeEach
+    void initializeTenant() { tenantContext.setTenantId("AR"); }
     @Inject
     UserNotificationService userNotificationService;
 
@@ -124,7 +127,7 @@ class UserNotificationServiceImplTest {
         String loggedUserName = "loggedUserName";
         String loggedUserSurname = "loggedUserSurname";
 
-        when(mailService.sendOneMail(anyString(), anyString(), anyString(), anyMap())).thenReturn(Uni.createFrom().voidItem());
+        when(mailService.sendOneMail(eq("AR"), anyString(), anyString(), anyString(), anyMap())).thenReturn(Uni.createFrom().voidItem());
 
         userNotificationService.sendEmailNotification(
                         userResource,
@@ -138,7 +141,7 @@ class UserNotificationServiceImplTest {
                 .subscribe()
                 .withSubscriber(UniAssertSubscriber.create())
                 .awaitItem().assertCompleted();
-        verify(mailService, times(1)).sendOneMail(anyString(), anyString(), anyString(), anyMap());
+        verify(mailService, timeout(2000).times(1)).sendOneMail(eq("AR"), anyString(), anyString(), anyString(), anyMap());
 
     }
 
@@ -147,7 +150,7 @@ class UserNotificationServiceImplTest {
         String loggedUserName = "loggedUserName";
         String loggedUserSurname = "loggedUserSurname";
 
-        when(mailService.sendOneMail(anyString(), anyString(), anyString(), anyMap())).thenReturn(Uni.createFrom().voidItem());
+        when(mailService.sendOneMail(eq("AR"), anyString(), anyString(), anyString(), anyMap())).thenReturn(Uni.createFrom().voidItem());
 
         userNotificationService.sendEmailNotification(
                         userResource,
@@ -161,7 +164,7 @@ class UserNotificationServiceImplTest {
                 .subscribe()
                 .withSubscriber(UniAssertSubscriber.create())
                 .awaitItem().assertCompleted();
-        verify(mailService, times(1)).sendOneMail(anyString(), anyString(), anyString(), anyMap());
+        verify(mailService, timeout(2000).times(1)).sendOneMail(eq("AR"), anyString(), anyString(), anyString(), anyMap());
 
     }
 
@@ -171,7 +174,7 @@ class UserNotificationServiceImplTest {
         String loggedUserName = "loggedUserName";
         String loggedUserSurname = "loggedUserSurname";
 
-        when(mailService.sendOneMail(anyString(), anyString(), anyString(), anyMap())).thenReturn(Uni.createFrom().voidItem());
+        when(mailService.sendOneMail(eq("AR"), anyString(), anyString(), anyString(), anyMap())).thenReturn(Uni.createFrom().voidItem());
 
         userNotificationService.sendEmailNotification(
                         userResource,
@@ -185,7 +188,7 @@ class UserNotificationServiceImplTest {
                 .subscribe()
                 .withSubscriber(UniAssertSubscriber.create())
                 .awaitItem().assertCompleted();
-        verify(mailService, times(1)).sendOneMail(anyString(), anyString(), anyString(), anyMap());
+        verify(mailService, timeout(2000).times(1)).sendOneMail(eq("AR"), anyString(), anyString(), anyString(), anyMap());
     }
 
 
@@ -206,7 +209,7 @@ class UserNotificationServiceImplTest {
                 .subscribe()
                 .withSubscriber(UniAssertSubscriber.create())
                 .awaitItem().assertCompleted();
-        verify(mailService, times(0)).sendOneMail(anyString(), anyString(), anyString(), anyMap());
+        verifyNoInteractions(mailService);
     }
 
 
@@ -215,7 +218,7 @@ class UserNotificationServiceImplTest {
         String loggedUserName = "loggedUserName";
         String loggedUserSurname = "loggedUserSurname";
 
-        when(mailService.sendOneMail(anyString(), anyString(), anyString(), anyMap())).thenReturn(Uni.createFrom().voidItem());
+        when(mailService.sendOneMail(eq("AR"), anyString(), anyString(), anyString(), anyMap())).thenReturn(Uni.createFrom().voidItem());
 
         userNotificationService.sendEmailNotification(
                         userResource,
@@ -265,7 +268,7 @@ class UserNotificationServiceImplTest {
                 .subscribe()
                 .withSubscriber(UniAssertSubscriber.create())
                 .awaitItem().assertCompleted();
-        verify(mailService, times(3)).sendOneMail(anyString(), anyString(), anyString(), anyMap());
+        verify(mailService, timeout(2000).times(3)).sendOneMail(eq("AR"), anyString(), anyString(), anyString(), anyMap());
     }
 
 
@@ -336,7 +339,7 @@ class UserNotificationServiceImplTest {
                 .familyName(loggedUserSurname)
                 .build();
 
-        when(mailService.sendOneMail(anyString(), anyString(), anyString(), anyMap())).thenReturn(Uni.createFrom().voidItem());
+        when(mailService.sendOneMail(eq("AR"), anyString(), anyString(), anyString(), anyMap())).thenReturn(Uni.createFrom().voidItem());
         List<String> roleLabels = List.of("code2", "code3");
         userNotificationService.sendCreateUserNotification(
                         userInstitution.getInstitutionDescription(),
@@ -349,7 +352,7 @@ class UserNotificationServiceImplTest {
                 .subscribe()
                 .withSubscriber(UniAssertSubscriber.create())
                 .awaitItem().assertCompleted();
-        verify(mailService, times(1)).sendOneMail(anyString(), anyString(), anyString(), anyMap());
+        verify(mailService, timeout(2000).times(1)).sendOneMail(eq("AR"), anyString(), anyString(), anyString(), anyMap());
     }
 
   @Test
@@ -367,6 +370,7 @@ class UserNotificationServiceImplTest {
       ArgumentCaptor.forClass(Map.class);
 
     when(mailService.sendOneMail(
+      eq("AR"),
       anyString(),
       anyString(),
       templateIdCaptor.capture(),
@@ -391,6 +395,7 @@ class UserNotificationServiceImplTest {
       .assertCompleted();
 
     // Assert
+    verify(mailService, timeout(2000)).sendOneMail(eq("AR"), anyString(), anyString(), anyString(), anyMap());
     assertEquals(
       "selfcare_user_added_multi_role",
       templateIdCaptor.getValue()
@@ -417,7 +422,7 @@ class UserNotificationServiceImplTest {
                 .familyName(loggedUserSurname)
                 .build();
 
-        when(mailService.sendOneMail(anyString(), anyString(), anyString(), anyMap())).thenReturn(Uni.createFrom().voidItem());
+        when(mailService.sendOneMail(eq("AR"), anyString(), anyString(), anyString(), anyMap())).thenReturn(Uni.createFrom().voidItem());
         List<String> roleLabels = List.of("code2", "code3");
         userNotificationService.sendCreateUserNotification(
                         userInstitution.getInstitutionDescription(),
@@ -430,7 +435,7 @@ class UserNotificationServiceImplTest {
                 .subscribe()
                 .withSubscriber(UniAssertSubscriber.create())
                 .awaitItem().assertCompleted();
-        verify(mailService, times(1)).sendOneMail(anyString(), anyString(), anyString(), anyMap());
+        verify(mailService, timeout(2000).times(1)).sendOneMail(eq("AR"), anyString(), anyString(), anyString(), anyMap());
     }
 
     @Test
@@ -442,7 +447,7 @@ class UserNotificationServiceImplTest {
                 .familyName(loggedUserSurname)
                 .build();
 
-        when(mailService.sendOneMail(anyString(), anyString(), anyString(), anyMap())).thenReturn(Uni.createFrom().voidItem());
+        when(mailService.sendOneMail(eq("AR"), anyString(), anyString(), anyString(), anyMap())).thenReturn(Uni.createFrom().voidItem());
         List<String> roleLabels = List.of("code5","code6");
         userNotificationService.sendCreateUserNotification(
                         userInstitution.getInstitutionDescription(),
@@ -455,7 +460,7 @@ class UserNotificationServiceImplTest {
                 .subscribe()
                 .withSubscriber(UniAssertSubscriber.create())
                 .awaitItem().assertCompleted();
-        verify(mailService, times(1)).sendOneMail(anyString(), anyString(), anyString(), anyMap());
+        verify(mailService, timeout(2000).times(1)).sendOneMail(eq("AR"), anyString(), anyString(), anyString(), anyMap());
     }
 
     @Test
@@ -467,7 +472,7 @@ class UserNotificationServiceImplTest {
                 .familyName(loggedUserSurname)
                 .build();
 
-        when(mailService.sendOneMail(anyString(), anyString(), anyString(), anyMap())).thenReturn(Uni.createFrom().voidItem());
+        when(mailService.sendOneMail(eq("AR"), anyString(), anyString(), anyString(), anyMap())).thenReturn(Uni.createFrom().voidItem());
         List<String> roleLabels = List.of("label");
         userNotificationService.sendCreateUserNotification(
                         null,
@@ -480,13 +485,29 @@ class UserNotificationServiceImplTest {
                 .subscribe()
                 .withSubscriber(UniAssertSubscriber.create())
                 .awaitItem().assertCompleted();
-        verify(mailService, times(1)).sendOneMail(anyString(), anyString(), anyString(), anyMap());
+        verify(mailService, timeout(2000).times(1)).sendOneMail(eq("AR"), anyString(), anyString(), anyString(), anyMap());
+    }
+
+    @Test
+    void mailDoesNotDelayTheResponseUntilOneMailCompletes() {
+        var completion = new java.util.concurrent.CompletableFuture<Void>();
+        when(mailService.sendOneMail(eq("AR"), anyString(), anyString(), anyString(), anyMap()))
+            .thenReturn(Uni.createFrom().completionStage(completion));
+        try {
+            userNotificationService.sendEmailNotification(
+                userResource, userInstitution, product, OnboardedProductState.ACTIVE,
+                "admin", "name", "surname").await().atMost(java.time.Duration.ofSeconds(1));
+            verify(mailService, timeout(2000)).sendOneMail(eq("AR"), anyString(), anyString(), anyString(), anyMap());
+            org.junit.jupiter.api.Assertions.assertFalse(completion.isDone());
+        } finally {
+            completion.complete(null);
+        }
     }
 
     @Test
     void testSendMailNotificationForOnboardingRequest() {
 
-        when(mailService.sendOneMail(anyString(), anyString(), anyString(), anyMap())).thenReturn(Uni.createFrom().voidItem());
+        when(mailService.sendOneMail(eq("AR"), anyString(), anyString(), anyString(), anyMap())).thenReturn(Uni.createFrom().voidItem());
 
         userNotificationService.buildDataModelRequestAndSendEmail(
                         userResource,
@@ -496,8 +517,46 @@ class UserNotificationServiceImplTest {
                 .subscribe()
                 .withSubscriber(UniAssertSubscriber.create())
                 .awaitItem().assertCompleted();
-        verify(mailService, times(1)).sendOneMail(anyString(), anyString(), anyString(), anyMap());
+        verify(mailService, timeout(2000).times(1)).sendOneMail(eq("AR"), anyString(), anyString(), anyString(), anyMap());
 
+    }
+
+    @Test
+    void testBuildDataModelContractUpdateAndSendEmail() {
+        when(mailService.sendOneMail(eq("AR"), anyString(), anyString(), anyString(), anyMap())).thenReturn(Uni.createFrom().voidItem());
+
+        userNotificationService.buildDataModelContractUpdateAndSendEmail(
+                        userResource,
+                        userInstitution,
+                        List.of("Product A", "Product B")
+                )
+                .subscribe()
+                .withSubscriber(UniAssertSubscriber.create())
+                .awaitItem().assertCompleted();
+
+        ArgumentCaptor<Map> captor = ArgumentCaptor.forClass(Map.class);
+        verify(mailService, timeout(2000).times(1)).sendOneMail(eq("AR"), anyString(), anyString(), anyString(), captor.capture());
+        assertEquals("Product A e Product B", captor.getValue().get("productNames"));
+        assertTrue(captor.getValue().get("documentInstitutionUrl").toString()
+                .endsWith("/dashboard/" + userInstitution.getInstitutionId() + "/documents"));
+    }
+
+    @Test
+    void testFormatProductsLabel() {
+        assertEquals("", UserNotificationServiceImpl.formatProductsLabel(null));
+        assertEquals("il prodotto A", UserNotificationServiceImpl.formatProductsLabel(List.of("A")));
+        assertEquals("il prodotto A", UserNotificationServiceImpl.formatProductsLabel(List.of("A", "A", " ")));
+        assertEquals("A e B", UserNotificationServiceImpl.formatProductsLabel(List.of("A", "B")));
+        assertEquals("A, B e C", UserNotificationServiceImpl.formatProductsLabel(List.of("A", "B", "C")));
+    }
+
+    @Test
+    void testFormatProductNames() {
+        assertEquals("", UserNotificationServiceImpl.formatProductNames(null));
+        assertEquals("", UserNotificationServiceImpl.formatProductNames(List.of()));
+        assertEquals("A", UserNotificationServiceImpl.formatProductNames(List.of("A")));
+        assertEquals("A e B", UserNotificationServiceImpl.formatProductNames(List.of("A", "B")));
+        assertEquals("A, B e C", UserNotificationServiceImpl.formatProductNames(List.of("A", "B", "C")));
     }
 
 }

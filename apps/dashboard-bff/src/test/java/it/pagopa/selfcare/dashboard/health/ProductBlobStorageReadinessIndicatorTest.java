@@ -1,56 +1,73 @@
 package it.pagopa.selfcare.dashboard.health;
 
-import it.pagopa.selfcare.azurestorage.AzureBlobClientDefault;
+import com.azure.storage.blob.BlobClient;
+import it.pagopa.selfcare.commons.tenant.TenantRegistry;
+import it.pagopa.selfcare.commons.tenant.storage.TenantBlobClient;
+import it.pagopa.selfcare.commons.tenant.storage.TenantBlobClientProvider;
 import it.pagopa.selfcare.dashboard.config.DashboardConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.Status;
 
+import java.util.Set;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.*;
 
 class ProductBlobStorageReadinessIndicatorTest {
 
-    private AzureBlobClientDefault blobClient;
+    private TenantBlobClientProvider blobClientProvider;
+    private BlobClient arBlob;
+    private BlobClient pnpgBlob;
     private ProductBlobStorageReadinessIndicator indicator;
 
     @BeforeEach
     void setUp() {
-        blobClient = mock(AzureBlobClientDefault.class);
+        blobClientProvider = mock(TenantBlobClientProvider.class);
+        TenantRegistry tenantRegistry = mock(TenantRegistry.class);
+        when(tenantRegistry.supportedTenantIds()).thenReturn(Set.of("AR", "PNPG"));
+        arBlob = mockBlob("AR");
+        pnpgBlob = mockBlob("PNPG");
         DashboardConfig.BlobStorage blobStorage = new DashboardConfig.BlobStorage();
-        blobStorage.setAccountNameProduct("product-account");
-        blobStorage.setContainerProduct("products");
         blobStorage.setFilepathProduct("products.json");
         DashboardConfig dashboardConfig = new DashboardConfig();
         dashboardConfig.setBlobStorage(blobStorage);
-        indicator = new ProductBlobStorageReadinessIndicator(blobClient, dashboardConfig);
+        indicator = new ProductBlobStorageReadinessIndicator(blobClientProvider, tenantRegistry, dashboardConfig);
     }
 
     @Test
-    void returnsUpWhenProductCatalogIsReadable() {
+    void returnsUpWhenEveryTenantCatalogIsReadable() {
         Health health = indicator.health();
 
         assertEquals(Status.UP, health.getStatus());
         assertEquals("blob-storage", health.getDetails().get("component"));
-        assertEquals("product-account", health.getDetails().get("account"));
-        assertEquals("products", health.getDetails().get("container"));
         assertEquals("products.json", health.getDetails().get("probeTarget"));
+        assertEquals("products", health.getDetails().get("storageKey"));
+        assertEquals(Set.of("AR", "PNPG"), health.getDetails().get("tenants"));
         assertTrue(health.getDetails().containsKey("latencyMs"));
         assertFalse(health.getDetails().containsKey("error"));
+        verify(arBlob).getProperties();
+        verify(pnpgBlob).getProperties();
     }
 
     @Test
-    void returnsDownWhenProductCatalogIsNotReadable() {
-        doThrow(new RuntimeException("Status code 403"))
-                .when(blobClient).getProperties("products.json");
+    void returnsDownWhenOneTenantCatalogIsNotReadable() {
+        doThrow(new RuntimeException("Status code 403")).when(pnpgBlob).getProperties();
 
         Health health = indicator.health();
 
         assertEquals(Status.DOWN, health.getStatus());
-        assertEquals("RuntimeException: Status code 403", health.getDetails().get("error"));
+        assertTrue(health.getDetails().get("error").toString().contains("tenant PNPG"));
+    }
+
+    private BlobClient mockBlob(String tenantId) {
+        TenantBlobClient tenantBlobClient = mock(TenantBlobClient.class);
+        BlobClient blobClient = mock(BlobClient.class);
+        when(blobClientProvider.clientFor(tenantId, "products")).thenReturn(tenantBlobClient);
+        when(tenantBlobClient.blob("products.json")).thenReturn(blobClient);
+        return blobClient;
     }
 }

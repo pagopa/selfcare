@@ -96,13 +96,15 @@ public class CucumberSuite {
             throw new IOException("Public key file not found in classpath");
         }
         String publicKey = new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
-        registry.add("JWT_TOKEN_PUBLIC_KEY", () -> publicKey);
+        registry.add("JWT_PUBLIC_KEY_AR", () -> publicKey);
+        registry.add("JWT_PUBLIC_KEY_PNPG", () -> publicKey);
 
         InputStream privateKeyStream = classLoader.getResourceAsStream("key/private-key.pem");
         if (privateKeyStream == null) {
             throw new IOException("Private key file not found in classpath");
         }
         String privateKey = new String(privateKeyStream.readAllBytes(), StandardCharsets.UTF_8);
-        registry.add("JWT_TOKEN_EXCHANGE_PRIVATE_KEY", () -> privateKey);
+        registry.add("JWT_TOKEN_EXCHANGE_PRIVATE_KEY_AR", () -> privateKey);
+        registry.add("JWT_TOKEN_EXCHANGE_PRIVATE_KEY_PNPG", () -> privateKey);
     }
 }

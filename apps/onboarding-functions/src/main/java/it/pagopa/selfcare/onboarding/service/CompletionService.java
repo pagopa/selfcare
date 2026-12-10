@@ -12,6 +12,8 @@ public interface CompletionService {
 
     String createInstitutionAndPersistInstitutionId(Onboarding onboarding);
 
+    String resolveAggregatorInstitutionId(Onboarding onboarding);
+
     void sendMailRejection(ExecutionContext context, Onboarding onboarding);
 
     void persistOnboarding(Onboarding onboarding);
@@ -21,6 +23,12 @@ public interface CompletionService {
     void rejectOutdatedOnboardings(Onboarding onboarding);
 
     void overridePendingOnboardings(Onboarding onboarding);
+
+    void syncProductUsers(Onboarding onboarding);
+
+    void activateContract(Onboarding onboarding);
+
+    void clearContractUpdateRequired(Onboarding onboarding);
 
     void sendCompletedEmail(OnboardingWorkflow onboardingWorkflow);
 

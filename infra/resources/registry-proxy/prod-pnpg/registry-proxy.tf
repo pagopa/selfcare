@@ -69,6 +69,10 @@ locals {
 
   registry_proxy_app_settings = [
     {
+      name  = "SERVICE_TOKEN_ENFORCE"
+      value = "false"
+    },
+    {
       name  = "TENANT_SUPPORTED_TENANTS"
       value = "PNPG"
     },
@@ -82,6 +86,7 @@ locals {
         PNPG = {
           jwt = {
             publicKeyEnvVar = "JWT_PUBLIC_KEY_PNPG"
+            session         = { audience = module.local.config.tenant_registry["PNPG"].jwt_audience }
             issuers         = ["SPID", "PAGOPA"]
             audiences       = ["imprese.notifichedigitali.it", "api-pnpg.selfcare.pagopa.it"]
           }
@@ -106,11 +111,15 @@ locals {
     },
     {
       name  = "JAVA_TOOL_OPTIONS"
-      value = "-javaagent:applicationinsights-agent.jar -Djava.net.preferIPv4Stack=true -Dnetworkaddress.cache.ttl=30 -Dnetworkaddress.cache.negative.ttl=1 -XX:MaxRAMPercentage=75.0"
+      value = "-javaagent:applicationinsights-agent.jar -XX:-UseBASE64Intrinsics -Djava.net.preferIPv4Stack=true -Dnetworkaddress.cache.ttl=30 -Dnetworkaddress.cache.negative.ttl=1 -XX:MaxRAMPercentage=75.0"
     },
     {
       name  = "APPLICATIONINSIGHTS_INSTRUMENTATION_LOGGING_LEVEL"
       value = "OFF"
+    },
+    {
+      name  = "APPLICATIONINSIGHTS_ROLE_NAME"
+      value = "registry-proxy"
     },
     {
       name  = "MS_PARTY_REGISTRY_PROXY_LOG_LEVEL"

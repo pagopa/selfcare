@@ -17,7 +17,7 @@
     <properties>
         <azure-identity.version>1.18.1</azure-identity.version>
         <azure-storage-blob.version>12.24.0</azure-storage-blob.version>
-        <selc-commons.version>2.10.0</selc-commons.version>
+        <selc-commons.version>2.25.0</selc-commons.version>
         <selfcare-sdk-health-spring.version>0.1.0</selfcare-sdk-health-spring.version>
         <sonar.host.url>https://sonarcloud.io/</sonar.host.url>
         <selfcare-cucumber-sdk.version>0.1.2</selfcare-cucumber-sdk.version>
@@ -69,6 +69,11 @@
             <artifactId>selc-commons-web</artifactId>
             <version>${selc-commons.version}</version>
             <type>test-jar</type>
+        </dependency>
+        <dependency>
+            <groupId>it.pagopa.selfcare</groupId>
+            <artifactId>selc-commons-tenant</artifactId>
+            <version>${selc-commons.version}</version>
         </dependency>
         <dependency>
             <groupId>com.azure</groupId>
@@ -472,6 +477,10 @@
                             <modelNameSuffix/>
                             <generateApiTests>false</generateApiTests>
                             <generateModelTests>false</generateModelTests>
+                            <!-- generator 6.3.0 skips models used only in multipart forms (e.g. UserAttachmentRequest) but still references them in the API -->
+                            <globalProperties>
+                                <skipFormModel>false</skipFormModel>
+                            </globalProperties>
                             <configOptions>
                                 <generateForOpenFeign>true</generateForOpenFeign>
                                 <basePackage>${project.groupId}.document.generated.openapi.v1</basePackage>

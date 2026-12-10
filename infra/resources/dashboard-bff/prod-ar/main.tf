@@ -45,12 +45,71 @@ data "azurerm_user_assigned_identity" "web_storage_blob_identity" {
 locals {
   app_settings_dashboard_bff = [
     {
+      name  = "TENANT_SUPPORTED_TENANTS"
+      value = "AR"
+    },
+    {
+      name  = "TENANT_DEFAULT"
+      value = "AR"
+    },
+    {
+      name = "SELFCARE_TENANT_DATA_ISOLATION"
+      value = jsonencode({
+        AR = {
+          jwt = {
+            publicKeyEnvVar = "JWT_PUBLIC_KEY_AR"
+          }
+          userRegistry = {
+            apiKeyEnvVar = "USER_REGISTRY_API_KEY_AR"
+          }
+          storages = {
+            products = {
+              account   = data.azurerm_storage_account.product_storage.name
+              container = "selc-${module.local.config.env_short}-product"
+              authentication = {
+                type                          = "MANAGED_IDENTITY"
+                managedIdentityClientIdEnvVar = "PRODUCTS_STORAGE_CLIENT_ID_AR"
+              }
+            }
+            institution-logos = {
+              account   = data.azurerm_storage_account.web_storage.name
+              container = "$web"
+              authentication = {
+                type                          = "MANAGED_IDENTITY"
+                managedIdentityClientIdEnvVar = "INSTITUTION_LOGOS_STORAGE_CLIENT_ID_AR"
+              }
+            }
+          }
+          tokenExchange = {
+            issuer           = "https://selfcare.pagopa.it"
+            privateKeyEnvVar = "JWT_TOKEN_EXCHANGE_PRIVATE_KEY_AR"
+            kidEnvVar        = "JWT_TOKEN_EXCHANGE_KID_AR"
+            billingUrl       = "https://portalefatturazione.pagopa.it/auth?selfcareToken=<IdentityToken>"
+            billingAudience  = "portalefatturazione.pagopa.it"
+          }
+          support = {
+            apiKeyEnvVar = "SUPPORT_API_KEY_AR"
+            redirectUri  = "https://selfcare.assistenza.pagopa.it/hc/it/requests/new"
+            organization = "_users_hc_selfcare"
+          }
+        }
+      })
+    },
+    {
+      name  = "PRODUCTS_STORAGE_CLIENT_ID_AR"
+      value = data.azurerm_user_assigned_identity.product_storage_blob_identity.client_id
+    },
+    {
+      name  = "INSTITUTION_LOGOS_STORAGE_CLIENT_ID_AR"
+      value = data.azurerm_user_assigned_identity.web_storage_blob_identity.client_id
+    },
+    {
       name  = "APPLICATIONINSIGHTS_ROLE_NAME"
       value = "b4f-dashboard"
     },
     {
       name  = "JAVA_TOOL_OPTIONS"
-      value = "-javaagent:applicationinsights-agent.jar"
+      value = "-javaagent:applicationinsights-agent.jar -XX:-UseBASE64Intrinsics"
     },
     {
       name  = "APPLICATIONINSIGHTS_INSTRUMENTATION_LOGGING_LEVEL"
@@ -63,10 +122,6 @@ locals {
     {
       name  = "REST_CLIENT_LOGGER_LEVEL"
       value = "FULL"
-    },
-    {
-      name  = "JWT_TOKEN_EXCHANGE_ISSUER"
-      value = "https://selfcare.pagopa.it"
     },
     {
       name  = "PUBLIC_FILE_STORAGE_BASE_URL"
@@ -87,14 +142,6 @@ locals {
     {
       name  = "USER_STATES_FILTER"
       value = "ACTIVE,SUSPENDED"
-    },
-    {
-      name  = "SUPPORT_API_ZENDESK_REDIRECT_URI"
-      value = "https://selfcare.assistenza.pagopa.it/hc/it/requests/new"
-    },
-    {
-      name  = "SUPPORT_API_ZENDESK_ORGANIZATION"
-      value = "_users_hc_selfcare"
     },
     {
       name  = "MS_CORE_URL"
@@ -121,24 +168,12 @@ locals {
       value = "PT15M"
     },
     {
-      name  = "TOKEN_EXCHANGE_BILLING_URL"
-      value = "https://portalefatturazione.pagopa.it/auth?selfcareToken=<IdentityToken>"
-    },
-    {
-      name  = "TOKEN_EXCHANGE_BILLING_AUDIENCE"
-      value = "portalefatturazione.pagopa.it"
-    },
-    {
       name  = "SELFCARE_USER_URL"
       value = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}"
     },
     {
       name  = "B4F_DASHBOARD_SECURITY_CONNECTOR"
       value = "v2"
-    },
-    {
-      name  = "PRODUCT_STORAGE_CONTAINER"
-      value = "selc-p-product"
     },
     {
       name  = "ONBOARDING_URL"
@@ -156,33 +191,16 @@ locals {
       name  = "DOCUMENT_URL"
       value = "https://selc-${module.local.config.env_short}-document-ms-ca.${module.local.config.private_dns_name_domain}"
     },
-    {
-      name  = "PRODUCT_AZURE_STORAGE_ACCOUNT_NAME"
-      value = data.azurerm_storage_account.product_storage.name
-    },
-    {
-      name  = "PRODUCT_AZURE_CLIENT_ID"
-      value = data.azurerm_user_assigned_identity.product_storage_blob_identity.client_id
-    },
-    {
-      name  = "WEB_AZURE_STORAGE_ACCOUNT_NAME"
-      value = data.azurerm_storage_account.web_storage.name
-    },
-    {
-      name  = "WEB_AZURE_CLIENT_ID"
-      value = data.azurerm_user_assigned_identity.web_storage_blob_identity.client_id
-    }
   ]
 
   secrets_names_dashboard_bff = {
     "APPLICATIONINSIGHTS_CONNECTION_STRING" = "appinsights-connection-string"
-    "USER_REGISTRY_API_KEY"                 = "user-registry-api-key"
     "BACKOFFICE_PAGO_PA_API_KEY"            = "pagopa-backoffice-api-key"
-    "SUPPORT_API_KEY"                       = "zendesk-support-api-key"
-    "JWT_TOKEN_EXCHANGE_PRIVATE_KEY"        = "jwt-exchange-private-key"
-    "JWT_TOKEN_EXCHANGE_KID"                = "jwt-exchange-kid"
-    "JWT_TOKEN_PUBLIC_KEY"                  = "jwt-public-key"
-    "USERVICE_USER_REGISTRY_API_KEY"        = "user-registry-api-key"
+    "USER_REGISTRY_API_KEY_AR"              = "user-registry-api-key"
+    "SUPPORT_API_KEY_AR"                    = "zendesk-support-api-key"
+    "JWT_TOKEN_EXCHANGE_PRIVATE_KEY_AR"     = "jwt-exchange-private-key"
+    "JWT_TOKEN_EXCHANGE_KID_AR"             = "jwt-exchange-kid"
+    "JWT_PUBLIC_KEY_AR"                     = "jwt-public-key"
   }
 }
 

@@ -7,6 +7,7 @@ import it.pagopa.selfcare.commons.base.logging.LogUtils;
 import it.pagopa.selfcare.commons.base.security.PartyRole;
 import it.pagopa.selfcare.commons.base.security.ProductGrantedAuthority;
 import it.pagopa.selfcare.commons.base.security.SelfCareUser;
+import it.pagopa.selfcare.commons.tenant.TenantContext;
 import it.pagopa.selfcare.commons.web.security.JwtService;
 import it.pagopa.selfcare.dashboard.client.IamExternalRestClient;
 import it.pagopa.selfcare.dashboard.client.UserInstitutionApiRestClient;
@@ -27,6 +28,8 @@ import it.pagopa.selfcare.dashboard.model.user.UserInstitution;
 import it.pagopa.selfcare.dashboard.service.InstitutionService;
 import it.pagopa.selfcare.dashboard.service.UserGroupV2Service;
 import it.pagopa.selfcare.dashboard.service.UserV2Service;
+import it.pagopa.selfcare.dashboard.tenant.DashboardTenantSettings;
+import it.pagopa.selfcare.dashboard.tenant.DashboardTenantSettings.TokenExchangeSettings;
 import it.pagopa.selfcare.iam.generated.openapi.v1.dto.ProductRolePermissions;
 import it.pagopa.selfcare.iam.generated.openapi.v1.dto.ProductRolePermissionsList;
 import it.pagopa.selfcare.product.entity.Product;
@@ -35,7 +38,6 @@ import it.pagopa.selfcare.user.generated.openapi.v1.dto.UserInstitutionDataRespo
 import lombok.Data;
 import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
-import org.bouncycastle.asn1.pkcs.RSAPrivateKey;
 import org.owasp.encoder.Encode;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -46,13 +48,6 @@ import org.springframework.util.Assert;
 import org.springframework.util.CollectionUtils;
 
 import java.io.Serializable;
-import java.security.KeyFactory;
-import java.security.NoSuchAlgorithmException;
-import java.security.PrivateKey;
-import java.security.spec.InvalidKeySpecException;
-import java.security.spec.KeySpec;
-import java.security.spec.PKCS8EncodedKeySpec;
-import java.security.spec.RSAPrivateCrtKeySpec;
 import java.time.Duration;
 import java.util.*;
 import java.util.stream.Stream;
@@ -63,25 +58,20 @@ import static java.util.stream.Collectors.groupingBy;
 @Service
 public class ExchangeTokenServiceV2 {
 
-    private static final String PRIVATE_KEY_HEADER_TEMPLATE = "-----BEGIN %s-----";
-    private static final String PRIVATE_KEY_FOOTER_TEMPLATE = "-----END %s-----";
     private static final String INSTITUTION_REQUIRED_MESSAGE = "Institution info is required";
     private static final String AUTHENTICATION_REQUIRED_MESSAGE = "Authentication is required";
     private static final String TOKEN_CLAIMS_REQUIRED_MESSAGE = "Session token claims is required";
     private static final String ID = "ID";
-    private final String billingUrl;
-    private final String billingAudience;
-    private final PrivateKey jwtSigningKey;
     private final JwtService jwtService;
     private final Duration duration;
-    private final String kid;
+    private final DashboardTenantSettings tenantSettings;
+    private final TenantContext tenantContext;
     private final InstitutionService institutionService;
     private final UserGroupV2Service groupService;
     public final UserV2Service userService;
     private final ProductService productService;
     private final UserInstitutionApiRestClient userInstitutionApiRestClient;
     private final IamExternalRestClient iamExternalRestClient;
-    private final String issuer;
 
     private final InstitutionResourceMapper institutionResourceMapper;
     private final InstitutionMapper institutionMapper;
@@ -91,18 +81,16 @@ public class ExchangeTokenServiceV2 {
                                   InstitutionService institutionService,
                                   UserGroupV2Service groupService,
                                   ExchangeTokenProperties properties,
+                                  DashboardTenantSettings tenantSettings,
+                                  TenantContext tenantContext,
                                   UserV2Service userService, ProductService productService, UserInstitutionApiRestClient userInstitutionApiRestClient, IamExternalRestClient iamExternalRestClient,
-                                  InstitutionResourceMapper institutionResourceMapper, InstitutionMapper institutionMapper, ProductMapper productMapper)
-            throws InvalidKeySpecException, NoSuchAlgorithmException {
-        this.billingUrl = properties.getBillingUrl();
-        this.billingAudience = properties.getBillingAudience();
+                                  InstitutionResourceMapper institutionResourceMapper, InstitutionMapper institutionMapper, ProductMapper productMapper) {
         this.jwtService = jwtService;
         this.institutionService = institutionService;
         this.groupService = groupService;
-        this.jwtSigningKey = getPrivateKey(properties.getSigningKey());
-        this.issuer = properties.getIssuer();
         this.duration = Duration.parse(properties.getDuration());
-        this.kid = properties.getKid();
+        this.tenantSettings = tenantSettings;
+        this.tenantContext = tenantContext;
         this.userService = userService;
         this.productService = productService;
         this.userInstitutionApiRestClient = userInstitutionApiRestClient;
@@ -156,7 +144,7 @@ public class ExchangeTokenServiceV2 {
         it.pagopa.selfcare.dashboard.model.institution.Institution institution = institutionService.getInstitutionById(institutionId);
         Assert.notNull(institution, INSTITUTION_REQUIRED_MESSAGE);
 
-        final ProductRolePermissionsList permissions = iamExternalRestClient._getIAMProductRolePermissionsList(selfCareUser.getId(), productId, "AR").getBody();
+        final ProductRolePermissionsList permissions = iamExternalRestClient._getIAMProductRolePermissionsList(selfCareUser.getId(), productId, tenantContext.requiredTenantId()).getBody();
         final List<ProductRolePermissions> productRoles = permissions == null || permissions.getItems() == null ? List.of() : permissions.getItems();
 
         InstitutionBackofficeAdmin institutionExchange = institutionResourceMapper.toInstitutionBackofficeAdmin(institution, productRoles);
@@ -205,14 +193,15 @@ public class ExchangeTokenServiceV2 {
         retrieveAndSetGroups(institution, institutionId, null, userId);
 
         TokenExchangeClaims claims = retrieveAndSetClaims(credentials, institution, userId, userInstitution.getUserMailUuid());
-        claims.setAudience(billingAudience);
+        TokenExchangeSettings settings = tenantSettings.tokenExchange();
+        claims.setAudience(settings.billingAudience());
 
         log.debug(LogUtils.CONFIDENTIAL_MARKER, "Exchanged claims = {}", claims);
         String jwts = createJwts(claims);
         log.debug(LogUtils.CONFIDENTIAL_MARKER, "Exchanged token = {}", jwts);
         log.trace("exchange end");
 
-        return new ExchangedToken(jwts, billingUrl);
+        return new ExchangedToken(jwts, settings.billingUrl());
     }
 
     private List<String> retrieveInvoiceableProductList() {
@@ -231,11 +220,11 @@ public class ExchangeTokenServiceV2 {
     }
 
     private TokenExchangeClaims retrieveAndSetClaims(String credential, Institution institution, String userId, String userMailUuid) {
-        Claims selcClaims = jwtService.getClaims(credential);
+        Claims selcClaims = getSessionClaims(credential);
         Assert.notNull(selcClaims, TOKEN_CLAIMS_REQUIRED_MESSAGE);
         TokenExchangeClaims claims = new TokenExchangeClaims(selcClaims);
         claims.setId(UUID.randomUUID().toString());
-        claims.setIssuer(issuer);
+        claims.setIssuer(tenantSettings.tokenExchange().issuer());
         User user = userService.getUserById(userId, null, null);
 
         String email = Optional.ofNullable(user.getWorkContact(userMailUuid))
@@ -257,12 +246,12 @@ public class ExchangeTokenServiceV2 {
     }
 
     private TokenExchangeClaims retrieveAndSetBackofficeAdminClaims(String credential, InstitutionBackofficeAdmin institution, SelfCareUser selfCareUser) {
-        Claims selcClaims = jwtService.getClaims(credential);
+        Claims selcClaims = getSessionClaims(credential);
         Assert.notNull(selcClaims, TOKEN_CLAIMS_REQUIRED_MESSAGE);
         TokenExchangeClaims claims = new TokenExchangeClaims(selcClaims);
         claims.setId(UUID.randomUUID().toString());
 
-        claims.setIssuer(issuer);
+        claims.setIssuer(tenantSettings.tokenExchange().issuer());
 
         claims.setEmail(selfCareUser.getEmail());
         claims.setInstitution(institution);
@@ -291,11 +280,16 @@ public class ExchangeTokenServiceV2 {
     }
 
 
+    private Claims getSessionClaims(String credential) {
+        return jwtService.getClaims(credential, tenantContext.requiredTenantId());
+    }
+
     private String createJwts(TokenExchangeClaims claims) {
+        TokenExchangeSettings settings = tenantSettings.tokenExchange();
         return Jwts.builder()
                 .setClaims(claims.getClaims())
-                .signWith(jwtSigningKey, SignatureAlgorithm.RS256)
-                .setHeaderParam(JwsHeader.KEY_ID, kid)
+                .signWith(settings.signingKey(), SignatureAlgorithm.RS256)
+                .setHeaderParam(JwsHeader.KEY_ID, settings.kid())
                 .setHeaderParam(Header.TYPE, Header.JWT_TYPE)
                 .compact();
     }
@@ -325,38 +319,6 @@ public class ExchangeTokenServiceV2 {
                         .ifPresent(productId -> productGrantedAuthorities.add(map.get(key))));
     }
 
-
-    private PrivateKey getPrivateKey(String signingKey) throws NoSuchAlgorithmException, InvalidKeySpecException {
-        boolean isRsa = signingKey.contains("RSA");
-        String privateKeyEnvelopName = (isRsa ? "RSA " : "") + "PRIVATE KEY";
-        String privateKeyPEM = signingKey
-                .replace("\r", "")
-                .replace("\n", "")
-                .replace(String.format(PRIVATE_KEY_HEADER_TEMPLATE, privateKeyEnvelopName), "")
-                .replace(String.format(PRIVATE_KEY_FOOTER_TEMPLATE, privateKeyEnvelopName), "");
-
-        byte[] encoded = Base64.getDecoder().decode(privateKeyPEM);
-
-        KeySpec keySpec;
-        if (isRsa) {
-            RSAPrivateKey rsaPrivateKey = RSAPrivateKey.getInstance(encoded);
-            keySpec = new RSAPrivateCrtKeySpec(
-                    rsaPrivateKey.getModulus(),
-                    rsaPrivateKey.getPublicExponent(),
-                    rsaPrivateKey.getPrivateExponent(),
-                    rsaPrivateKey.getPrime1(),
-                    rsaPrivateKey.getPrime2(),
-                    rsaPrivateKey.getExponent1(),
-                    rsaPrivateKey.getExponent2(),
-                    rsaPrivateKey.getCoefficient());
-
-        } else {
-            keySpec = new PKCS8EncodedKeySpec(encoded);
-        }
-
-        KeyFactory keyFactory = KeyFactory.getInstance("RSA");
-        return keyFactory.generatePrivate(keySpec);
-    }
 
     private UserInstitution getProducts(String institutionId, String userId) {
         log.trace("getProducts start");

@@ -44,6 +44,7 @@ import it.pagopa.selfcare.onboarding.mapper.OnboardingMapperImpl;
 import it.pagopa.selfcare.onboarding.model.FormItem;
 import it.pagopa.selfcare.onboarding.model.OnboardingGetFilters;
 import it.pagopa.selfcare.onboarding.service.impl.OnboardingServiceDefault;
+import it.pagopa.selfcare.onboarding.service.helper.OnboardingPersistenceHelper;
 import it.pagopa.selfcare.onboarding.service.profile.OnboardingTestProfile;
 import it.pagopa.selfcare.onboarding.service.util.OnboardingUtils;
 import it.pagopa.selfcare.tenant.TenantContext;
@@ -87,6 +88,9 @@ class OnboardingServiceDefaultTest {
     @Inject
     OnboardingServiceDefault onboardingService;
 
+    @Inject
+    OnboardingPersistenceHelper persistenceHelper;
+
     @InjectMock
     TenantContext tenantContext;
 
@@ -116,6 +120,10 @@ class OnboardingServiceDefaultTest {
     @InjectMock
     @RestClient
     InstitutionApi institutionRegistryProxyApi;
+
+    @InjectMock
+    @RestClient
+    org.openapi.quarkus.core_json.api.InstitutionApi coreInstitutionApi;
 
     @InjectMock
     @RestClient
@@ -328,6 +336,17 @@ class OnboardingServiceDefaultTest {
         mockVerifyOnboardingNotEmpty(asserter);
 
         asserter.assertFailedWith(() -> onboardingService.onboarding(onboardingRequest, users, null, null), ResourceConflictException.class);
+        asserter.execute(() -> {
+            ArgumentCaptor<Document> queryCaptor = ArgumentCaptor.forClass(Document.class);
+            PanacheMock.verify(Onboarding.class).find(queryCaptor.capture());
+            List<Document> conditions = queryConditions(queryCaptor.getValue());
+            assertThat(conditions)
+                    .noneMatch(condition -> condition.containsKey("institution.origin"));
+            assertThat(conditions)
+                    .noneMatch(condition -> condition.containsKey("institution.originId"));
+            assertThat(queryCondition(queryCaptor.getValue(), "institution.taxCode"))
+                    .containsEntry("institution.taxCode", "taxCode");
+        });
     }
 
     @Test
@@ -666,7 +685,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
@@ -790,7 +809,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
@@ -916,7 +935,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
@@ -1097,7 +1116,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
@@ -1152,7 +1171,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
@@ -1206,7 +1225,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
@@ -1420,7 +1439,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
@@ -1500,7 +1519,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
@@ -1544,7 +1563,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
@@ -1636,7 +1655,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
@@ -1698,10 +1717,11 @@ class OnboardingServiceDefaultTest {
         asserter.execute(
                 () -> {
                     PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-                    PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+                    PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
                     PanacheMock.verify(Onboarding.class, times(2)).find(any(Document.class));
                     PanacheMock.verify(Onboarding.class, times(1)).find(any(Document.class), any(Document.class));
                     PanacheMock.verifyNoMoreInteractions(Onboarding.class);
+                    verify(productService, times(1)).getValidProduct("productParentId");
                 });
     }
 
@@ -1771,7 +1791,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
@@ -1846,7 +1866,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
@@ -1894,7 +1914,7 @@ class OnboardingServiceDefaultTest {
         asserter.assertFailedWith(() -> onboardingService.onboarding(request, users, null, userRequesterDto), InvalidRequestException.class);
 
         asserter.execute(() -> {
-            PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
+            PanacheMock.verify(Onboarding.class, never()).persist(any(Onboarding.class), any());
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
@@ -1956,7 +1976,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
         });
     }
@@ -2014,7 +2034,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
@@ -2083,6 +2103,33 @@ class OnboardingServiceDefaultTest {
             when(Onboarding.find(any())).thenReturn(query);
         });
 
+    }
+
+    private List<Document> queryConditions(Document query) {
+        List<Document> conditions = new ArrayList<>();
+        collectQueryConditions(query, conditions);
+        return conditions;
+    }
+
+    private void collectQueryConditions(Document query, List<Document> conditions) {
+        conditions.add(query);
+        for (Object value : query.values()) {
+            if (value instanceof Document nested) {
+                collectQueryConditions(nested, conditions);
+            } else if (value instanceof List<?> nestedList) {
+                nestedList.stream()
+                        .filter(Document.class::isInstance)
+                        .map(Document.class::cast)
+                        .forEach(nested -> collectQueryConditions(nested, conditions));
+            }
+        }
+    }
+
+    private Document queryCondition(Document query, String field) {
+        return queryConditions(query).stream()
+                .filter(condition -> condition.containsKey(field))
+                .findFirst()
+                .orElseThrow();
     }
 
     @Test
@@ -2897,7 +2944,7 @@ class OnboardingServiceDefaultTest {
 
         mockVerifyOnboardingNotFound();
 
-        when(orchestrationService.triggerOrchestrationIfEnabled(any(), any(), any()))
+        when(orchestrationService.triggerOrchestrationIfEnabled(any(), any()))
                 .thenReturn(Uni.createFrom().item(new OrchestrationResponse()));
 
         // when
@@ -2911,7 +2958,7 @@ class OnboardingServiceDefaultTest {
         Assertions.assertNotNull(actual);
         Assertions.assertEquals(onboarding.getId(), actual.getId());
         verify(orchestrationService)
-                .triggerOrchestrationIfEnabled(onboarding.getId(), null, approveRequest.getUserUid());
+                .triggerOrchestrationIfEnabled(onboarding.getId(), null);
     }
 
     @Test
@@ -2949,7 +2996,7 @@ class OnboardingServiceDefaultTest {
 
         mockVerifyOnboardingNotFound();
 
-        when(orchestrationService.triggerOrchestrationIfEnabled(any(), any(), any()))
+        when(orchestrationService.triggerOrchestrationIfEnabled(any(), any()))
                 .thenReturn(Uni.createFrom().item(new OrchestrationResponse()));
 
         // when
@@ -2964,7 +3011,7 @@ class OnboardingServiceDefaultTest {
         Assertions.assertEquals(onboarding.getId(), actual.getId());
 
         verify(orchestrationService, times(1))
-                .triggerOrchestrationIfEnabled(onboarding.getId(), null, approveRequest.getUserUid());
+                .triggerOrchestrationIfEnabled(onboarding.getId(), null);
     }
 
     @Test
@@ -3026,7 +3073,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
             verify(documentControllerApi, times(1)).persistDocumentForImport(any());
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
@@ -3064,7 +3111,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
             verify(documentControllerApi, times(1)).persistDocumentForImport(any());
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
@@ -3108,7 +3155,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
@@ -3148,7 +3195,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
@@ -3223,7 +3270,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
@@ -3259,7 +3306,132 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
+        });
+    }
+
+    private OnboardingUserRequest prepareOnboardingUsersWithReferencedInstitution(UniAsserter asserter, String institutionId) {
+        OnboardingUserRequest request = new OnboardingUserRequest();
+        request.setProductId(PROD_INTEROP.getValue());
+        request.setUsers(List.of(manager));
+        request.setInstitutionType(InstitutionType.PA);
+        request.setTaxCode("taxCode");
+        request.setSubunitCode("subunitCode");
+        request.setOrigin(Origin.IPA.name());
+        request.setOriginId("originId");
+        mockPersistOnboarding(asserter);
+        mockSimpleSearchPOSTAndPersist(asserter);
+        mockSimpleProductValidAssert(request.getProductId(), false, asserter, false, true);
+
+        Onboarding referencedOnboarding = createDummyOnboarding();
+        referencedOnboarding.getInstitution().setId(institutionId);
+        referencedOnboarding.getInstitution().setDigitalAddress("old@pec.it");
+        PanacheMock.mock(Onboarding.class);
+        ReactivePanacheQuery query = Mockito.mock(ReactivePanacheQuery.class);
+        when(query.stream()).thenReturn(Multi.createFrom().item(referencedOnboarding));
+        when(Onboarding.find((Document) any(), any())).thenReturn(query);
+
+        asserter.execute(() -> when(userRegistryApi.updateUsingPATCH(any(), any()))
+                .thenReturn(Uni.createFrom().item(Response.noContent().build())));
+        return request;
+    }
+
+    private static org.openapi.quarkus.core_json.model.InstitutionResponse institutionResponseWithPec(String digitalAddress) {
+        org.openapi.quarkus.core_json.model.InstitutionResponse response = new org.openapi.quarkus.core_json.model.InstitutionResponse();
+        response.setDigitalAddress(digitalAddress);
+        return response;
+    }
+
+    private static String persistedDigitalAddress() {
+        ArgumentCaptor<Onboarding> persisted = ArgumentCaptor.forClass(Onboarding.class);
+        PanacheMock.verify(Onboarding.class).persist(persisted.capture(), any());
+        return persisted.getValue().getInstitution().getDigitalAddress();
+    }
+
+    @Test
+    @RunOnVertxContext
+    void onboardingUsers_refreshesDigitalAddressFromInstitution(UniAsserter asserter) {
+        OnboardingUserRequest request = prepareOnboardingUsersWithReferencedInstitution(asserter, "institutionId");
+        asserter.execute(() -> when(coreInstitutionApi.retrieveInstitutionByIdUsingGET("institutionId", null))
+                .thenReturn(Uni.createFrom().item(institutionResponseWithPec("new@pec.it"))));
+
+        asserter.assertThat(() -> onboardingService.onboardingUsers(request, "userId", WorkflowType.USERS), response -> {
+            assertNotNull(response);
+            assertEquals("new@pec.it", persistedDigitalAddress());
+            verify(coreInstitutionApi).retrieveInstitutionByIdUsingGET("institutionId", null);
+        });
+    }
+
+    @Test
+    @RunOnVertxContext
+    void onboardingUsers_keepsDigitalAddressWhenInstitutionApiFails(UniAsserter asserter) {
+        OnboardingUserRequest request = prepareOnboardingUsersWithReferencedInstitution(asserter, "institutionId");
+        asserter.execute(() -> when(coreInstitutionApi.retrieveInstitutionByIdUsingGET("institutionId", null))
+                .thenReturn(Uni.createFrom().failure(new RuntimeException("institution-ms unavailable"))));
+
+        asserter.assertThat(() -> onboardingService.onboardingUsers(request, "userId", WorkflowType.USERS), response -> {
+            assertNotNull(response);
+            assertEquals("old@pec.it", persistedDigitalAddress());
+        });
+    }
+
+    @Test
+    @RunOnVertxContext
+    void onboardingUsers_keepsDigitalAddressWhenInstitutionPecIsBlank(UniAsserter asserter) {
+        OnboardingUserRequest request = prepareOnboardingUsersWithReferencedInstitution(asserter, "institutionId");
+        asserter.execute(() -> when(coreInstitutionApi.retrieveInstitutionByIdUsingGET("institutionId", null))
+                .thenReturn(Uni.createFrom().item(institutionResponseWithPec(" "))));
+
+        asserter.assertThat(() -> onboardingService.onboardingUsers(request, "userId", WorkflowType.USERS), response -> {
+            assertNotNull(response);
+            assertEquals("old@pec.it", persistedDigitalAddress());
+        });
+    }
+
+    @Test
+    @RunOnVertxContext
+    void onboardingUsers_skipsDigitalAddressRefreshWithoutInstitutionId(UniAsserter asserter) {
+        OnboardingUserRequest request = prepareOnboardingUsersWithReferencedInstitution(asserter, null);
+
+        asserter.assertThat(() -> onboardingService.onboardingUsers(request, "userId", WorkflowType.USERS), response -> {
+            assertNotNull(response);
+            assertEquals("old@pec.it", persistedDigitalAddress());
+            verify(coreInstitutionApi, never()).retrieveInstitutionByIdUsingGET(any(), any());
+        });
+    }
+
+    @Test
+    @RunOnVertxContext
+    void onboardingContractUpdate_refreshesDigitalAddressFromInstitution(UniAsserter asserter) {
+        OnboardingContractUpdateRequest request = new OnboardingContractUpdateRequest();
+        request.setProductId(PROD_INTEROP.getValue());
+        request.setUsers(List.of(manager));
+        request.setInstitutionType(InstitutionType.PA);
+        request.setTaxCode("taxCode");
+        request.setSubunitCode("subunitCode");
+        request.setOrigin(Origin.IPA.name());
+        request.setOriginId("originId");
+        mockPersistOnboarding(asserter);
+        mockSimpleSearchPOSTAndPersist(asserter);
+        mockSimpleProductValidAssert(request.getProductId(), false, asserter, false, true);
+
+        Onboarding referencedOnboarding = createDummyOnboarding();
+        referencedOnboarding.setContractUpdateRequired(true);
+        referencedOnboarding.getInstitution().setId("institutionId");
+        referencedOnboarding.getInstitution().setDigitalAddress("old@pec.it");
+        PanacheMock.mock(Onboarding.class);
+        ReactivePanacheQuery query = Mockito.mock(ReactivePanacheQuery.class);
+        when(query.stream()).thenReturn(Multi.createFrom().item(referencedOnboarding));
+        when(Onboarding.find((Document) any(), any())).thenReturn(query);
+
+        asserter.execute(() -> when(userRegistryApi.updateUsingPATCH(any(), any()))
+                .thenReturn(Uni.createFrom().item(Response.noContent().build())));
+        asserter.execute(() -> when(coreInstitutionApi.retrieveInstitutionByIdUsingGET("institutionId", null))
+                .thenReturn(Uni.createFrom().item(institutionResponseWithPec("new@pec.it"))));
+
+        asserter.assertThat(() -> onboardingService.onboardingContractUpdate(request, "userId"), response -> {
+            assertNotNull(response);
+            assertEquals("new@pec.it", persistedDigitalAddress());
         });
     }
 
@@ -3442,7 +3614,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
         });
 
     }
@@ -3462,6 +3634,184 @@ class OnboardingServiceDefaultTest {
         List<OnboardingResponse> response = subscriber.assertCompleted().awaitItem().getItem();
         assertFalse(response.isEmpty());
         assertEquals(1, response.size());
+
+        ArgumentCaptor<Document> queryCaptor = ArgumentCaptor.forClass(Document.class);
+        PanacheMock.verify(Onboarding.class).find(queryCaptor.capture());
+        List<Document> conditions = queryConditions(queryCaptor.getValue());
+        assertThat(conditions)
+                .anyMatch(condition -> "origin".equals(condition.get("institution.origin")));
+        assertThat(conditions)
+                .anyMatch(condition -> "originId".equals(condition.get("institution.originId")));
+    }
+
+    @Test
+    @RunOnVertxContext
+    void getOnboardingByFilters_keepsOriginAndOriginId(UniAsserter asserter) {
+        asserter.execute(() -> {
+            PanacheMock.mock(Onboarding.class);
+            ReactivePanacheQuery query = Mockito.mock(ReactivePanacheQuery.class);
+            when(query.stream()).thenReturn(Multi.createFrom().empty());
+            when(Onboarding.find(any(Document.class), any(Document.class))).thenReturn(query);
+        });
+
+        asserter.assertThat(
+                () -> persistenceHelper.getOnboardingByFilters(
+                        "taxCode", "subunitCode", "IPA", "origin-id", "productId")
+                        .collect().asList(),
+                result -> assertThat(result).isEmpty());
+
+        asserter.execute(() -> {
+            ArgumentCaptor<Document> queryCaptor = ArgumentCaptor.forClass(Document.class);
+            PanacheMock.verify(Onboarding.class).find(queryCaptor.capture(), any(Document.class));
+            List<Document> conditions = queryConditions(queryCaptor.getValue());
+            assertThat(conditions)
+                    .anyMatch(condition -> "IPA".equals(condition.get("institution.origin")));
+            assertThat(conditions)
+                    .anyMatch(condition ->
+                            "origin-id".equals(condition.get("institution.originId")));
+        });
+    }
+
+    @Test
+    @RunOnVertxContext
+    void verifyOnboarding_matchesTaxCodeAcrossOrigins(UniAsserter asserter) {
+        String taxCode = "taxCode";
+        String subunitCode = "subunitCode";
+        OnboardingStatus status = OnboardingStatus.COMPLETED;
+        String productId = "productId";
+        Onboarding existingOnboarding = createDummyOnboarding();
+
+        asserter.execute(() -> {
+            PanacheMock.mock(Onboarding.class);
+            ReactivePanacheQuery query = Mockito.mock(ReactivePanacheQuery.class);
+            when(query.stream()).thenReturn(Multi.createFrom().items(existingOnboarding));
+            when(Onboarding.find(any(Document.class))).thenReturn(query);
+        });
+
+        asserter.assertThat(
+                () -> onboardingService.verifyOnboarding(
+                        taxCode, subunitCode, "SELC", "different-origin-id",
+                        status, productId, null),
+                result -> assertThat(result).hasSize(1));
+
+        asserter.execute(() -> {
+            ArgumentCaptor<Document> queryCaptor = ArgumentCaptor.forClass(Document.class);
+            PanacheMock.verify(Onboarding.class).find(queryCaptor.capture());
+            Document query = queryCaptor.getValue();
+            List<Document> conditions = queryConditions(query);
+            assertThat(queryCondition(query, "institution.taxCode"))
+                    .containsEntry("institution.taxCode", taxCode);
+            assertThat(conditions)
+                    .noneMatch(condition -> condition.containsKey("institution.origin"));
+            assertThat(conditions)
+                    .noneMatch(condition -> condition.containsKey("institution.originId"));
+        });
+    }
+
+    @Test
+    @RunOnVertxContext
+    void verifyOnboarding_blankSubunitCodeMatchesCentralInstitutionValues(UniAsserter asserter) {
+        OnboardingStatus status = OnboardingStatus.COMPLETED;
+        String productId = "productId";
+
+        asserter.execute(() -> {
+            PanacheMock.mock(Onboarding.class);
+            ReactivePanacheQuery query = Mockito.mock(ReactivePanacheQuery.class);
+            when(query.stream()).thenReturn(Multi.createFrom().items(createDummyOnboarding()));
+            when(Onboarding.find(any(Document.class))).thenReturn(query);
+        });
+
+        asserter.assertThat(
+                () -> onboardingService.verifyOnboarding(
+                        "taxCode", null, "SELC", "origin-id", status, productId, null),
+                result -> assertThat(result).hasSize(1));
+        asserter.assertThat(
+                () -> onboardingService.verifyOnboarding(
+                        "taxCode", "", "SELC", "origin-id", status, productId, null),
+                result -> assertThat(result).hasSize(1));
+
+        asserter.execute(() -> {
+            ArgumentCaptor<Document> queryCaptor = ArgumentCaptor.forClass(Document.class);
+            PanacheMock.verify(Onboarding.class, times(2)).find(queryCaptor.capture());
+            for (Document query : queryCaptor.getAllValues()) {
+                assertThat(queryCondition(query, "institution.subunitCode"))
+                        .containsEntry(
+                                "institution.subunitCode",
+                                new Document("$in", Arrays.asList(null, "")));
+            }
+        });
+    }
+
+    @Test
+    @RunOnVertxContext
+    void verifyOnboarding_nonBlankSubunitCodeMatchesExactly(UniAsserter asserter) {
+        String subunitCode = "subunitCode";
+
+        asserter.execute(() -> {
+            PanacheMock.mock(Onboarding.class);
+            ReactivePanacheQuery query = Mockito.mock(ReactivePanacheQuery.class);
+            when(query.stream()).thenReturn(Multi.createFrom().items(createDummyOnboarding()));
+            when(Onboarding.find(any(Document.class))).thenReturn(query);
+        });
+
+        asserter.assertThat(
+                () -> onboardingService.verifyOnboarding(
+                        "taxCode", subunitCode, "SELC", "origin-id",
+                        OnboardingStatus.COMPLETED, "productId", null),
+                result -> assertThat(result).hasSize(1));
+
+        asserter.execute(() -> {
+            ArgumentCaptor<Document> queryCaptor = ArgumentCaptor.forClass(Document.class);
+            PanacheMock.verify(Onboarding.class).find(queryCaptor.capture());
+            assertThat(queryCondition(queryCaptor.getValue(), "institution.subunitCode"))
+                    .containsEntry("institution.subunitCode", subunitCode);
+        });
+    }
+
+    @Test
+    @RunOnVertxContext
+    void verifyOnboarding_withoutTaxCodeKeepsOriginFallbackAndGuard(UniAsserter asserter) {
+        asserter.execute(() -> {
+            PanacheMock.mock(Onboarding.class);
+            ReactivePanacheQuery query = Mockito.mock(ReactivePanacheQuery.class);
+            when(query.stream()).thenReturn(Multi.createFrom().items(createDummyOnboarding()));
+            when(Onboarding.find(any(Document.class))).thenReturn(query);
+        });
+
+        asserter.assertThat(
+                () -> onboardingService.verifyOnboarding(
+                        null, null, "IPA", "foreign-origin-id",
+                        OnboardingStatus.COMPLETED, "productId", null),
+                result -> assertThat(result).hasSize(1));
+        asserter.assertThat(
+                () -> onboardingService.verifyOnboarding(
+                        null, null, null, null,
+                        OnboardingStatus.COMPLETED, "productId", null),
+                result -> assertThat(result).hasSize(1));
+
+        asserter.execute(() -> {
+            ArgumentCaptor<Document> queryCaptor = ArgumentCaptor.forClass(Document.class);
+            PanacheMock.verify(Onboarding.class, times(2)).find(queryCaptor.capture());
+            Document foreignQuery = queryCaptor.getAllValues().get(0);
+            List<Document> foreignConditions = queryConditions(foreignQuery);
+            assertThat(queryCondition(foreignQuery, "institution.origin"))
+                    .containsEntry("institution.origin", "IPA");
+            assertThat(queryCondition(foreignQuery, "institution.originId"))
+                    .containsEntry("institution.originId", "foreign-origin-id");
+            assertThat(foreignConditions)
+                    .noneMatch(condition -> condition.containsKey("institution.subunitCode"));
+
+            Document guardQuery = queryCaptor.getAllValues().get(1);
+            List<Document> guardConditions = queryConditions(guardQuery);
+            assertThat(guardConditions)
+                    .noneMatch(condition -> condition.containsKey("institution.taxCode"));
+            assertThat(guardConditions)
+                    .noneMatch(condition -> condition.containsKey("institution.origin"));
+            assertThat(guardConditions)
+                    .noneMatch(condition -> condition.containsKey("institution.originId"));
+            assertThat(guardConditions)
+                    .noneMatch(condition -> condition.containsKey("institution.subunitCode"));
+        });
     }
 
     @Test
@@ -4096,7 +4446,7 @@ class OnboardingServiceDefaultTest {
         // then
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
@@ -4311,7 +4661,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
@@ -4369,7 +4719,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
@@ -4412,6 +4762,16 @@ class OnboardingServiceDefaultTest {
         asserter.execute(() -> {
             verify(userRegistryApi).searchUsingPOST(eq(USERS_FIELD_LIST), argThat(dto ->
                     dto.getFiscalCode().equals(taxCode)));
+            ArgumentCaptor<Document> queryCaptor = ArgumentCaptor.forClass(Document.class);
+            PanacheMock.verify(Onboarding.class).find(queryCaptor.capture());
+            Document query = queryCaptor.getValue();
+            assertThat(queryCondition(query, "institution.taxCode"))
+                    .containsEntry("institution.taxCode", userResource.getId().toString());
+            List<Document> conditions = queryConditions(query);
+            assertThat(conditions)
+                    .noneMatch(condition -> condition.containsKey("institution.origin"));
+            assertThat(conditions)
+                    .noneMatch(condition -> condition.containsKey("institution.originId"));
         });
     }
 
@@ -4613,7 +4973,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
@@ -4834,7 +5194,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class, times(2)).find(any(Document.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
@@ -4939,7 +5299,7 @@ class OnboardingServiceDefaultTest {
             PanacheMock.verify(Onboarding.class, times(3)).find(any(Document.class));
             PanacheMock.verify(Onboarding.class, times(1)).find(any(Document.class), any(Document.class));
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
 
@@ -5038,7 +5398,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class, times(1)).find(any(Document.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
@@ -5351,7 +5711,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
@@ -5431,7 +5791,7 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> {
             PanacheMock.verify(Onboarding.class).persist(any(Onboarding.class), any());
-            PanacheMock.verify(Onboarding.class).persistOrUpdate(any(List.class));
+            PanacheMock.verify(Onboarding.class, never()).persistOrUpdate(any(List.class));
             PanacheMock.verify(Onboarding.class).find(any(Document.class));
             PanacheMock.verifyNoMoreInteractions(Onboarding.class);
         });
@@ -6163,9 +6523,7 @@ class OnboardingServiceDefaultTest {
                             .aggregator(false).toString();
             verify(productService).getOnboardingDecision(eq(PROD_PAGOPA.getValue()),
                     argThat(sent -> expectedRequest.equals(sent.toString())), nullable(String.class));
-            // When status is REQUESTING, orchestration must NOT start, but persistOrUpdate
-            // (called via OnboardingPersistenceHelper.updateOnboarding) YES: it serves to flush
-            // the users populated asynchronously by retrieveUserResources after the first persist.
+            // REQUESTING skips orchestration; resolved users are included in the single persist.
             assertOnboardingBranching(OnboardingStatus.REQUESTING, 0);
         });
     }

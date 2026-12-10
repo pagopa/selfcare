@@ -69,7 +69,7 @@ public class DelegationServiceImpl implements DelegationService {
         Delegation savedDelegation;
         try {
             if(checkIfExistsWithStatus(delegation, DelegationState.DELETED)){
-                savedDelegation = delegationConnector.findAndActivate(delegation.getFrom(), delegation.getTo(), delegation.getProductId(), delegation.getIsTest());
+                savedDelegation = delegationConnector.findAndActivate(delegation);
             } else {
                 delegation.setCreatedAt(OffsetDateTime.now());
                 delegation.setStatus(DelegationState.ACTIVE);

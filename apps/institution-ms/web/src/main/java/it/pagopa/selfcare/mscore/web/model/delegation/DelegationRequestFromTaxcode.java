@@ -1,6 +1,5 @@
 package it.pagopa.selfcare.mscore.web.model.delegation;
 
-import it.pagopa.selfcare.mscore.constant.DelegationType;
 import it.pagopa.selfcare.mscore.web.util.EncryptIfTaxCode;
 import lombok.Data;
 
@@ -23,7 +22,7 @@ public class DelegationRequestFromTaxcode {
     @NotBlank
     private String productId;
     @NotNull
-    private DelegationType type;
+    private DelegationTypeResource type;
     private String fromSubunitCode;
     private String toSubunitCode;
 

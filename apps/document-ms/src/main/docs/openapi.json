@@ -144,6 +144,12 @@
           },
           "billing" : {
             "$ref" : "#/components/schemas/BillingPdfData"
+          },
+          "rtpServiceTypes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RtpServiceType"
+            }
           }
         }
       },
@@ -575,6 +581,27 @@
           }
         }
       },
+      "Problem" : {
+        "type" : "object",
+        "properties" : {
+          "detail" : {
+            "type" : "string"
+          },
+          "instance" : {
+            "type" : "string"
+          },
+          "status" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        }
+      },
       "RelatedDocumentResponse" : {
         "type" : "object",
         "properties" : {
@@ -609,6 +636,10 @@
             "type" : "string"
           }
         }
+      },
+      "RtpServiceType" : {
+        "enum" : [ "RTP", "REPOSITORY_CONSULTATION" ],
+        "type" : "string"
       },
       "SignatureRequest" : {
         "required" : [ "onboardingId", "file", "fiscalCodes", "skipSignatureVerification" ],
@@ -1119,7 +1150,7 @@
             "type" : "string"
           }
         }, {
-          "name" : "downloadP7MFile",
+          "name" : "downloadP7mFile",
           "in" : "query",
           "schema" : {
             "default" : false,
@@ -1128,12 +1159,32 @@
         } ],
         "responses" : {
           "200" : {
-            "description" : "OK",
+            "description" : "Signed contract downloaded successfully",
             "content" : {
               "application/octet-stream" : {
                 "schema" : {
                   "format" : "binary",
                   "type" : "string"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Signed contract or stored file not found",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Signed contract retrieval or processing failed",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
                 }
               }
             }

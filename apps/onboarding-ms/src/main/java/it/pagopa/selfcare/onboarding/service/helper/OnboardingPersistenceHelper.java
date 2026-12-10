@@ -2,7 +2,6 @@ package it.pagopa.selfcare.onboarding.service.helper;
 
 import static it.pagopa.selfcare.onboarding.common.OnboardingStatus.COMPLETED;
 import static it.pagopa.selfcare.onboarding.common.WorkflowType.CONTRACT_UPDATE;
-import io.quarkus.mongodb.panache.common.reactive.Panache;
 import io.smallrye.mutiny.Multi;
 import io.smallrye.mutiny.Uni;
 import it.pagopa.selfcare.onboarding.common.PartyRole;
@@ -24,7 +23,8 @@ import jakarta.inject.Inject;
 import java.util.*;
 import lombok.extern.slf4j.Slf4j;
 import org.bson.Document;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.eclipse.microprofile.rest.client.inject.RestClient;
+import org.openapi.quarkus.core_json.api.InstitutionApi;
 import org.openapi.quarkus.product_json.model.ProductResponse;
 import org.openapi.quarkus.product_json.model.RoleMapping;
 
@@ -35,11 +35,6 @@ import org.openapi.quarkus.product_json.model.RoleMapping;
 @Slf4j
 @ApplicationScoped
 public class OnboardingPersistenceHelper {
-
-    private static final String INTEGRATION_PROFILE = "integrationProfile";
-
-    @ConfigProperty(name = "quarkus.profile")
-    String activeProfile;
 
     @Inject
     UserRegistryHelper userRegistryHelper;
@@ -55,6 +50,10 @@ public class OnboardingPersistenceHelper {
     @Inject
     ProductService productService;
 
+    @RestClient
+    @Inject
+    InstitutionApi institutionApi;
+
     // -------------------------------------------------------------------------
     // Persistenza onboarding
     // -------------------------------------------------------------------------
@@ -65,21 +64,21 @@ public class OnboardingPersistenceHelper {
      */
     public Uni<Onboarding> persistOnboarding(Onboarding onboarding, List<UserRequest> userRequests,
                                                ProductResponse product, List<AggregateInstitutionRequest> aggregates) {
+        return persistOnboarding(onboarding, userRequests, product, aggregates, null);
+    }
+
+    public Uni<Onboarding> persistOnboarding(Onboarding onboarding, List<UserRequest> userRequests,
+                                               ProductResponse product, List<AggregateInstitutionRequest> aggregates,
+                                               ProductResponse parentProduct) {
         log.info("Persist onboarding for: product {}, product parent {}", product.getProductId(), product.getParentId());
 
-        return resolveRoleMappings(product, onboarding)
+        return resolveRoleMappings(product, onboarding, parentProduct)
                 .onItem().transformToUni(roleMappings -> {
                     Uni<Onboarding> withInstitutionId = Objects.nonNull(product.getParentId())
                             ? setInstitutionId(onboarding, product.getParentId())
                             : Uni.createFrom().item(onboarding);
-
-                    if (INTEGRATION_PROFILE.equals(activeProfile)) {
-                        return withInstitutionId.onItem().transformToUni(o ->
-                                storeAndValidateOnboarding(o, userRequests, product, aggregates, roleMappings));
-                    }
                     return withInstitutionId.onItem().transformToUni(o ->
-                            Panache.withTransaction(() ->
-                                    storeAndValidateOnboarding(o, userRequests, product, aggregates, roleMappings)));
+                            storeAndValidateOnboarding(o, userRequests, product, aggregates, roleMappings));
                 });
     }
 
@@ -159,7 +158,7 @@ public class OnboardingPersistenceHelper {
                         ? Uni.createFrom().failure(new InvalidRequestException(String.format(
                                 "Contract update not required for onboarding %s", prev.getId())))
                         : Uni.createFrom().voidItem())
-                .invoke(prev -> {
+                .call(prev -> {
                     onboarding.setReferenceOnboardingId(prev.getId());
                     onboarding.setBilling(prev.getBilling());
                     if (CONTRACT_UPDATE.equals(onboarding.getWorkflowType())) {
@@ -168,7 +167,9 @@ public class OnboardingPersistenceHelper {
                     }
                     if (inheritReferencedInstitution) {
                         inheritInstitutionFromReferenced(onboarding, prev);
+                        return refreshDigitalAddress(onboarding);
                     }
+                    return Uni.createFrom().voidItem();
                 });
 
         return current
@@ -200,6 +201,31 @@ public class OnboardingPersistenceHelper {
         onboarding.setInstitution(referencedInstitution);
     }
 
+    /**
+     * Updates the inherited institution's PEC (digitalAddress) with its current value from institution-ms,
+     * which may have changed since the referenced onboarding.
+     * If the request fails or no PEC is available, the inherited value is retained.
+     */
+    private Uni<Void> refreshDigitalAddress(Onboarding onboarding) {
+        Institution institution = onboarding.getInstitution();
+        if (Objects.isNull(institution) || Objects.isNull(institution.getId())) {
+            return Uni.createFrom().voidItem();
+        }
+        return Uni.createFrom().deferred(() -> institutionApi.retrieveInstitutionByIdUsingGET(institution.getId(), null))
+                .onItem().invoke(response -> {
+                    if (Objects.nonNull(response) && Objects.nonNull(response.getDigitalAddress())
+                            && !response.getDigitalAddress().isBlank()) {
+                        institution.setDigitalAddress(response.getDigitalAddress());
+                    }
+                })
+                .onFailure().recoverWithItem(throwable -> {
+                    log.warn("Unable to refresh digitalAddress for institution {}: {}",
+                            institution.getId(), throwable.getMessage());
+                    return null;
+                })
+                .replaceWithVoid();
+    }
+
     // -------------------------------------------------------------------------
     // Private helpers
     // -------------------------------------------------------------------------
@@ -209,34 +235,30 @@ public class OnboardingPersistenceHelper {
                                                           Map<PartyRole, RoleMapping> roleMappings) {
         List<PartyRole> allowedRoles = ProductConfigUtils.validRoles(product,
                 onboarding.getInstitution().getInstitutionType());
-        return onboardingRepository.persist(onboarding)
-                .replaceWith(onboarding)
-                .onItem().transformToUni(persisted ->
-                        validationHelper.validationRole(userRequests, allowedRoles)
-                                .onItem().transformToUni(ignore ->
-                                        validationHelper.validateUserAggregatesRoles(aggregates, allowedRoles))
-                                .onItem().transformToUni(ignore ->
-                                        retrieveAndSetUserAggregatesResources(persisted, product, aggregates))
-                                .onItem().transformToUni(ignore ->
-                                        userRegistryHelper.retrieveUserResources(userRequests, roleMappings))
-                                .onItem().invoke(persisted::setUsers)
-                                .replaceWith(persisted));
+        return validationHelper.validationRole(userRequests, allowedRoles)
+                .onItem().transformToUni(ignore ->
+                        validationHelper.validateUserAggregatesRoles(aggregates, allowedRoles))
+                .onItem().transformToUni(ignore ->
+                        retrieveAndSetUserAggregatesResources(onboarding, aggregates, roleMappings))
+                .onItem().transformToUni(ignore ->
+                        userRegistryHelper.retrieveUserResources(userRequests, roleMappings))
+                .onItem().invoke(onboarding::setUsers)
+                .onItem().transformToUni(ignore -> onboardingRepository.persist(onboarding));
     }
 
-    private Uni<Void> retrieveAndSetUserAggregatesResources(Onboarding onboarding, ProductResponse product,
-                                                               List<AggregateInstitutionRequest> aggregates) {
+    private Uni<Void> retrieveAndSetUserAggregatesResources(Onboarding onboarding,
+                                                              List<AggregateInstitutionRequest> aggregates,
+                                                              Map<PartyRole, RoleMapping> roleMappings) {
         if (Objects.isNull(aggregates) || aggregates.isEmpty()) return Uni.createFrom().voidItem();
 
-        return resolveRoleMappings(product, onboarding)
-                .onItem().transformToUni(roleMappings ->
-                        Multi.createFrom().iterable(aggregates)
-                                .filter(a -> Objects.nonNull(a.getUsers()) && !a.getUsers().isEmpty())
-                                .onItem().invoke(a -> log.debug("Retrieving user resources for aggregate: {}", a.getTaxCode()))
-                                .onItem().transformToUni(a ->
-                                        userRegistryHelper.retrieveUserResources(a.getUsers(), roleMappings)
-                                                .onFailure().invoke(t -> log.error("Error retrieving user resources for aggregate: {}", a.getTaxCode(), t))
-                                                .onItem().invoke(users -> setUsersInAggregate(onboarding, a, users)))
-                                .concatenate().onItem().ignoreAsUni());
+        return Multi.createFrom().iterable(aggregates)
+                .filter(a -> Objects.nonNull(a.getUsers()) && !a.getUsers().isEmpty())
+                .onItem().invoke(a -> log.debug("Retrieving user resources for aggregate: {}", a.getTaxCode()))
+                .onItem().transformToUni(a ->
+                        userRegistryHelper.retrieveUserResources(a.getUsers(), roleMappings)
+                                .onFailure().invoke(t -> log.error("Error retrieving user resources for aggregate: {}", a.getTaxCode(), t))
+                                .onItem().invoke(users -> setUsersInAggregate(onboarding, a, users)))
+                .concatenate().onItem().ignoreAsUni();
     }
 
     private static void setUsersInAggregate(Onboarding onboarding, AggregateInstitutionRequest aggregate,
@@ -270,9 +292,13 @@ public class OnboardingPersistenceHelper {
                 });
     }
 
-    private Uni<Map<PartyRole, RoleMapping>> resolveRoleMappings(ProductResponse product, Onboarding onboarding) {
+    private Uni<Map<PartyRole, RoleMapping>> resolveRoleMappings(ProductResponse product, Onboarding onboarding,
+                                                                   ProductResponse parentProduct) {
         if (Objects.nonNull(product.getParentId())) {
-            return productService.getValidProduct(product.getParentId(), onboarding.getTenantId())
+            Uni<ProductResponse> resolvedParent = Objects.nonNull(parentProduct)
+                    ? Uni.createFrom().item(parentProduct)
+                    : productService.getValidProduct(product.getParentId(), onboarding.getTenantId());
+            return resolvedParent
                     .onItem().transform(parent -> ProductConfigUtils.roleMappings(parent,
                             onboarding.getInstitution().getInstitutionType()));
         }

@@ -3,6 +3,7 @@ package it.pagopa.selfcare.delegation.event.service;
 import com.azure.data.tables.TableClient;
 import com.azure.data.tables.models.TableEntity;
 import com.azure.data.tables.models.TableServiceException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.microsoft.applicationinsights.TelemetryClient;
 import com.microsoft.applicationinsights.extensibility.context.OperationContext;
 import com.microsoft.applicationinsights.telemetry.TelemetryContext;
@@ -26,18 +27,27 @@ import it.pagopa.selfcare.delegation.event.entity.DelegationsEntity;
 import it.pagopa.selfcare.delegation.event.entity.Institution;
 import it.pagopa.selfcare.delegation.event.entity.OnboardingEntity;
 import it.pagopa.selfcare.delegation.event.mapper.DelegationMapper;
+import it.pagopa.selfcare.delegation.event.model.DelegationNotificationToSend;
 import it.pagopa.selfcare.delegation.event.repository.DelegationRepository;
 import it.pagopa.selfcare.delegation.event.repository.InstitutionRepository;
 import jakarta.inject.Inject;
 import org.bson.BsonDocument;
+import org.bson.BsonDocumentReader;
+import org.bson.codecs.DecoderContext;
+import org.bson.codecs.configuration.CodecRegistry;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
+import org.openapi.quarkus.webhook_ms_json.api.WebhookApi;
+import org.openapi.quarkus.webhook_ms_json.model.NotificationRequest;
 
+import jakarta.ws.rs.core.Response;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -81,6 +91,9 @@ class DelegationCdcServiceTest {
     @Inject
     DelegationMapper delegationMapper;
 
+    @Inject
+    ObjectMapper objectMapper;
+
     @InjectMock
     TelemetryClient telemetryClient;
 
@@ -90,6 +103,48 @@ class DelegationCdcServiceTest {
     @RestClient
     @InjectMock
     EventHubRestClient eventHubRestClient;
+
+    @RestClient
+    @InjectMock
+    WebhookApi webhookApi;
+
+    @Inject
+    ReactiveMongoClient mongoClient;
+
+    @ParameterizedTest
+    @EnumSource(value = DelegationType.class, names = {"MEMBERSHIP", "RECIPIENT"})
+    void decodeDelegationDocumentWithPspType(DelegationType type) {
+        CodecRegistry codecRegistry = mongoClient.getDatabase("selcMsCore")
+                .getCollection("Delegations", DelegationsEntity.class)
+                .getCodecRegistry();
+        BsonDocument document = BsonDocument.parse("{\"_id\": \"id\", \"type\": \"" + type.name() + "\", \"productId\": \"prod-pagopa\"}");
+
+        DelegationsEntity delegation = codecRegistry.get(DelegationsEntity.class)
+                .decode(new BsonDocumentReader(document), DecoderContext.builder().build());
+
+        assertEquals(type, delegation.getType());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = DelegationType.class, names = {"MEMBERSHIP", "RECIPIENT"})
+    void propagateDocumentToConsumers_pspTypeIsForwardedWithoutAggregates(DelegationType type) throws Exception {
+        ChangeStreamDocument<DelegationsEntity> document = mockNotPTDocument();
+        document.getFullDocument().setType(type);
+        when(eventHubRestClient.sendMessage(any())).thenReturn(Uni.createFrom().nullItem());
+        when(webhookApi.sendNotification(any())).thenReturn(Uni.createFrom().item(Response.ok().build()));
+
+        delegationCdcService.consumerDelegationRepositoryEvent(document);
+
+        ArgumentCaptor<DelegationNotificationToSend> eventCaptor = ArgumentCaptor.forClass(DelegationNotificationToSend.class);
+        verify(eventHubRestClient).sendMessage(eventCaptor.capture());
+        assertEquals(type, eventCaptor.getValue().getType());
+        ArgumentCaptor<NotificationRequest> webhookCaptor = ArgumentCaptor.forClass(NotificationRequest.class);
+        verify(webhookApi).sendNotification(webhookCaptor.capture());
+        assertEquals(objectMapper.writeValueAsString(eventCaptor.getValue()), webhookCaptor.getValue().getPayload());
+        verify(institutionRepository, never()).findInstitutionById(anyString());
+        verify(delegationRepository, never()).insertDelegations(ArgumentMatchers.any());
+        verify(tableClient, times(1)).upsertEntity(any());
+    }
 
     @Test
     void propagateDocumentToConsumers() {
@@ -101,6 +156,7 @@ class DelegationCdcServiceTest {
         delegationsEntity.setProductId(PROD_PAGOPA.getValue());
         delegationsEntity.setFrom("institutionId");
         delegationsEntity.setTo("toInstitutionId");
+        delegationsEntity.setTenantId("AR");
 
         Institution institution = new Institution();
         OnboardingEntity onboardingEntity = new OnboardingEntity();
@@ -115,6 +171,7 @@ class DelegationCdcServiceTest {
         delegationEA.setFrom("institutionIdFromEA");
         delegationEA.setTo("institutionIdToEA");
         delegationEA.setProductId(PROD_PAGOPA.getValue());
+        delegationEA.setTenantId("AR");
 
         BsonDocument bsonDocument = mock(BsonDocument.class);
         BsonDocument bsonDocument1 = new BsonDocument();
@@ -137,7 +194,12 @@ class DelegationCdcServiceTest {
         verify(institutionRepository).findInstitutionById(anyString());
         verify(delegationRepository).getInstitutionsAlreadyPresent(anyString(), anyString());
         verify(delegationRepository).getDelegationsEA(anyString(), anyString());
-        verify(delegationRepository).insertDelegations(ArgumentMatchers.any());
+        ArgumentCaptor<Multi<DelegationsEntity>> insertedDelegations = ArgumentCaptor.forClass(Multi.class);
+        verify(delegationRepository).insertDelegations(insertedDelegations.capture());
+        List<DelegationsEntity> aggregatePtDelegations = insertedDelegations.getValue()
+                .collect().asList().await().indefinitely();
+        assertEquals(1, aggregatePtDelegations.size());
+        assertEquals("AR", aggregatePtDelegations.get(0).getTenantId());
         verify(eventHubRestClient).sendMessage(any());
         verify(tableClient, times(1)).upsertEntity(any());
 
@@ -339,6 +401,66 @@ class DelegationCdcServiceTest {
     }
 
     @Test
+    void propagateDocumentToConsumers_sendsWebhookNotification() throws Exception {
+        ChangeStreamDocument<DelegationsEntity> document = mockNotPTDocument();
+        when(eventHubRestClient.sendMessage(any())).thenReturn(Uni.createFrom().nullItem());
+        when(webhookApi.sendNotification(any())).thenReturn(Uni.createFrom().item(Response.ok().build()));
+
+        delegationCdcService.consumerDelegationRepositoryEvent(document);
+
+        ArgumentCaptor<DelegationNotificationToSend> eventCaptor = ArgumentCaptor.forClass(DelegationNotificationToSend.class);
+        verify(eventHubRestClient).sendMessage(eventCaptor.capture());
+        ArgumentCaptor<NotificationRequest> webhookCaptor = ArgumentCaptor.forClass(NotificationRequest.class);
+        verify(webhookApi).sendNotification(webhookCaptor.capture());
+        NotificationRequest request = webhookCaptor.getValue();
+        assertEquals(PROD_PAGOPA.getValue(), request.getProductId());
+        assertEquals("AR", request.getTenantId());
+        assertEquals("SC-Delegations", request.getTopic());
+        assertEquals(objectMapper.writeValueAsString(eventCaptor.getValue()), request.getPayload());
+        verify(tableClient, times(1)).upsertEntity(any());
+    }
+
+    @Test
+    void propagateDocumentToConsumers_webhookFailureDoesNotBlockCdc() {
+        ChangeStreamDocument<DelegationsEntity> document = mockNotPTDocument();
+        when(eventHubRestClient.sendMessage(any())).thenReturn(Uni.createFrom().nullItem());
+        when(webhookApi.sendNotification(any())).thenReturn(Uni.createFrom().failure(new RuntimeException("Webhook failure")));
+
+        assertDoesNotThrow(() -> delegationCdcService.consumerDelegationRepositoryEvent(document));
+
+        verify(webhookApi).sendNotification(any());
+        verify(tableClient, times(1)).upsertEntity(any());
+    }
+
+    @Test
+    void propagateDocumentToConsumers_eventHubFailureSkipsWebhook() {
+        ChangeStreamDocument<DelegationsEntity> document = mockNotPTDocument();
+        when(eventHubRestClient.sendMessage(any())).thenReturn(Uni.createFrom().failure(new RuntimeException("EventHub failure")));
+
+        delegationCdcService.consumerDelegationRepositoryEvent(document);
+
+        verify(webhookApi, never()).sendNotification(any());
+        verify(tableClient, never()).upsertEntity(any());
+    }
+
+    private ChangeStreamDocument<DelegationsEntity> mockNotPTDocument() {
+        ChangeStreamDocument<DelegationsEntity> document = mock(ChangeStreamDocument.class);
+        DelegationsEntity delegationsEntity = new DelegationsEntity();
+        delegationsEntity.setId("id");
+        delegationsEntity.setType(DelegationType.EA);
+        delegationsEntity.setProductId(PROD_PAGOPA.getValue());
+        delegationsEntity.setFrom("institutionId");
+        delegationsEntity.setTo("toInstitutionId");
+
+        BsonDocument bsonDocument = mock(BsonDocument.class);
+        when(document.getFullDocument()).thenReturn(delegationsEntity);
+        when(document.getDocumentKey()).thenReturn(bsonDocument);
+        when(document.getResumeToken()).thenReturn(new BsonDocument());
+        when(bsonDocument.toJson()).thenReturn("toJson");
+        return document;
+    }
+
+    @Test
     void propagateDocumentToConsumers_notPagoPA() {
         //given
         ChangeStreamDocument<DelegationsEntity> document = mock(ChangeStreamDocument.class);
@@ -518,6 +640,29 @@ class DelegationCdcServiceTest {
         assertTrue(allValues.containsAll(List.of("DelegationEvent_success", "DelegationInsert_failure")));
     }
 
+
+    @Test
+    void toDelegationAggregatePT_inheritsTenantFromPtDelegation() {
+        DelegationsEntity delegationAggregate = new DelegationsEntity();
+        delegationAggregate.setTenantId("PNPG");
+        DelegationsEntity delegationPT = new DelegationsEntity();
+        delegationPT.setTenantId("AR");
+
+        DelegationsEntity result = delegationMapper.toDelegationAggregatePT(delegationAggregate, delegationPT);
+
+        assertEquals("AR", result.getTenantId());
+    }
+
+    @Test
+    void toDelegationAggregatePT_fallsBackToAggregateTenant() {
+        DelegationsEntity delegationAggregate = new DelegationsEntity();
+        delegationAggregate.setTenantId("AR");
+        DelegationsEntity delegationPT = new DelegationsEntity();
+
+        DelegationsEntity result = delegationMapper.toDelegationAggregatePT(delegationAggregate, delegationPT);
+
+        assertEquals("AR", result.getTenantId());
+    }
 
     @Test
     void testDelegationCdcServiceConstructorNotTest() {

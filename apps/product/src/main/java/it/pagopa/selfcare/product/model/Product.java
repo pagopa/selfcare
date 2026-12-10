@@ -1,6 +1,7 @@
 package it.pagopa.selfcare.product.model;
 
 import io.quarkus.mongodb.panache.common.MongoEntity;
+import it.pagopa.selfcare.product.model.enums.InstitutionType;
 import it.pagopa.selfcare.product.model.enums.ProductStatus;
 import java.util.List;
 import java.util.UUID;
@@ -52,6 +53,9 @@ public class Product {
 
   private List<String> testEnvProductIds;
   private List<String> institutionTypesAllowed;
+
+  /** Groups of institution types that can onboard the same product for the same institution. */
+  private List<List<InstitutionType>> compatibleInstitutionTypes;
 
   private ProductMetadata metadata;
 

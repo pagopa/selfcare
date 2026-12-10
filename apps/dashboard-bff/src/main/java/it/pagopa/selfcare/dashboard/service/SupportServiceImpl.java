@@ -10,6 +10,8 @@ import it.pagopa.selfcare.dashboard.model.support.SupportRequest;
 import it.pagopa.selfcare.dashboard.model.support.SupportResponse;
 import it.pagopa.selfcare.dashboard.model.support.UserField;
 import it.pagopa.selfcare.dashboard.model.user.User;
+import it.pagopa.selfcare.dashboard.tenant.DashboardTenantSettings;
+import it.pagopa.selfcare.dashboard.tenant.DashboardTenantSettings.SupportSettings;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -27,22 +29,16 @@ import static it.pagopa.selfcare.dashboard.model.user.User.Fields.*;
 @Service
 public class SupportServiceImpl implements SupportService {
 
-    private final String supportApiKey;
-    private final String zendeskOrganization;
-    private final String returnTo;
     private final String actionUrl;
+    private final DashboardTenantSettings tenantSettings;
     private final UserRegistryRestClient userRegistryRestClient;
     private static final EnumSet<User.Fields> USER_FIELD_LIST = EnumSet.of(name, familyName, fiscalCode);
 
-    public SupportServiceImpl(@Value("${support.api.key}") String supportApiKey,
-                              @Value("${support.api.zendesk.redirectUri}") String returnTo,
-                              @Value("${support.api.zendesk.organization}") String zendeskOrganization,
-                              @Value("${support.api.zendesk.actionUri}") String redirectUrl,
-                               UserRegistryRestClient userRegistryRestClient) {
-        this.supportApiKey = supportApiKey;
-        this.returnTo = returnTo;
-        this.zendeskOrganization = zendeskOrganization;
+    public SupportServiceImpl(@Value("${support.api.zendesk.actionUri}") String redirectUrl,
+                              DashboardTenantSettings tenantSettings,
+                              UserRegistryRestClient userRegistryRestClient) {
         this.actionUrl = redirectUrl;
+        this.tenantSettings = tenantSettings;
         this.userRegistryRestClient = userRegistryRestClient;
     }
 
@@ -69,8 +65,9 @@ public class SupportServiceImpl implements SupportService {
         }
 
         //Retrieve parameters for submitting form
-        final String redirectUrl = getRedirectUrl(supportRequest);
-        final String jwtString = getJWTString(supportRequest);
+        final SupportSettings settings = tenantSettings.support();
+        final String redirectUrl = getRedirectUrl(supportRequest, settings.redirectUri());
+        final String jwtString = getJWTString(supportRequest, settings);
 
         log.trace("sendRequest end");
 
@@ -81,7 +78,7 @@ public class SupportServiceImpl implements SupportService {
                 .build();
     }
 
-    private String getJWTString(SupportRequest supportRequest) {
+    private String getJWTString(SupportRequest supportRequest, SupportSettings settings) {
         String jwtString;
         try {
             jwtString = Jwts.builder()
@@ -89,9 +86,9 @@ public class SupportServiceImpl implements SupportService {
                     .setId(UUID.randomUUID().toString())
                     .claim("name", supportRequest.getName())
                     .claim("email", supportRequest.getEmail())
-                    .claim("organization", zendeskOrganization)
+                    .claim("organization", settings.organization())
                     .claim("user_fields", supportRequest.getUserFields())
-                    .signWith(SignatureAlgorithm.HS256, supportApiKey.getBytes())
+                    .signWith(SignatureAlgorithm.HS256, settings.apiKey().getBytes())
                     .compact();
         } catch(Exception e) {
             log.error("Impossible to sign zendesk jwt. Error: {}", e.getMessage(), e);
@@ -100,7 +97,7 @@ public class SupportServiceImpl implements SupportService {
         return jwtString;
     }
 
-    private String getRedirectUrl(SupportRequest supportRequest) {
+    private String getRedirectUrl(SupportRequest supportRequest, String returnTo) {
         StringBuilder urlBuilder = new StringBuilder(returnTo);
         if(Objects.nonNull(supportRequest.getProductId())) {
             urlBuilder.append("?product=").append(supportRequest.getProductId());

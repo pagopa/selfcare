@@ -41,6 +41,9 @@ public class PagopaJwtAuthenticationStrategy implements JwtAuthenticationStrateg
     @Value("${jwt.tenant-claim-required:false}")
     private boolean tenantClaimRequired;
 
+    @Value("${jwt.tenant-audience-resolution-enabled:false}")
+    private boolean tenantAudienceResolutionEnabled;
+
     @Autowired
     public PagopaJwtAuthenticationStrategy(
             JwtService jwtService,
@@ -71,12 +74,15 @@ public class PagopaJwtAuthenticationStrategy implements JwtAuthenticationStrateg
 
         SelfCareUser user;
         String tenantId;
+        boolean serviceToken;
         try {
             Claims claims = tenantRegistry != null && tenantRegistry.isConfigured()
                     ? jwtService.getClaims(
                             authentication.getCredentials(), authentication.getTenantId())
                     : jwtService.getClaims(authentication.getCredentials());
-            tenantId = tenantRegistry != null && tenantRegistry.isConfigured()
+            serviceToken = "service".equals(claims.get("token_use"));
+            tenantId = tenantAudienceResolutionEnabled
+                    || (tenantRegistry != null && tenantRegistry.isConfigured())
                     ? resolveTenant(authentication.getTenantId(), claims)
                     : authentication.getTenantId();
             log.debug(LogUtils.CONFIDENTIAL_MARKER, "authenticate user with id = {}", claims.get(CLAIMS_UID, String.class));
@@ -87,11 +93,11 @@ public class PagopaJwtAuthenticationStrategy implements JwtAuthenticationStrateg
             SelfCareUserBuilder userBuilder = SelfCareUser.builder(uid.orElse("uid_not_provided"))
                     .issuer(claims.get(CLAIM_ISSUER, String.class))
                     .email(claims.get(CLAIM_EMAIL, String.class));
-            
+
             Optional.ofNullable(claims.get(CLAIM_NAME, String.class)).ifPresent(userBuilder::name);
             Optional.ofNullable(claims.get(CLAIM_SURNAME, String.class)).ifPresent(userBuilder::surname);
-            
-            user = userBuilder.build();        
+
+            user = userBuilder.build();
         } catch (TenantValidationException e) {
             MDC.remove(MDC_UID);
             throw e;
@@ -108,12 +114,16 @@ public class PagopaJwtAuthenticationStrategy implements JwtAuthenticationStrateg
         }
         JwtAuthenticationToken authenticationToken = new JwtAuthenticationToken(
                 authentication.getCredentials(), user, authorities, tenantId);
+        authenticationToken.setServiceToken(serviceToken);
 
         log.trace("authenticate end");
         return authenticationToken;
     }
 
     private String resolveTenant(String headerTenantId, Claims claims) {
+        if (tenantAudienceResolutionEnabled) {
+            return jwtService.resolveTenantFromAudience(claims, headerTenantId, tenantClaimRequired);
+        }
         String claimTenantId = claims.get(CLAIM_TENANT_ID, String.class);
         if (tenantClaimRequired && !org.springframework.util.StringUtils.hasText(claimTenantId)) {
             throw new TenantValidationException();

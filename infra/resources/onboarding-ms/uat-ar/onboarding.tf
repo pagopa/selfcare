@@ -42,7 +42,10 @@ module "collection_onboardings" {
     { keys = ["productId"], unique = false },
     { keys = ["status"], unique = false },
     { keys = ["activatedAt"], unique = false },
-    { keys = ["deletedAt"], unique = false }
+    { keys = ["deletedAt"], unique = false },
+    { keys = ["institution.taxCode"], unique = false },
+    { keys = ["institution.originId"], unique = false },
+    { keys = ["institution.id"], unique = false }
   ]
 }
 
@@ -140,7 +143,7 @@ locals {
   app_settings_onboarding_ms = [
     {
       name  = "JAVA_TOOL_OPTIONS"
-      value = "-javaagent:applicationinsights-agent.jar"
+      value = "-javaagent:applicationinsights-agent.jar -XX:-UseBASE64Intrinsics"
     },
     {
       name  = "APPLICATIONINSIGHTS_ROLE_NAME"

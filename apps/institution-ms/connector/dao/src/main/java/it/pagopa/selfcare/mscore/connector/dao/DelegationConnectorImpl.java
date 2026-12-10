@@ -80,6 +80,7 @@ public class DelegationConnectorImpl implements DelegationConnector {
         List<Criteria> criterias = new ArrayList<>();
 
         criterias.add(Criteria.where(DelegationEntity.Fields.status.name()).is(DelegationState.ACTIVE.name()));
+        criterias.add(Criteria.where(DelegationEntity.Fields.type.name()).in(DelegationType.VISIBLE_TYPES));
 
         if (Objects.nonNull(from)) {
             criterias.add(Criteria.where(DelegationEntity.Fields.from.name()).is(from));
@@ -202,13 +203,18 @@ public class DelegationConnectorImpl implements DelegationConnector {
     }
 
     @Override
-    public Delegation findAndActivate(String from, String to, String productId, Boolean isTest) {
-        Query query = Query.query(Criteria.where(DelegationEntity.Fields.from.name()).is(from).and(DelegationEntity.Fields.to.name()).is(to).and(DelegationEntity.Fields.productId.name()).is(productId));
+    public Delegation findAndActivate(Delegation delegation) {
+        Query query = Query.query(Criteria.where(DelegationEntity.Fields.from.name()).is(delegation.getFrom())
+                .and(DelegationEntity.Fields.to.name()).is(delegation.getTo())
+                .and(DelegationEntity.Fields.productId.name()).is(delegation.getProductId())
+                .and(DelegationEntity.Fields.type.name()).is(delegation.getType()));
         Update update = new Update();
         update.set(DelegationEntity.Fields.updatedAt.name(), OffsetDateTime.now());
         update.set(DelegationEntity.Fields.closedAt.name(), null);
         update.set(DelegationEntity.Fields.status.name(), DelegationState.ACTIVE);
-        if(Boolean.TRUE.equals(isTest)){
+        update.set(DelegationEntity.Fields.institutionFromName.name(), delegation.getInstitutionFromName());
+        update.set(DelegationEntity.Fields.institutionToName.name(), delegation.getInstitutionToName());
+        if(Boolean.TRUE.equals(delegation.getIsTest())){
             update.set(DelegationEntity.Fields.isTest.name(), true);
         }
         FindAndModifyOptions findAndModifyOptions = FindAndModifyOptions.options().upsert(false).returnNew(true);
@@ -300,6 +306,7 @@ public class DelegationConnectorImpl implements DelegationConnector {
     Criteria criteria = Criteria.where(DelegationEntity.Fields.createdAt.name())
       .gte(from)
       .lte(to);
+    criteria.and(DelegationEntity.Fields.type.name()).in(DelegationType.VISIBLE_TYPES);
 
     if (productId != null) {
       criteria.and(DelegationEntity.Fields.productId.name()).is(productId);

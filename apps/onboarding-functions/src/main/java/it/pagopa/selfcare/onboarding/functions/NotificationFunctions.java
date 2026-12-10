@@ -14,13 +14,15 @@ import com.microsoft.durabletask.azurefunctions.DurableOrchestrationTrigger;
 import it.pagopa.selfcare.onboarding.dto.NotificationCountResult;
 import it.pagopa.selfcare.onboarding.dto.ResendNotificationsFilters;
 import it.pagopa.selfcare.onboarding.context.TenantContext;
+import it.pagopa.selfcare.onboarding.context.TenantDataIsolation;
 import it.pagopa.selfcare.onboarding.entity.Onboarding;
 import it.pagopa.selfcare.onboarding.dto.QueueEvent;
 import it.pagopa.selfcare.onboarding.exception.DatabaseThrottledException;
 import it.pagopa.selfcare.onboarding.exception.NotificationException;
 import it.pagopa.selfcare.onboarding.service.CompletionService;
 import it.pagopa.selfcare.onboarding.service.FunctionInvocationLogger;
-import it.pagopa.selfcare.onboarding.service.HttpJwtValidator;
+import it.pagopa.selfcare.onboarding.service.HttpAuthorization;
+import it.pagopa.selfcare.onboarding.service.HttpFunctionGuard;
 import it.pagopa.selfcare.onboarding.service.NotificationEventResenderService;
 import it.pagopa.selfcare.onboarding.service.NotificationEventService;
 import it.pagopa.selfcare.onboarding.service.OnboardingService;
@@ -51,7 +53,8 @@ public class NotificationFunctions {
   private final TelemetryService telemetryService;
   private final CompletionService completionService;
   private final FunctionInvocationLogger functionInvocationLogger;
-  private final HttpJwtValidator httpJwtValidator;
+  private final HttpFunctionGuard httpFunctionGuard;
+  private final TenantDataIsolation tenantDataIsolation;
 
   public NotificationFunctions(ObjectMapper objectMapper,
                                NotificationEventService notificationEventService,
@@ -60,7 +63,8 @@ public class NotificationFunctions {
                                TelemetryService telemetryService,
                                CompletionService completionService,
                                FunctionInvocationLogger functionInvocationLogger,
-                               HttpJwtValidator httpJwtValidator) {
+                               HttpFunctionGuard httpFunctionGuard,
+                               TenantDataIsolation tenantDataIsolation) {
     this.objectMapper = objectMapper;
     this.notificationEventService = notificationEventService;
     this.onboardingService = onboardingService;
@@ -68,7 +72,8 @@ public class NotificationFunctions {
     this.telemetryService = telemetryService;
     this.completionService = completionService;
     this.functionInvocationLogger = functionInvocationLogger;
-    this.httpJwtValidator = httpJwtValidator;
+    this.httpFunctionGuard = httpFunctionGuard;
+    this.tenantDataIsolation = tenantDataIsolation;
   }
 
   /**
@@ -79,11 +84,11 @@ public class NotificationFunctions {
   public HttpResponseMessage sendNotification(
     @HttpTrigger(name = "req", methods = {HttpMethod.POST}, authLevel = AuthorizationLevel.FUNCTION) HttpRequestMessage<Optional<String>> request,
     final ExecutionContext context) {
-    Optional<HttpResponseMessage> authenticationError = httpJwtValidator.validate(request, context);
-    if (authenticationError.isPresent()) {
-      return authenticationError.get();
+    HttpAuthorization authorization =
+        httpFunctionGuard.authorize("Notification", request, context);
+    if (authorization.isRejected()) {
+      return authorization.rejection();
     }
-    functionInvocationLogger.logInvocation("Notification", request);
 
     String onboardingString = request.getBody().orElseThrow(() -> new IllegalArgumentException("Request body cannot be empty."));
     final String queueEventString = request.getQueryParameters().get("queueEvent");
@@ -123,11 +128,11 @@ public class NotificationFunctions {
   public HttpResponseMessage resendNotification(
     @HttpTrigger(name = "req", methods = {HttpMethod.POST}, authLevel = AuthorizationLevel.FUNCTION) HttpRequestMessage<Optional<String>> request,
     final ExecutionContext context) {
-    Optional<HttpResponseMessage> authenticationError = httpJwtValidator.validate(request, context);
-    if (authenticationError.isPresent()) {
-      return authenticationError.get();
+    HttpAuthorization authorization =
+        httpFunctionGuard.authorize("ResendNotification", request, context);
+    if (authorization.isRejected()) {
+      return authorization.rejection();
     }
-    functionInvocationLogger.logInvocation("ResendNotification", request);
 
     final String onboardingId = request.getQueryParameters().get("onboardingId");
     if (Objects.isNull(onboardingId)) {
@@ -162,16 +167,18 @@ public class NotificationFunctions {
   }
 
   /**
-   * Payloads without a tenant (e.g. the ones sent by onboarding-cdc) inherit the already validated
-   * request tenant; a different tenant in the payload is rejected.
+   * Without strict tenant data isolation, payloads without a tenant (e.g. legacy onboardings sent
+   * by onboarding-cdc) inherit the already validated request tenant; with strict isolation they are
+   * rejected. A different tenant in the payload is always rejected.
    */
-  private static boolean matchesRequestTenant(Onboarding onboarding) {
-    if (onboarding.getTenantId() == null || onboarding.getTenantId().isBlank()) {
-      onboarding.setTenantId(TenantContext.requiredTenant());
-      return true;
-    }
+  private boolean matchesRequestTenant(Onboarding onboarding) {
     try {
-      return TenantContext.resolve(onboarding.getTenantId()).equals(TenantContext.requiredTenant());
+      String ownerTenant = tenantDataIsolation.ownerTenant(onboarding.getTenantId());
+      if (!ownerTenant.equals(TenantContext.requiredTenant())) {
+        return false;
+      }
+      onboarding.setTenantId(ownerTenant);
+      return true;
     } catch (IllegalArgumentException exception) {
       return false;
     }
@@ -194,11 +201,11 @@ public class NotificationFunctions {
   public HttpResponseMessage countNotifications(
     @HttpTrigger(name = "req", route = "onboardings/notifications/count", methods = {HttpMethod.GET}, authLevel = AuthorizationLevel.FUNCTION) HttpRequestMessage<Optional<String>> request,
     final ExecutionContext context) {
-    Optional<HttpResponseMessage> authenticationError = httpJwtValidator.validate(request, context);
-    if (authenticationError.isPresent()) {
-      return authenticationError.get();
+    HttpAuthorization authorization =
+        httpFunctionGuard.authorize("CountNotifications", request, context);
+    if (authorization.isRejected()) {
+      return authorization.rejection();
     }
-    functionInvocationLogger.logInvocation("CountNotifications", request);
 
     String from = request.getQueryParameters().get("from");
     String to = request.getQueryParameters().get("to");
@@ -263,17 +270,12 @@ public class NotificationFunctions {
     @HttpTrigger(name = "req", methods = {HttpMethod.POST}, authLevel = AuthorizationLevel.FUNCTION) HttpRequestMessage<Optional<String>> request,
     @DurableClientInput(name = "durableContext") DurableClientContext durableContext,
     final ExecutionContext context) throws JsonProcessingException {
-    Optional<HttpResponseMessage> authenticationError = httpJwtValidator.validate(request, context);
-    if (authenticationError.isPresent()) {
-      return authenticationError.get();
+    HttpAuthorization authorization =
+        httpFunctionGuard.authorize("ResendNotifications", request, context);
+    if (authorization.isRejected()) {
+      return authorization.rejection();
     }
-    String userId = functionInvocationLogger.logInvocation("ResendNotifications", request);
-    if (FunctionInvocationLogger.isMissingUserId(userId)) {
-      return request
-          .createResponseBuilder(HttpStatus.BAD_REQUEST)
-          .body(FunctionInvocationLogger.USER_ID_HEADER + " header cannot be null or blank")
-          .build();
-    }
+    String userId = authorization.caller().userId();
 
     ResendNotificationsFilters filters = getResendNotificationsFilters(request);
     try {
@@ -285,11 +287,12 @@ public class NotificationFunctions {
     }
 
     String filtersInJson = objectMapper.writeValueAsString(filters);
-    DurableTaskClient client = durableContext.getClient();
-    String instanceId = client.scheduleNewOrchestrationInstance("NotificationsSender", filtersInJson);
-    functionInvocationLogger.logOrchestrationStarted("ResendNotifications", userId, instanceId);
+    try (DurableTaskClient client = durableContext.getClient()) {
+      String instanceId = client.scheduleNewOrchestrationInstance("NotificationsSender", filtersInJson);
+      functionInvocationLogger.logOrchestrationStarted("ResendNotifications", userId, instanceId);
 
-    return durableContext.createCheckStatusResponse(request, instanceId);
+      return durableContext.createCheckStatusResponse(request, instanceId);
+    }
   }
 
   /**

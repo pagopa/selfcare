@@ -14,6 +14,16 @@
   } ],
   "components" : {
     "schemas" : {
+      "Problem" : {
+        "type" : "object",
+        "properties" : {
+          "detail" : { "type" : "string" },
+          "instance" : { "type" : "string" },
+          "status" : { "format" : "int32", "type" : "integer" },
+          "title" : { "type" : "string" },
+          "type" : { "type" : "string" }
+        }
+      },
       "AttachmentPdfRequest" : {
         "required" : [ "onboardingId", "attachmentTemplatePath", "productId", "productName", "attachmentName", "institution", "manager" ],
         "type" : "object",
@@ -1048,7 +1058,7 @@
             "type" : "string"
           }
         }, {
-          "name" : "downloadP7MFile",
+          "name" : "downloadP7mFile",
           "in" : "query",
           "schema" : {
             "default" : false,
@@ -1064,6 +1074,22 @@
                   "format" : "binary",
                   "type" : "string"
                 }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Signed contract or stored file not found",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : { "$ref" : "#/components/schemas/Problem" }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Signed contract retrieval or processing failed",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : { "$ref" : "#/components/schemas/Problem" }
               }
             }
           },

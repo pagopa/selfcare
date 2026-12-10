@@ -34,7 +34,7 @@ locals {
   app_settings_onboarding_cdc = [
     {
       name  = "JAVA_TOOL_OPTIONS"
-      value = "-javaagent:applicationinsights-agent.jar",
+      value = "-javaagent:applicationinsights-agent.jar -XX:-UseBASE64Intrinsics",
     },
     {
       name  = "APPLICATIONINSIGHTS_ROLE_NAME"
@@ -65,14 +65,21 @@ locals {
       value = data.azurerm_user_assigned_identity.product_storage_table_identity.client_id
     },
     {
-      name  = "DEFAULT_TENANT"
+      name  = "ONBOARDING_CDC_TENANT"
       value = "AR"
+    },
+    {
+      name  = "M2M_TOKEN_ENDPOINT"
+      value = "http://selc-${module.local.config.env_short}-auth-ms-ca:8082/token/service"
+    },
+    {
+      name  = "M2M_ALLOW_INSECURE_HTTP"
+      value = "true"
     }
   ]
 
   secrets_names_onboarding_cdc = {
     "APPLICATIONINSIGHTS_CONNECTION_STRING" = "appinsights-connection-string"
-    "JWT_BEARER_TOKEN"                      = "jwt-bearer-token-functions"
     "MONGODB-CONNECTION-STRING"             = "mongodb-connection-string"
     "NOTIFICATION-FUNCTIONS-API-KEY"        = "fn-onboarding-primary-key"
   }

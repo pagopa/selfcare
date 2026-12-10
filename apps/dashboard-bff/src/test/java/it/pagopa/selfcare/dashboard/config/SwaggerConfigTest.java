@@ -1,7 +1,6 @@
 package it.pagopa.selfcare.dashboard.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import it.pagopa.selfcare.azurestorage.AzureBlobClientDefault;
 import it.pagopa.selfcare.dashboard.model.mapper.*;
 import it.pagopa.selfcare.dashboard.security.ExchangeTokenServiceV2;
 import it.pagopa.selfcare.dashboard.service.*;
@@ -10,12 +9,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.util.ResourceUtils;
 import org.springframework.web.context.WebApplicationContext;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -24,13 +28,21 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 @SpringBootTest
+@TestPropertySource(locations = "classpath:tenant-test.properties")
 class SwaggerConfigTest {
+
+    @DynamicPropertySource
+    static void tenantKeys(DynamicPropertyRegistry registry) throws IOException {
+        String publicKey = Files.readString(ResourceUtils.getFile("classpath:certs/pubkey.pem").toPath());
+        String privateKey = Files.readString(ResourceUtils.getFile("classpath:certs/PKCS8key.pem").toPath());
+        registry.add("JWT_PUBLIC_KEY_AR", () -> publicKey);
+        registry.add("JWT_PUBLIC_KEY_PNPG", () -> publicKey);
+        registry.add("JWT_TOKEN_EXCHANGE_PRIVATE_KEY_AR", () -> privateKey);
+        registry.add("JWT_TOKEN_EXCHANGE_PRIVATE_KEY_PNPG", () -> privateKey);
+    }
 
     @MockBean
     private FileStorageService storageServiceMock;
-
-    @MockBean
-    private AzureBlobClientDefault productBlobClient;
 
     @MockBean
     private InstitutionService institutionServiceMock;
@@ -85,6 +97,9 @@ class SwaggerConfigTest {
 
     @MockBean
     private OnboardingMapper onboardingMapper;
+
+    @MockBean
+    private DocumentService documentServiceMock;
 
     @Autowired
     WebApplicationContext context;

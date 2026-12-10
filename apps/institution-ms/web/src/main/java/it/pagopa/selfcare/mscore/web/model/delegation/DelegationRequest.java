@@ -1,6 +1,5 @@
 package it.pagopa.selfcare.mscore.web.model.delegation;
 
-import it.pagopa.selfcare.mscore.constant.DelegationType;
 import lombok.Data;
 
 import jakarta.validation.constraints.NotBlank;
@@ -20,7 +19,7 @@ public class DelegationRequest {
     @NotBlank
     private String productId;
     @NotNull
-    private DelegationType type;
+    private DelegationTypeResource type;
 
     private String institutionFromRootName;
 

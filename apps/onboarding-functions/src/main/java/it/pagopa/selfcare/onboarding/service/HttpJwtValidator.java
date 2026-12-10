@@ -4,13 +4,15 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.microsoft.azure.functions.ExecutionContext;
 import com.microsoft.azure.functions.HttpRequestMessage;
-import com.microsoft.azure.functions.HttpResponseMessage;
 import com.microsoft.azure.functions.HttpStatus;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import it.pagopa.selfcare.onboarding.config.JwtValidationConfig;
 import it.pagopa.selfcare.onboarding.context.TenantContext;
+import it.pagopa.selfcare.tenant.InvalidTenantClaimException;
+import it.pagopa.selfcare.tenant.JwtTenantClaimResolver;
+import it.pagopa.selfcare.tenant.TenantRegistry;
 import jakarta.enterprise.context.ApplicationScoped;
 
 import java.nio.charset.StandardCharsets;
@@ -18,7 +20,7 @@ import java.security.KeyFactory;
 import java.security.PublicKey;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
-import java.util.Locale;
+import java.util.Collection;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,30 +32,36 @@ import java.util.stream.Collectors;
 public class HttpJwtValidator {
 
   static final String AUTHORIZATION_HEADER = "Authorization";
-  static final String UID_CLAIM = "uid";
   private static final String BEARER_PREFIX = "Bearer ";
   private static final String EXPECTED_ALGORITHM = "RS256";
 
   private final JwtValidationConfig config;
   private final ObjectMapper objectMapper;
+  private final TenantRegistry tenantRegistry;
 
-  public HttpJwtValidator(JwtValidationConfig config, ObjectMapper objectMapper) {
+  public HttpJwtValidator(
+      JwtValidationConfig config, ObjectMapper objectMapper, TenantRegistry tenantRegistry) {
     this.config = config;
     this.objectMapper = objectMapper;
+    this.tenantRegistry = tenantRegistry;
   }
 
   /**
-   * Validates both the tenant header and the JWT. The returned response must be sent immediately;
-   * an empty result means that the request is authenticated.
+   * Validates both the tenant header and the JWT. A rejected result carries the response that must
+   * be sent immediately; otherwise it carries the caller identity built from the verified claims.
    */
-  public Optional<HttpResponseMessage> validate(
-      HttpRequestMessage<?> request, ExecutionContext context) {
+  public HttpAuthorization authenticate(HttpRequestMessage<?> request, ExecutionContext context) {
+    return authenticate(request, context, null);
+  }
+
+  public HttpAuthorization authenticate(
+      HttpRequestMessage<?> request, ExecutionContext context, String functionName) {
     final String headerTenant;
     try {
       headerTenant = TenantContext.resolve(TenantContext.tenantHeader(request));
     } catch (IllegalArgumentException exception) {
       context.getLogger().warning("Rejected request with missing or unsupported tenant");
-      return Optional.of(
+      return HttpAuthorization.rejected(
           request
               .createResponseBuilder(HttpStatus.BAD_REQUEST)
               .body("Invalid tenant context")
@@ -61,11 +69,25 @@ public class HttpJwtValidator {
     }
 
     try {
-      authenticate(request, headerTenant);
-      return Optional.empty();
-    } catch (JwtException | IllegalArgumentException exception) {
+      Claims claims = verifiedClaims(request, headerTenant);
+      if (!operationAllowed(claims, functionName)) {
+        context.getLogger().warning("Service token policy violation on " + functionName);
+        if (config.serviceEnforce()) {
+          return HttpAuthorization.rejected(
+              request.createResponseBuilder(HttpStatus.FORBIDDEN).body("Forbidden").build());
+        }
+      }
+      JwtTenantClaimResolver.Resolution tokenTenant =
+          tenantClaimResolver().resolve(claims.get(JwtTenantClaimResolver.TENANT_CLAIM));
+      return HttpAuthorization.authorized(
+          CallerIdentity.fromClaims(
+              claims, tokenTenant.tenantId(),
+              tokenTenant.source() == JwtTenantClaimResolver.Source.CLAIM
+                  ? CallerIdentity.TENANT_SOURCE_CLAIM
+                  : CallerIdentity.TENANT_SOURCE_DEFAULT));
+    } catch (JwtException | InvalidTenantClaimException | IllegalArgumentException exception) {
       context.getLogger().warning(() -> "Rejected request with invalid JWT: " + exception.getMessage());
-      return Optional.of(
+      return HttpAuthorization.rejected(
           request
               .createResponseBuilder(HttpStatus.UNAUTHORIZED)
               .header("WWW-Authenticate", "Bearer")
@@ -74,7 +96,7 @@ public class HttpJwtValidator {
     }
   }
 
-  private void authenticate(HttpRequestMessage<?> request, String headerTenant) {
+  private Claims verifiedClaims(HttpRequestMessage<?> request, String headerTenant) {
     String token = extractBearerToken(request);
     requireAlgorithm(token);
 
@@ -90,28 +112,59 @@ public class HttpJwtValidator {
     if (isBlank(claims.getIssuer()) || !allowedIssuers().contains(claims.getIssuer())) {
       throw new JwtException("Unexpected issuer");
     }
-    if (isBlank(claims.get(UID_CLAIM, String.class))) {
+    if (isBlank(claims.get(CallerIdentity.UID_CLAIM, String.class))) {
       throw new JwtException("Missing uid claim");
     }
 
-    if (!resolveTokenTenant(claims).equals(headerTenant)) {
+    JwtTenantClaimResolver.Resolution tokenTenant =
+        tenantClaimResolver().resolve(claims.get(JwtTenantClaimResolver.TENANT_CLAIM));
+    if (!tokenTenant.tenantId().equals(headerTenant)) {
       throw new JwtException("Tenant claim does not match tenant header");
     }
+    if (isServiceToken(claims)) {
+      if (!"PAGOPA".equals(claims.getIssuer())
+          || tokenTenant.source() != JwtTenantClaimResolver.Source.CLAIM) {
+        throw new JwtException("Invalid service token issuer or tenant");
+      }
+      // The expected aud is the one Auth sets: registry jwt.session.audience of the token tenant.
+      Optional<String> expected = tenantRegistry.jwtSessionAudience(tokenTenant.tenantId());
+      boolean audienceConfigured = expected.isPresent()
+          || tenantRegistry.supportedTenantIds().stream()
+              .anyMatch(tenant -> tenantRegistry.jwtSessionAudience(tenant).isPresent());
+      if (audienceConfigured) {
+        Object audience = claims.get(Claims.AUDIENCE);
+        boolean matches = expected.isPresent() && (audience instanceof String value
+            ? expected.get().equals(value)
+            : audience instanceof Collection<?> values && values.contains(expected.get()));
+        if (!matches) {
+          throw new JwtException("Unexpected service token audience");
+        }
+      }
+    }
+    return claims;
   }
 
-  private String resolveTokenTenant(Claims claims) {
-    if (claims.get(TenantContext.TENANT_CLAIM) == null) {
-      if (config.tenantClaimRequired()) {
-        throw new JwtException("Missing tenant_id claim");
-      }
-      return Optional.ofNullable(normalize(config.defaultTenant()))
-          .orElseThrow(() -> new IllegalArgumentException("No JWT default tenant configured"));
+  private boolean operationAllowed(Claims claims, String functionName) {
+    if (isServiceToken(claims)) {
+      return functionName != null && config.serviceAllowedOperations().contains(functionName);
     }
-    String claimTenant = normalize(claims.get(TenantContext.TENANT_CLAIM, String.class));
-    if (claimTenant == null) {
-      throw new JwtException("Invalid tenant_id claim");
-    }
-    return claimTenant;
+    return !"Notification".equals(functionName)
+        || (config.legacyServiceTokenEnabled() && "SPID".equals(claims.getIssuer()));
+  }
+
+  private static boolean isServiceToken(Claims claims) {
+    return "service".equals(claims.get("token_use"));
+  }
+
+  /**
+   * Built per request, like the issuer set, so that a misconfigured default tenant (not in {@code
+   * tenant.supported-tenants}) rejects the request with 401 instead of failing the bean creation.
+   */
+  private JwtTenantClaimResolver tenantClaimResolver() {
+    return JwtTenantClaimResolver.of(
+        config.defaultTenant().orElse(null),
+        tenantRegistry.supportedTenantIds(),
+        config.tenantClaimRequired());
   }
 
   private String extractBearerToken(HttpRequestMessage<?> request) {
@@ -156,17 +209,11 @@ public class HttpJwtValidator {
     }
   }
 
+  /** Public key named by {@code <tenant>.jwt.publicKeyEnvVar} of {@code TENANT_REGISTRY_JSON}. */
   private PublicKey verificationKey(String tenant) {
-    JwtValidationConfig.TenantKey tenantKey =
-        config.tenants().entrySet().stream()
-            .filter(entry -> tenant.equals(normalize(entry.getKey())))
-            .map(Map.Entry::getValue)
-            .findFirst()
-            .orElseThrow(() -> new JwtException("No verification key configured for tenant"));
     String publicKey =
-        tenantKey
-            .publicKey()
-            .filter(value -> !value.isBlank())
+        tenantRegistry
+            .jwtPublicKey(tenant)
             .orElseThrow(() -> new JwtException("No verification key configured for tenant"));
     return toPublicKey(publicKey);
   }
@@ -192,10 +239,6 @@ public class HttpJwtValidator {
       throw new IllegalArgumentException("No JWT issuer configured");
     }
     return issuers;
-  }
-
-  private static String normalize(String tenant) {
-    return isBlank(tenant) ? null : tenant.trim().toUpperCase(Locale.ROOT);
   }
 
   private static boolean isBlank(String value) {
