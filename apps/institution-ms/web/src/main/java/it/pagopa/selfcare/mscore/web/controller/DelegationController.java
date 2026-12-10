@@ -7,8 +7,10 @@ import io.swagger.v3.oas.annotations.tags.Tags;
 import it.pagopa.selfcare.mscore.constant.GenericError;
 import it.pagopa.selfcare.mscore.constant.Order;
 import it.pagopa.selfcare.mscore.core.DelegationService;
+import it.pagopa.selfcare.mscore.core.InstitutionService;
 import it.pagopa.selfcare.mscore.exception.InvalidRequestException;
 import it.pagopa.selfcare.mscore.model.delegation.Delegation;
+import it.pagopa.selfcare.mscore.model.delegation.DelegationInstitution;
 import it.pagopa.selfcare.mscore.web.model.delegation.*;
 import it.pagopa.selfcare.mscore.web.model.mapper.DelegationMapper;
 import it.pagopa.selfcare.mscore.web.util.CustomExceptionMessage;
@@ -37,11 +39,14 @@ import java.util.Optional;
 public class DelegationController {
 
     private final DelegationService delegationService;
+    private final InstitutionService institutionService;
     private final DelegationMapper delegationMapper;
 
     public DelegationController(DelegationService delegationService,
+                                InstitutionService institutionService,
                                 DelegationMapper delegationMapper) {
         this.delegationService = delegationService;
+        this.institutionService = institutionService;
         this.delegationMapper = delegationMapper;
     }
 
@@ -166,8 +171,8 @@ public class DelegationController {
                                                                                         @RequestParam(name = "cursor", required = false) Long cursor,
                                                                                         @Parameter(description = "${swagger.mscore.page.size}")
                                                                                         @RequestParam(name = "size", required = false, defaultValue = "100") @Min(1) @Max(100) Integer size) {
-        return ResponseEntity.status(HttpStatus.OK).body(delegationService.getDelegators(institutionId, productId, delegationMapper.toDelegationType(type), cursor, size)
-                .stream().map(d -> delegationMapper.toDelegationInstitutionResponse(d, productId)).toList());
+        return ResponseEntity.status(HttpStatus.OK).body(toDelegationInstitutionResponses(
+                delegationService.getDelegators(institutionId, productId, delegationMapper.toDelegationType(type), cursor, size), productId));
     }
 
     /**
@@ -193,8 +198,8 @@ public class DelegationController {
                                                                                        @RequestParam(name = "cursor", required = false) Long cursor,
                                                                                        @Parameter(description = "${swagger.mscore.page.size}")
                                                                                        @RequestParam(name = "size", required = false, defaultValue = "100") @Min(1) @Max(100) Integer size) {
-        return ResponseEntity.status(HttpStatus.OK).body(delegationService.getDelegates(institutionId, productId, delegationMapper.toDelegationType(type), cursor, size)
-                .stream().map(d -> delegationMapper.toDelegationInstitutionResponse(d, productId)).toList());
+        return ResponseEntity.status(HttpStatus.OK).body(toDelegationInstitutionResponses(
+                delegationService.getDelegates(institutionId, productId, delegationMapper.toDelegationType(type), cursor, size), productId));
     }
 
   /**
@@ -215,5 +220,16 @@ public class DelegationController {
       delegationService.countDelegations(fromDate, toDate, productId).stream().map(delegationMapper::toDelegationInstitutionResponse).toList()
     );
   }
+
+    private List<DelegationInstitutionResponse> toDelegationInstitutionResponses(List<DelegationInstitution> delegationInstitutions,
+                                                                                 String productId) {
+        institutionService.computeDelegationFlag(delegationInstitutions.stream()
+                .map(DelegationInstitution::getInstitution)
+                .filter(Objects::nonNull)
+                .toList());
+        return delegationInstitutions.stream()
+                .map(d -> delegationMapper.toDelegationInstitutionResponse(d, productId))
+                .toList();
+    }
 
 }

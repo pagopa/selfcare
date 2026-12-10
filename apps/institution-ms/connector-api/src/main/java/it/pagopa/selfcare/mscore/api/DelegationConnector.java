@@ -7,7 +7,9 @@ import it.pagopa.selfcare.mscore.model.delegation.*;
 import it.pagopa.selfcare.mscore.model.institution.Institution;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 public interface DelegationConnector {
 
@@ -26,6 +28,11 @@ public interface DelegationConnector {
     boolean checkIfDelegationsAreActive(String institutionId);
 
     Delegation findAndActivate(Delegation delegation);
+    /**
+     * Returns the ids, among the given ones, of the institutions that are the delegate ({@code to}) of at least one
+     * ACTIVE delegation of a type in {@link DelegationType#VISIBLE_TYPES}.
+     */
+    Set<String> findInstitutionIdsWithActiveDelegations(Collection<String> institutionIds);
 
     void updateDelegation(Institution update);
 

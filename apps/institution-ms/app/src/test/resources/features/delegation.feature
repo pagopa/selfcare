@@ -37,8 +37,9 @@ Feature: Delegation
     And The response body contains field "createdAt"
     And The response body doesn't contain field "updatedAt"
     And The response body contains field "isTest"
-    And The delegation flag for institution "123" is false on db
-    And The delegation flag for institution "456" is true on db
+    And The delegation flag returned for institution "123" is false
+    And The delegation flag returned for institution "456" is true
+    And The delegation flag stored on db for institution "456" is true
     And The delegation from institution "123" to institution "456" for product "prod-io" was saved to db successfully
 
   Scenario: Institution (FROM) not found while creating delegation
@@ -136,8 +137,8 @@ Feature: Delegation
       | brokerName          | Updated To Institution   |
       | status              | ACTIVE                   |
     And The response body contains field "isTest"
-    And The delegation flag for institution "123" is false on db
-    And The delegation flag for institution "456" is true on db
+    And The delegation flag returned for institution "123" is false
+    And The delegation flag returned for institution "456" is true
     And The delegation from institution "123" to institution "456" for product "prod-pagopa" was saved to db successfully
 
   @RemovePairOfMockInstitutionAfterScenario
@@ -339,8 +340,8 @@ Feature: Delegation
     And The response body contains field "createdAt"
     And The response body doesn't contain field "updatedAt"
     And The response body contains field "isTest"
-    And The delegation flag for institution "123" is false on db
-    And The delegation flag for institution "456" is true on db
+    And The delegation flag returned for institution "123" is false
+    And The delegation flag returned for institution "456" is true
     And The delegation from institution "123" to institution "456" for product "prod-io" was saved to db successfully
 
   @RemovePairOfMockInstitutionAfterScenario
@@ -375,8 +376,8 @@ Feature: Delegation
     And The response body contains field "createdAt"
     And The response body doesn't contain field "updatedAt"
     And The response body contains field "isTest"
-    And The delegation flag for institution "123" is false on db
-    And The delegation flag for institution "456" is true on db
+    And The delegation flag returned for institution "123" is false
+    And The delegation flag returned for institution "456" is true
     And The delegation from institution "123" to institution "456" for product "prod-io" was saved to db successfully
 
   Scenario: Institution (fromTaxCode) not found while creating delegation from taxcode
@@ -474,8 +475,8 @@ Feature: Delegation
       | brokerName          | Updated To Institution   |
       | status              | ACTIVE                   |
     And The response body contains field "isTest"
-    And The delegation flag for institution "123" is false on db
-    And The delegation flag for institution "456" is true on db
+    And The delegation flag returned for institution "123" is false
+    And The delegation flag returned for institution "456" is true
     And The delegation from institution "123" to institution "456" for product "prod-pagopa" was saved to db successfully
 
   Scenario: Bad request while creating delegation from taxcode with missing fromTaxCode field
@@ -678,9 +679,27 @@ Feature: Delegation
       | delegationId | 123456 |
     When I send a DELETE request to "/delegations/{delegationId}"
     Then The status code is 204
-    And The delegation flag for institution "123" is false on db
-    And The delegation flag for institution "456" is false on db
+    And The delegation flag returned for institution "123" is false
+    And The delegation flag returned for institution "456" is false
+    And The delegation flag stored on db for institution "456" is false
     And The delegation with id "123456" is in state DELETED and closedAt is not null on db
+
+  @RemovePairOfMockInstitutionAfterScenario
+  @RemoveCreatedDelegationsAfterScenario
+  Scenario: The delegation flag returned ignores MEMBERSHIP delegations while the stored one keeps the previous logic
+    Given User login with username "j.doe" and password "test"
+    And A pair of mock institutions with id "123","456" and taxcode "112233","445566" with subunitCode "","" with an onboarding on product "prod-pagopa" and isTest "false", "false"
+    And The institution "456" has the delegation flag set to true on db
+    And The following mock delegations exist:
+      | id         | createdAt            | from | to  | fromTaxCode | toTaxCode | fromType | toType | productId   | type       | status |
+      | del-ea     | 2026-08-01T10:00:00Z | 123  | 456 | 112233      | 445566    | PT       | PT     | prod-pagopa | EA         | ACTIVE |
+      | del-member | 2026-08-02T10:00:00Z | 123  | 456 | 112233      | 445566    | PT       | PT     | prod-pagopa | MEMBERSHIP | ACTIVE |
+    And The following path params:
+      | delegationId | del-ea |
+    When I send a DELETE request to "/delegations/{delegationId}"
+    Then The status code is 204
+    And The delegation flag stored on db for institution "456" is true
+    And The delegation flag returned for institution "456" is false
 
   @RemovePairOfMockInstitutionAfterScenario
   Scenario: Not found delegationId while deleting delegation
@@ -703,6 +722,89 @@ Feature: Delegation
     When I send a DELETE request to "/delegations/{delegationId}"
     Then The status code is 204
     And The delegation with id "123456" is in state DELETED and closedAt is not null on db
+
+# Institution delegation flag
+
+  @RemovePairOfMockInstitutionAfterScenario
+  @RemoveCreatedDelegationsAfterScenario
+  Scenario: The delegation flag ignores MEMBERSHIP, RECIPIENT and deleted delegations and the value stored on db
+    Given User login with username "j.doe" and password "test"
+    And A pair of mock institutions with id "123","456" and taxcode "112233","445566" with subunitCode "","" with an onboarding on product "prod-pagopa" and isTest "false", "false"
+    And The institution "456" has the delegation flag set to true on db
+    And The following mock delegations exist:
+      | id         | createdAt            | from | to  | fromTaxCode | toTaxCode | fromType | toType | productId   | type       | status  |
+      | del-member | 2026-08-01T10:00:00Z | 123  | 456 | 112233      | 445566    | PT       | PT     | prod-pagopa | MEMBERSHIP | ACTIVE  |
+      | del-recip  | 2026-08-02T10:00:00Z | 123  | 456 | 112233      | 445566    | PT       | PT     | prod-pagopa | RECIPIENT  | ACTIVE  |
+      | del-ea     | 2026-08-03T10:00:00Z | 123  | 456 | 112233      | 445566    | PT       | PT     | prod-pagopa | EA         | DELETED |
+    Then The delegation flag returned for institution "456" is false
+    And The delegation flag returned for institution "123" is false
+
+  @RemovePairOfMockInstitutionAfterScenario
+  @RemoveCreatedDelegationsAfterScenario
+  Scenario Outline: The delegation flag is true only for the delegate of an active <type> delegation
+    Given User login with username "j.doe" and password "test"
+    And A pair of mock institutions with id "123","456" and taxcode "112233","445566" with subunitCode "","" with an onboarding on product "prod-pagopa" and isTest "false", "false"
+    And The following mock delegations exist:
+      | id         | createdAt            | from | to  | fromTaxCode | toTaxCode | fromType | toType | productId   | type   | status |
+      | del-legacy | 2026-08-01T10:00:00Z | 123  | 456 | 112233      | 445566    | PT       | PT     | prod-pagopa | <type> | ACTIVE |
+    Then The delegation flag returned for institution "456" is true
+    And The delegation flag returned for institution "123" is false
+
+    Examples:
+      | type |
+      | PT   |
+      | AOO  |
+      | EA   |
+
+  @RemovePairOfMockInstitutionAfterScenario
+  @RemoveCreatedDelegationsAfterScenario
+  Scenario: The delegation flag is computed for every institution of the lists
+    Given User login with username "j.doe" and password "test"
+    And A pair of mock institutions with id "123","456" and taxcode "112233","445566" with subunitCode "","" with an onboarding on product "prod-pagopa" and isTest "false", "false"
+    And The following mock delegations exist:
+      | id     | createdAt            | from | to  | fromTaxCode | toTaxCode | fromType | toType | productId   | type | status |
+      | del-pt | 2026-08-01T10:00:00Z | 123  | 456 | 112233      | 445566    | PT       | PT     | prod-pagopa | PT   | ACTIVE |
+    And The following query params:
+      | ids | 123 |
+      | ids | 456 |
+    When I send a GET request to "/external/institutions"
+    Then The status code is 200
+    And The response body contains at path "" the following list of objects in any order:
+      | id  | delegation |
+      | 123 | false      |
+      | 456 | true       |
+    Given User login with username "j.doe" and password "test"
+    And The following query params:
+      | taxCode        | 445566 |
+      | enableSubunits | true   |
+    When I send a GET request to "/institutions"
+    Then The status code is 200
+    And The response body contains the list "institutions" of size 1
+    And The response body contains:
+      | institutions[0].id         | 456  |
+      | institutions[0].delegation | true |
+    Given User login with username "j.doe" and password "test"
+    And The following path params:
+      | institutionId | 123 |
+    And The following query params:
+      | productId | prod-pagopa |
+    When I send a GET request to "/delegations/delegates/{institutionId}"
+    Then The status code is 200
+    And The response body contains the list "" of size 1
+    And The response body contains:
+      | [0].institution.id         | 456  |
+      | [0].institution.delegation | true |
+    Given User login with username "j.doe" and password "test"
+    And The following path params:
+      | institutionId | 456 |
+    And The following query params:
+      | productId | prod-pagopa |
+    When I send a GET request to "/delegations/delegators/{institutionId}"
+    Then The status code is 200
+    And The response body contains the list "" of size 1
+    And The response body contains:
+      | [0].institution.id         | 123   |
+      | [0].institution.delegation | false |
 
 # GET /delegations/delegators/{institutionId}
 
@@ -1023,7 +1125,7 @@ Feature: Delegation
       | [1].count     | 1      |
 
   @RemoveCreatedDelegationsAfterScenario
-  Scenario: Get delegations count counts only PT, AOO and EA delegations
+  Scenario: Get delegations count counts every delegation type
     Given User login with username "j.doe" and password "test"
     And The following mock delegations exist:
       | id         | createdAt            | from | to  | fromTaxCode | toTaxCode | fromType | toType | productId   | type       | status |
@@ -1039,7 +1141,7 @@ Feature: Delegation
     And The response body contains the list "" of size 1
     And The response body contains:
       | [0].productId | prod-pagopa |
-      | [0].count     | 1           |
+      | [0].count     | 3           |
 
   Scenario: Successfully get zero delegations count when no delegation exists
     Given User login with username "j.doe" and password "test"
