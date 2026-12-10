@@ -289,8 +289,11 @@ Feature: Delegation
       | status | 400              |
       | detail | INVALID ARGUMENT |
 
-  Scenario: Bad request while creating delegation with a type not exposed by the API
+  @RemovePairOfMockInstitutionAfterScenario
+  @RemoveCreatedDelegationAfterScenario
+  Scenario Outline: Successfully create a <type> delegation hidden from the read APIs and counted
     Given User login with username "j.doe" and password "test"
+    And A pair of mock institutions with id "123","456" and taxcode "112233","445566" with subunitCode "","" with an onboarding on product "prod-pn" and isTest "false", "false"
     And The following request body:
       """
         {
@@ -298,13 +301,185 @@ Feature: Delegation
           "to": "456",
           "institutionFromName": "From Institution",
           "institutionToName": "To Institution",
-          "productId": "prod-io",
-          "type": "MEMBERSHIP",
-          "institutionFromRootName": "From Root Institution"
+          "productId": "prod-pn",
+          "type": "<type>"
         }
       """
     When I send a POST request to "/delegations"
-    Then The status code is 400
+    Then The status code is 201
+    And The response body contains:
+      | institutionId   | 123              |
+      | institutionName | From Institution |
+      | type            | <type>           |
+      | productId       | prod-pn          |
+      | brokerId        | 456              |
+      | brokerName      | To Institution   |
+      | status          | ACTIVE           |
+    And The response body contains field "id"
+    And The delegation flag returned for institution "456" is false
+    And The delegation from institution "123" to institution "456" for product "prod-pn" was saved to db successfully
+    Given User login with username "j.doe" and password "test"
+    And The following query params:
+      | institutionId | 123 |
+    When I send a GET request to "/delegations"
+    Then The status code is 200
+    And The response body contains the list "" of size 0
+    Given User login with username "j.doe" and password "test"
+    And The following query params:
+      | institutionId | 123 |
+    When I send a GET request to "/v2/delegations"
+    Then The status code is 200
+    And The response body contains the list "delegations" of size 0
+    Given User login with username "j.doe" and password "test"
+    And The following path params:
+      | institutionId | 123 |
+    And The following query params:
+      | productId | prod-pn |
+    When I send a GET request to "/delegations/delegates/{institutionId}"
+    Then The status code is 200
+    And The response body contains the list "" of size 0
+    Given User login with username "j.doe" and password "test"
+    And The following path params:
+      | institutionId | 456 |
+    And The following query params:
+      | productId | prod-pn |
+    When I send a GET request to "/delegations/delegators/{institutionId}"
+    Then The status code is 200
+    And The response body contains the list "" of size 0
+    Given User login with username "j.doe" and password "test"
+    And The following query params:
+      | fromDate  | 2026-01-01T00:00:00Z |
+      | toDate    | 2099-12-31T23:59:59Z |
+      | productId | prod-pn              |
+    When I send a GET request to "/delegations/count"
+    Then The status code is 200
+    And The response body contains the list "" of size 1
+    And The response body contains:
+      | [0].productId | prod-pn |
+      | [0].count     | 1       |
+
+    Examples:
+      | type       |
+      | MEMBERSHIP |
+      | RECIPIENT  |
+
+  @RemovePairOfMockInstitutionAfterScenario
+  @RemoveCreatedDelegationAfterScenario
+  @RemoveCreatedDelegationsAfterScenario
+  Scenario Outline: Conflict while creating a <type> delegation when the delegator has an active one towards another institution
+    Given User login with username "j.doe" and password "test"
+    And A pair of mock institutions with id "123","456" and taxcode "112233","445566" with subunitCode "","" with an onboarding on product "prod-pn" and isTest "false", "false"
+    And The following mock delegations exist:
+      | id          | createdAt            | from | to  | fromTaxCode | toTaxCode | fromType | toType | productId | type   | status |
+      | del-another | 2026-08-01T10:00:00Z | 123  | 789 | 112233      | 778899    | PT       | PT     | prod-pn   | <type> | ACTIVE |
+    And The following request body:
+      """
+        {
+          "from": "123",
+          "to": "456",
+          "institutionFromName": "From Institution",
+          "institutionToName": "To Institution",
+          "productId": "prod-pn",
+          "type": "<type>"
+        }
+      """
+    When I send a POST request to "/delegations"
+    Then The status code is 409
+    And The response body contains:
+      | status | 409                                                                                                     |
+      | detail | An active delegation with parameters [from, productId, type] already exists towards another institution |
+    And There is no delegation from institution "123" to institution "456" on db
+
+    Examples:
+      | type       |
+      | MEMBERSHIP |
+      | RECIPIENT  |
+
+  @RemovePairOfMockInstitutionAfterScenario
+  @RemoveCreatedDelegationAfterScenario
+  @RemoveCreatedDelegationsAfterScenario
+  Scenario: Successfully create a MEMBERSHIP delegation when the other delegations of the delegator are deleted or have another type or product
+    Given User login with username "j.doe" and password "test"
+    And A pair of mock institutions with id "123","456" and taxcode "112233","445566" with subunitCode "","" with an onboarding on product "prod-pn" and isTest "false", "false"
+    And The following mock delegations exist:
+      | id             | createdAt            | from | to  | fromTaxCode | toTaxCode | fromType | toType | productId | type       | status  |
+      | del-deleted    | 2026-08-01T10:00:00Z | 123  | 789 | 112233      | 778899    | PT       | PT     | prod-pn   | MEMBERSHIP | DELETED |
+      | del-recipient  | 2026-08-02T10:00:00Z | 123  | 789 | 112233      | 778899    | PT       | PT     | prod-pn   | RECIPIENT  | ACTIVE  |
+      | del-other-prod | 2026-08-03T10:00:00Z | 123  | 789 | 112233      | 778899    | PT       | PT     | prod-io   | MEMBERSHIP | ACTIVE  |
+    And The following request body:
+      """
+        {
+          "from": "123",
+          "to": "456",
+          "institutionFromName": "From Institution",
+          "institutionToName": "To Institution",
+          "productId": "prod-pn",
+          "type": "MEMBERSHIP"
+        }
+      """
+    When I send a POST request to "/delegations"
+    Then The status code is 201
+    And The response body contains:
+      | type      | MEMBERSHIP |
+      | productId | prod-pn    |
+      | brokerId  | 456        |
+      | status    | ACTIVE     |
+
+  @RemovePairOfMockInstitutionAfterScenario
+  @RemoveCreatedDelegationAfterScenario
+  @RemoveCreatedDelegationsAfterScenario
+  Scenario Outline: Successfully create a <type> delegation when the delegator has an active one towards another institution
+    Given User login with username "j.doe" and password "test"
+    And A pair of mock institutions with id "123","456" and taxcode "112233","445566" with subunitCode "","" with an onboarding on product "prod-pn" and isTest "false", "false"
+    And The following mock delegations exist:
+      | id          | createdAt            | from | to  | fromTaxCode | toTaxCode | fromType | toType | productId | type   | status |
+      | del-another | 2026-08-01T10:00:00Z | 123  | 789 | 112233      | 778899    | PT       | PT     | prod-pn   | <type> | ACTIVE |
+    And The following request body:
+      """
+        {
+          "from": "123",
+          "to": "456",
+          "institutionFromName": "From Institution",
+          "institutionToName": "To Institution",
+          "productId": "prod-pn",
+          "type": "<type>"
+        }
+      """
+    When I send a POST request to "/delegations"
+    Then The status code is 201
+    And The response body contains:
+      | type      | <type>  |
+      | productId | prod-pn |
+      | brokerId  | 456     |
+      | status    | ACTIVE  |
+
+    Examples:
+      | type |
+      | AOO  |
+      | EA   |
+
+  @RemovePairOfMockInstitutionAfterScenario
+  @RemoveCreatedDelegationAfterScenario
+  Scenario: Conflict while creating a MEMBERSHIP delegation that already exists
+    Given User login with username "j.doe" and password "test"
+    And A pair of mock institutions with id "123","456" and taxcode "112233","445566" with subunitCode "","" with an onboarding on product "prod-pn" and isTest "false", "false"
+    And A mock delegation with id "123456" of type MEMBERSHIP with productId "prod-pn" for institution with id "123" and "456" with status ACTIVE
+    And The following request body:
+      """
+        {
+          "from": "123",
+          "to": "456",
+          "institutionFromName": "From Institution",
+          "institutionToName": "To Institution",
+          "productId": "prod-pn",
+          "type": "MEMBERSHIP"
+        }
+      """
+    When I send a POST request to "/delegations"
+    Then The status code is 409
+    And The response body contains:
+      | status | 409                                                                   |
+      | detail | Delegation with parameters [from, to, productId, type] already exists |
 
 # POST /delegations/from-taxcode
 
@@ -587,8 +762,11 @@ Feature: Delegation
       | status | 400              |
       | detail | INVALID ARGUMENT |
 
-  Scenario: Bad request while creating delegation from taxcode with a type not exposed by the API
+  @RemovePairOfMockInstitutionAfterScenario
+  @RemoveCreatedDelegationAfterScenario
+  Scenario Outline: Successfully create a <type> delegation from taxcode
     Given User login with username "j.doe" and password "test"
+    And A pair of mock institutions with id "123","456" and taxcode "112233","445566" with subunitCode "S1","S2" with an onboarding on product "prod-pn" and isTest "false", "false"
     And The following request body:
       """
         {
@@ -596,12 +774,57 @@ Feature: Delegation
           "toTaxCode": "445566",
           "institutionFromName": "From Institution",
           "institutionToName": "To Institution",
-          "productId": "prod-io",
-          "type": "RECIPIENT"
+          "productId": "prod-pn",
+          "type": "<type>",
+          "fromSubunitCode": "S1",
+          "toSubunitCode": "S2"
         }
       """
     When I send a POST request to "/delegations/from-taxcode"
-    Then The status code is 400
+    Then The status code is 201
+    And The response body contains:
+      | institutionId | 123     |
+      | type          | <type>  |
+      | productId     | prod-pn |
+      | brokerId      | 456     |
+      | status        | ACTIVE  |
+    And The response body contains field "id"
+    And The delegation flag returned for institution "456" is false
+    And The delegation from institution "123" to institution "456" for product "prod-pn" was saved to db successfully
+
+    Examples:
+      | type       |
+      | MEMBERSHIP |
+      | RECIPIENT  |
+
+  @RemovePairOfMockInstitutionAfterScenario
+  @RemoveCreatedDelegationAfterScenario
+  @RemoveCreatedDelegationsAfterScenario
+  Scenario: Conflict while creating a RECIPIENT delegation from taxcode when the delegator has an active one towards another institution
+    Given User login with username "j.doe" and password "test"
+    And A pair of mock institutions with id "123","456" and taxcode "112233","445566" with subunitCode "S1","S2" with an onboarding on product "prod-pn" and isTest "false", "false"
+    And The following mock delegations exist:
+      | id          | createdAt            | from | to  | fromTaxCode | toTaxCode | fromType | toType | productId | type      | status |
+      | del-another | 2026-08-01T10:00:00Z | 123  | 789 | 112233      | 778899    | PT       | PT     | prod-pn   | RECIPIENT | ACTIVE |
+    And The following request body:
+      """
+        {
+          "fromTaxCode": "112233",
+          "toTaxCode": "445566",
+          "institutionFromName": "From Institution",
+          "institutionToName": "To Institution",
+          "productId": "prod-pn",
+          "type": "RECIPIENT",
+          "fromSubunitCode": "S1",
+          "toSubunitCode": "S2"
+        }
+      """
+    When I send a POST request to "/delegations/from-taxcode"
+    Then The status code is 409
+    And The response body contains:
+      | status | 409                                                                                                     |
+      | detail | An active delegation with parameters [from, productId, type] already exists towards another institution |
+    And There is no delegation from institution "123" to institution "456" on db
 
 # GET /delegations
 
@@ -682,6 +905,18 @@ Feature: Delegation
     And The delegation flag returned for institution "123" is false
     And The delegation flag returned for institution "456" is false
     And The delegation flag stored on db for institution "456" is false
+    And The delegation with id "123456" is in state DELETED and closedAt is not null on db
+
+  @RemovePairOfMockInstitutionAfterScenario
+  @RemoveCreatedDelegationAfterScenario
+  Scenario: Successfully delete a MEMBERSHIP delegation by id
+    Given User login with username "j.doe" and password "test"
+    And A pair of mock institutions with id "123","456" and taxcode "112233","445566" with subunitCode "","" with an onboarding on product "prod-pn" and isTest "false", "false"
+    And A mock delegation with id "123456" of type MEMBERSHIP with productId "prod-pn" for institution with id "123" and "456" with status ACTIVE
+    And The following path params:
+      | delegationId | 123456 |
+    When I send a DELETE request to "/delegations/{delegationId}"
+    Then The status code is 204
     And The delegation with id "123456" is in state DELETED and closedAt is not null on db
 
   @RemovePairOfMockInstitutionAfterScenario

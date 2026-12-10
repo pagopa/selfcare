@@ -31,7 +31,7 @@
       "get": {
         "tags": ["Delegations test"],
         "summary": "Consultare le deleghe",
-        "description": "Restituisce un array di deleghe. Specificare productId e almeno uno tra institutionId (ente delegante) e brokerId (ente delegato/partner). Si possono combinare i filtri. Nessun body richiesto. Un productId assente, vuoto o fuori whitelist viene rifiutato da APIM con 403. Se mancano sia institutionId sia brokerId, il backend risponde con 400.",
+        "description": "Restituisce un array di deleghe. Specificare productId e almeno uno tra institutionId (ente delegante) e brokerId (ente delegato/partner). Si possono combinare i filtri. Nessun body richiesto. Un productId assente, vuoto o fuori whitelist viene rifiutato da APIM con 403. Se mancano sia institutionId sia brokerId, il backend risponde con 400. Restituisce solo deleghe attive di tipo PT, AOO ed EA: le deleghe MEMBERSHIP e RECIPIENT non sono incluse.",
         "operationId": "getDelegationsUsingGET",
         "parameters": [
           {
@@ -139,7 +139,7 @@
       "post": {
         "tags": ["Delegations test"],
         "summary": "Creare una delega",
-        "description": "Crea una delega da from (ente delegante) a to (ente delegato/partner). Entrambi gli enti devono esistere. Inviare JSON con Content-Type: application/json e un productId della whitelist. Se la stessa delega risulta gia attiva, il backend restituisce 409; una delega corrispondente cancellata logicamente puo essere riattivata. Conservare l'id restituito per una successiva cancellazione.",
+        "description": "Crea una delega da from (ente delegante) a to (ente delegato/partner). Entrambi gli enti devono esistere. Inviare JSON con Content-Type: application/json e un productId della whitelist. Se la stessa delega risulta gia attiva, il backend restituisce 409; una delega corrispondente cancellata logicamente puo essere riattivata. Per i tipi MEMBERSHIP e RECIPIENT l'ente delegante puo avere una sola delega attiva per tipo e prodotto: se ne esiste gia una attiva verso un altro ente, il backend restituisce 409. Conservare l'id restituito per una successiva cancellazione.",
         "operationId": "createDelegationUsingPOST",
         "requestBody": {
           "required": true,
@@ -162,7 +162,7 @@
             "description": "Delega creata o riattivata. Il campo id identifica la delega.",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/DelegationResponse" },
+                "schema": { "$ref": "#/components/schemas/DelegationCreationResponse" },
                 "example": {
                   "id": "00000000-0000-4000-8000-000000000003",
                   "institutionId": "00000000-0000-4000-8000-000000000001",
@@ -260,11 +260,34 @@
             "description": "Nome dell'ente delegato/partner."
           },
           "productId": { "$ref": "#/components/schemas/AllowedProductId" },
-          "type": { "type": "string", "enum": ["PT", "AOO", "EA"] },
+          "type": { "type": "string", "enum": ["PT", "AOO", "EA", "MEMBERSHIP", "RECIPIENT"] },
           "institutionFromRootName": {
             "type": "string",
             "description": "Nome dell'ente radice del delegante, se applicabile."
           }
+        }
+      },
+      "DelegationCreationResponse": {
+        "title": "DelegationCreationResponse",
+        "type": "object",
+        "required": ["brokerId", "id", "institutionId", "institutionName", "productId", "type"],
+        "properties": {
+          "id": { "type": "string", "description": "Identificativo della delega da usare in DELETE." },
+          "institutionId": { "type": "string", "description": "Identificativo dell'ente delegante (from)." },
+          "institutionName": { "type": "string" },
+          "institutionRootName": { "type": "string" },
+          "type": { "type": "string", "enum": ["PT", "AOO", "EA", "MEMBERSHIP", "RECIPIENT"] },
+          "productId": { "type": "string" },
+          "taxCode": { "type": "string" },
+          "institutionType": { "type": "string" },
+          "brokerId": { "type": "string", "description": "Identificativo dell'ente delegato/partner (to)." },
+          "brokerTaxCode": { "type": "string" },
+          "brokerType": { "type": "string" },
+          "brokerName": { "type": "string" },
+          "status": { "type": "string", "enum": ["ACTIVE", "DELETED"] },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" },
+          "isTest": { "type": "boolean" }
         }
       },
       "DelegationResponse": {
@@ -364,7 +387,7 @@
         }
       },
       "Conflict": {
-        "description": "Conflitto con lo stato della risorsa; in creazione, la stessa delega puo essere gia attiva.",
+        "description": "Conflitto con lo stato della risorsa; in creazione, la stessa delega puo essere gia attiva oppure, per MEMBERSHIP e RECIPIENT, l'ente delegante puo avere gia una delega attiva dello stesso tipo e prodotto verso un altro ente.",
         "content": {
           "application/problem+json": {
             "schema": { "$ref": "#/components/schemas/Problem" }
