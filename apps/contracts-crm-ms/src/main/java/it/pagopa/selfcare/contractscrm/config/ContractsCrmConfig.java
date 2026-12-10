@@ -1,8 +1,6 @@
 package it.pagopa.selfcare.contractscrm.config;
 
 import io.smallrye.config.ConfigMapping;
-import java.time.Duration;
-import java.util.Optional;
 
 @ConfigMapping(prefix = "contracts-crm")
 public interface ContractsCrmConfig {
@@ -17,18 +15,4 @@ public interface ContractsCrmConfig {
   String onboardingStatus();
 
   boolean webhookEnabled();
-
-  MachineToken machineToken();
-
-  interface MachineToken {
-    String issuer();
-
-    String uid();
-
-    Duration duration();
-
-    Optional<String> privateKey();
-
-    Optional<String> kid();
-  }
 }

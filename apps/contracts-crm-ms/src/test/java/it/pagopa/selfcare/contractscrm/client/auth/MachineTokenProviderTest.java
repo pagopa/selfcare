@@ -1,92 +1,157 @@
 package it.pagopa.selfcare.contractscrm.client.auth;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import it.pagopa.selfcare.contractscrm.config.ContractsCrmConfig;
-import jakarta.ws.rs.core.MultivaluedHashMap;
-import jakarta.ws.rs.core.MultivaluedMap;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.QuarkusTestProfile;
+import io.quarkus.test.junit.TestProfile;
+import jakarta.inject.Inject;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
-import java.security.KeyPairGenerator;
 import java.time.Duration;
-import java.util.Base64;
-import java.util.Optional;
-import org.junit.jupiter.api.BeforeEach;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.eclipse.microprofile.rest.client.inject.RestClient;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
+import org.openapi.quarkus.onboarding_ms_json.api.OnboardingControllerApi;
 
+@QuarkusTest
+@TestProfile(MachineTokenProviderTest.Profile.class)
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class MachineTokenProviderTest {
 
-  private ContractsCrmConfig config;
-  private ContractsCrmConfig.MachineToken tokenConfig;
+  private static final String PORT_PROPERTY = "test.contracts-crm.auth-port";
+  private static final AtomicInteger authStatus = new AtomicInteger(503);
+  private static final List<String> tokenRequests = new CopyOnWriteArrayList<>();
+  private static final List<Map<String, List<String>>> onboardingRequests =
+      new CopyOnWriteArrayList<>();
+  private static volatile String authResponse;
+  private static HttpServer server;
 
-  @BeforeEach
-  void setUp() throws Exception {
-    KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
-    generator.initialize(2048);
-    String privateKey =
-        Base64.getEncoder().encodeToString(generator.generateKeyPair().getPrivate().getEncoded());
-    config = mock(ContractsCrmConfig.class);
-    tokenConfig = mock(ContractsCrmConfig.MachineToken.class);
-    when(config.tenantId()).thenReturn("AR");
-    when(config.machineToken()).thenReturn(tokenConfig);
-    when(tokenConfig.issuer()).thenReturn("SPID");
-    when(tokenConfig.uid()).thenReturn("contracts-crm-ms");
-    when(tokenConfig.duration()).thenReturn(Duration.ofHours(1));
-    when(tokenConfig.privateKey()).thenReturn(Optional.of(privateKey));
-    when(tokenConfig.kid()).thenReturn(Optional.of("kid-1"));
+  @Inject @RestClient OnboardingControllerApi onboardingApi;
+
+  @BeforeAll
+  static void startServer() throws IOException {
+    server = HttpServer.create(new InetSocketAddress("127.0.0.1", port()), 0);
+    server.createContext("/token/service", exchange -> {
+      if (!"POST".equals(exchange.getRequestMethod())) {
+        respond(exchange, 405, "{}");
+        return;
+      }
+      tokenRequests.add(
+          new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+      respond(exchange, authStatus.get(), authResponse);
+    });
+    server.createContext("/v1/onboarding", exchange -> {
+      onboardingRequests.add(Map.copyOf(exchange.getRequestHeaders()));
+      respond(exchange, 200, "{\"items\":[]}");
+    });
+    server.start();
+  }
+
+  @AfterAll
+  static void stopServer() {
+    if (server != null) {
+      server.stop(0);
+    }
+    System.clearProperty(PORT_PROPERTY);
   }
 
   @Test
-  void getToken_containsClaimsRequiredByOnboardingMs() throws Exception {
-    String token = new MachineTokenProvider(config).getToken();
+  @Order(1)
+  void authUnavailable_failsWithoutCallingOnboarding() {
+    authStatus.set(503);
+    authResponse = "{}";
 
-    String[] parts = token.split("\\.");
-    JsonNode header = decode(parts[0]);
-    JsonNode claims = decode(parts[1]);
-    assertEquals("kid-1", header.get("kid").asText());
-    assertEquals("RS256", header.get("alg").asText());
-    assertEquals("SPID", claims.get("iss").asText());
-    assertEquals("contracts-crm-ms", claims.get("uid").asText());
-    assertEquals("contracts-crm-ms", claims.get("sub").asText());
-    assertEquals("AR", claims.get(MachineTokenProvider.TENANT_CLAIM).asText());
-    assertTrue(claims.get("exp").asLong() > claims.get("iat").asLong());
+    assertThrows(RuntimeException.class, this::callOnboarding);
+
+    assertEquals(List.of("{\"tenantId\":\"PNPG\"}"), tokenRequests);
+    assertTrue(onboardingRequests.isEmpty());
   }
 
   @Test
-  void getToken_isCachedUntilExpiry() {
-    MachineTokenProvider provider = new MachineTokenProvider(config);
+  @Order(2)
+  void invalidTokenResponse_failsWithoutCallingOnboarding() {
+    authStatus.set(200);
+    authResponse = "{\"access_token\":\"\",\"token_type\":\"Bearer\",\"expires_in\":300}";
+    tokenRequests.clear();
 
-    assertSame(provider.getToken(), provider.getToken());
+    assertThrows(RuntimeException.class, this::callOnboarding);
+
+    assertEquals(List.of("{\"tenantId\":\"PNPG\"}"), tokenRequests);
+    assertTrue(onboardingRequests.isEmpty());
   }
 
   @Test
-  void getToken_withoutPrivateKey_fails() {
-    when(tokenConfig.privateKey()).thenReturn(Optional.empty());
-    MachineTokenProvider provider = new MachineTokenProvider(config);
+  @Order(3)
+  void onboardingCalls_useAuthSessionTokenAndCacheItForTheConfiguredTenant() {
+    authResponse =
+        "{\"access_token\":\"session-from-auth\",\"token_type\":\"Bearer\",\"expires_in\":300}";
+    tokenRequests.clear();
 
-    assertThrows(IllegalStateException.class, provider::getToken);
+    callOnboarding();
+    callOnboarding();
+
+    assertEquals(List.of("{\"tenantId\":\"PNPG\"}"), tokenRequests);
+    assertEquals(2, onboardingRequests.size());
+    for (Map<String, List<String>> headers : onboardingRequests) {
+      assertEquals(List.of("Bearer session-from-auth"), headers.get("Authorization"));
+      assertEquals(List.of("PNPG"), headers.get("X-tenant-id"));
+    }
   }
 
-  @Test
-  void onboardingHeadersFactory_addsBearerTokenAndTenant() {
-    MachineTokenProvider provider = mock(MachineTokenProvider.class);
-    when(provider.getToken()).thenReturn("token");
-    MultivaluedMap<String, String> headers =
-        new OnboardingHeadersFactory(provider, config)
-            .update(new MultivaluedHashMap<>(), new MultivaluedHashMap<>());
-
-    assertEquals("Bearer token", headers.getFirst(OnboardingHeadersFactory.AUTHORIZATION_HEADER));
-    assertEquals("AR", headers.getFirst(OnboardingHeadersFactory.TENANT_HEADER));
+  private void callOnboarding() {
+    onboardingApi.getOnboardingWithFilter(
+        null, "institution-id", null, null, "prod-pagopa", null, null,
+        null, null, null, null, null, null, null)
+        .await().atMost(Duration.ofSeconds(10));
   }
 
-  private static JsonNode decode(String part) throws Exception {
-    return new ObjectMapper()
-        .readTree(new String(Base64.getUrlDecoder().decode(part), StandardCharsets.UTF_8));
+  private static void respond(HttpExchange exchange, int status, String body) throws IOException {
+    byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+    exchange.getResponseHeaders().add("Content-Type", "application/json");
+    exchange.sendResponseHeaders(status, bytes.length);
+    exchange.getResponseBody().write(bytes);
+    exchange.close();
+  }
+
+  // The Quarkus profile and test are loaded by different classloaders.
+  static int port() {
+    return Integer.parseInt(System.getProperties().computeIfAbsent(
+        PORT_PROPERTY, key -> {
+          try (ServerSocket socket = new ServerSocket(0)) {
+            return String.valueOf(socket.getLocalPort());
+          } catch (IOException e) {
+            throw new UncheckedIOException(e);
+          }
+        }).toString());
+  }
+
+  public static class Profile implements QuarkusTestProfile {
+    @Override
+    public Map<String, String> getConfigOverrides() {
+      String baseUrl = "http://127.0.0.1:" + port();
+      return Map.of(
+          "contracts-crm.tenant-id", "PNPG",
+          "%test.selfcare.m2m.enabled", "true",
+          "%test.selfcare.m2m.endpoint", baseUrl + "/token/service",
+          "selfcare.m2m.allow-insecure-http", "true",
+          "quarkus.rest-client.\"org.openapi.quarkus.onboarding_ms_json.api.OnboardingControllerApi\".url",
+          baseUrl);
+    }
   }
 }

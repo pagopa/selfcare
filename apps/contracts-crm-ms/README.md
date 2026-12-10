@@ -68,12 +68,19 @@ with `POST /webhooks` on webhook-ms:
 |-----------------------------------------------------------|--------------------------------------------------------------|
 | `MONGODB_CONNECTION_STRING`, `MONGODB_DATABASE_NAME`      | MongoDB connection (database `selcContractsCrm`)              |
 | `JWT_PUBLIC_KEY`                                          | Public key used to verify the webhook JWT                    |
-| `JWT_TOKEN_PRIVATE_KEY`, `JWT_TOKEN_KID`                  | PKCS8 key and kid of the machine JWT sent to onboarding-ms   |
+| `M2M_TOKEN_ENDPOINT`                                     | Required URL of auth's internal `/token/service` listener    |
+| `M2M_ALLOW_INSECURE_HTTP`                                | Explicit HTTP opt-in (default `false`, enabled in current CAE deployments) |
 | `ONBOARDING_URL`, `WEBHOOK_URL`                           | onboarding-ms and webhook-ms base URLs                       |
 | `EVENT_HUB_BASE_PATH`, `EVENT_HUB_SC_CONTRACTS_CRM_DELEGATIONS_TOPIC` | Event Hub namespace and topic                    |
 | `SHARED_ACCESS_KEY_NAME`, `EVENTHUB_SC_CONTRACTSCRMDELEGATIONS_SELFCARE_WO_KEY_LC` | SAS key used to publish            |
 | `EVENTHUB_SENDER_MANAGED_IDENTITY_CLIENT_ID`              | Optional: publish with a managed identity instead of SAS     |
 | `CONTRACTS_CRM_WEBHOOK_ENABLED`                           | Forward the contract delegations to the webhook (default `true`) |
+
+Onboarding calls use `selfcare-sdk-m2m` to asynchronously acquire a session token
+for `CONTRACTS_CRM_TENANT_ID` (default `AR`). The SDK caches tokens per tenant and
+refreshes them before expiry; acquisition failures fail the call without a locally
+signed fallback. The service no longer needs a JWT private key or signing key ID.
+Incoming webhook JWT verification is unchanged.
 
 ## Deployment
 
@@ -81,6 +88,12 @@ Azure Container App in the AR Container App Environment, see
 `infra/resources/contracts-crm-ms/<env>-ar`. It is not exposed through APIM: it is called by the
 webhook from inside the virtual network. The Event Hub topic is defined in
 `infra/core/<env>-ar/locals.tf`.
+
+The M2M endpoint uses auth's CAE-only listener at
+`http://selc-<env_short>-auth-ms-ca:8082/token/service`, matching the existing internal
+callers. Auth must have token issuance enabled for AR and its technical IAM UID
+configured. Do not expose this listener through APIM. HTTP requires explicit opt-in;
+see the [M2M SDK guide](../../libs/selfcare-sdk-m2m/README.md) for transport and trust boundaries.
 
 ## Build & Run
 

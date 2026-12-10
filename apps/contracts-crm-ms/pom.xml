@@ -26,6 +26,7 @@
     <quarkus.platform.version>3.36.2</quarkus.platform.version>
     <quarkus-openapi-generator.version>2.16.0</quarkus-openapi-generator.version>
     <azure-identity.version>1.18.4</azure-identity.version>
+    <selfcare-sdk-m2m.version>0.2.0</selfcare-sdk-m2m.version>
     <skipITs>true</skipITs>
     <surefire-plugin.version>3.5.4</surefire-plugin.version>
   </properties>
@@ -43,6 +44,11 @@
   </dependencyManagement>
 
   <dependencies>
+    <dependency>
+      <groupId>it.pagopa.selfcare</groupId>
+      <artifactId>selfcare-sdk-m2m</artifactId>
+      <version>${selfcare-sdk-m2m.version}</version>
+    </dependency>
     <dependency>
       <groupId>io.quarkus</groupId>
       <artifactId>quarkus-arc</artifactId>
@@ -74,6 +80,7 @@
     <dependency>
       <groupId>io.quarkus</groupId>
       <artifactId>quarkus-smallrye-jwt-build</artifactId>
+      <scope>test</scope>
     </dependency>
     <dependency>
       <groupId>io.quarkus</groupId>

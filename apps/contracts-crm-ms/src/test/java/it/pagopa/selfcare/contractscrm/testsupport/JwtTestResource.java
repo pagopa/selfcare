@@ -20,9 +20,7 @@ public class JwtTestResource implements QuarkusTestResourceLifecycleManager {
   public Map<String, String> start() {
     return Map.of(
         "mp.jwt.verify.publickey",
-        Base64.getEncoder().encodeToString(KEY_PAIR.getPublic().getEncoded()),
-        "contracts-crm.machine-token.private-key",
-        Base64.getEncoder().encodeToString(KEY_PAIR.getPrivate().getEncoded()));
+        Base64.getEncoder().encodeToString(KEY_PAIR.getPublic().getEncoded()));
   }
 
   @Override

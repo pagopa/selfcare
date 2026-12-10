@@ -71,6 +71,14 @@ locals {
       value = "https://selc-${module.local.config.env_short}-onboarding-ms-ca.${module.local.config.private_dns_name_domain}"
     },
     {
+      name  = "M2M_TOKEN_ENDPOINT"
+      value = "http://selc-${module.local.config.env_short}-auth-ms-ca:8082/token/service"
+    },
+    {
+      name  = "M2M_ALLOW_INSECURE_HTTP"
+      value = "true"
+    },
+    {
       name  = "WEBHOOK_URL"
       value = "https://selc-${module.local.config.env_short}-webhook-ms-ca.${module.local.config.private_dns_name_domain}"
     },
@@ -92,8 +100,6 @@ locals {
     "APPLICATIONINSIGHTS_CONNECTION_STRING"                  = "appinsights-connection-string"
     "MONGODB_CONNECTION_STRING"                              = "mongodb-connection-string"
     "JWT_PUBLIC_KEY"                                         = "jwt-public-key"
-    "JWT_TOKEN_PRIVATE_KEY"                                  = "jwt-private-key-pkcs8"
-    "JWT_TOKEN_KID"                                          = "jwt-kid"
     "EVENTHUB_SC_CONTRACTSCRMDELEGATIONS_SELFCARE_WO_KEY_LC" = "eventhub-sc-contractscrmdelegations-selfcare-wo-key-lc"
   }
 }
