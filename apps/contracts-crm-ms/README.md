@@ -104,3 +104,16 @@ mvn --projects :contracts-crm-ms --also-make clean package
 # Dev mode
 mvn -f apps/contracts-crm-ms/pom.xml quarkus:dev
 ```
+
+### Cucumber integration tests
+
+From the repository root, with Docker running:
+
+```bash
+mvn --projects :contracts-crm-ms --also-make test -Dtest=CucumberSuiteTest -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+The suite calls the authenticated webhook endpoint, uses an isolated MongoDB container
+and stubs Auth, onboarding, Event Hub REST and outbound webhook calls with WireMock.
+It runs separately from unit tests. The HTML report is written to
+`apps/contracts-crm-ms/target/cucumber-report/cucumber.html`.

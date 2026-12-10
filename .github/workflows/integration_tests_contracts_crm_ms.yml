@@ -1,0 +1,37 @@
+name: Integration Tests (contracts-crm-ms)
+
+on:
+  pull_request:
+    branches: [main, 'releases/*']
+    paths:
+      - 'apps/contracts-crm-ms/**'
+      - 'libs/selfcare-sdk-m2m/**'
+      - '.github/workflows/integration_tests_contracts_crm_ms.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  integration-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: s4u/setup-maven-action@fa2c7e4517ed008b1f73e7e0195a9eecf5582cd4
+        with:
+          java-version: 17
+          java-distribution: temurin
+          maven-version: '3.9.5'
+          cache-enabled: true
+      - uses: s4u/maven-settings-action@60912582505985be4cc55d2b890eb32767f8de5f
+        with:
+          servers: '[{"id":"selfcare","username":"${{ github.actor }}","password":"${{ secrets.GITHUB_TOKEN }}"}]'
+      - name: Run Cucumber
+        run: mvn -B --projects :contracts-crm-ms --also-make test -Dtest=CucumberSuiteTest -Dsurefire.failIfNoSpecifiedTests=false
+      - name: Upload Cucumber report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: contracts-crm-cucumber-report
+          path: apps/contracts-crm-ms/target/cucumber-report/
+          if-no-files-found: error

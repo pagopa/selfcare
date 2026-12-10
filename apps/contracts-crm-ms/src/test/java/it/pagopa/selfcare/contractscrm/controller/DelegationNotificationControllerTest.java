@@ -130,7 +130,7 @@ class DelegationNotificationControllerTest {
                 .from("from-institution")
                 .to("to-institution")
                 .productId("prod-pagopa")
-                .type(DelegationNotification.TYPE_PSP_MEMBERSHIP)
+                .type(DelegationNotification.TYPE_MEMBERSHIP)
                 .status("ACTIVE")
                 .build())
         .build();
