@@ -4,5 +4,5 @@
     "Subject": "Richiesta di convenzionamento - {{institutionName}}",
     "Text": "Richiesta di convenzionamento\nCiao,\nl'ente {{institutionName}} ha richiesto di aderire al prodotto {{productName}}.\nPer completare la richiesta, accedi ad Area Riservata e carica la convenzione già firmata dal Partner e dal Dirigente competente. Puoi visualizzare i dettagli della richiesta e caricare la documentazione qui ({{dashboardInstitutionUrl}}).\nCome utente abilitato, operi per conto del Dipartimento per le politiche in favore delle persone con disabilità secondo le autorizzazioni conferite internamente.\nA presto,\nIl team di PagoPA S.p.A.\nRicevi questo messaggio perché hai un’utenza attiva nell’Area Riservata dell’ente."
   },
-  "TemplateName": "selfcare_convention_request"
+  "TemplateName": "selfcare_convention-request_v1"
 }
