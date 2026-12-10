@@ -48,6 +48,9 @@ public class TokenServiceImpl implements TokenService {
         log.debug("verifyOnboarding id = {}", onboardingId);
         Assert.notNull(onboardingId, ONBOARDING_ID_REQUIRED_MESSAGE);
         OnboardingData onboardingData = onboardingMsConnector.getOnboarding(onboardingId);
+        Optional.ofNullable(onboardingData.getProductId())
+                .map(productId -> productAzureService.getProduct(productId, null))
+                .ifPresent(product -> onboardingData.setExpirationDays(product.getExpirationDate()));
         log.debug("verifyOnboarding result = success");
         log.trace("verifyOnboarding end");
         return onboardingData;
