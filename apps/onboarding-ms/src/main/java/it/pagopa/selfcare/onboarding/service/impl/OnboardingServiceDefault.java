@@ -2,9 +2,23 @@ package it.pagopa.selfcare.onboarding.service.impl;
 
 import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.infrastructure.Infrastructure;
-import it.pagopa.selfcare.onboarding.common.*;
+import it.pagopa.selfcare.onboarding.common.DocumentType;
+import it.pagopa.selfcare.onboarding.common.InstitutionType;
+import it.pagopa.selfcare.onboarding.common.OnboardingStatus;
+import it.pagopa.selfcare.onboarding.common.Origin;
+import it.pagopa.selfcare.onboarding.common.PartyRole;
+import it.pagopa.selfcare.onboarding.common.ProductId;
+import it.pagopa.selfcare.onboarding.common.WorkflowType;
 import it.pagopa.selfcare.onboarding.constants.CustomError;
-import it.pagopa.selfcare.onboarding.controller.request.*;
+import it.pagopa.selfcare.onboarding.controller.request.AggregateInstitutionRequest;
+import it.pagopa.selfcare.onboarding.controller.request.ApproveRequest;
+import it.pagopa.selfcare.onboarding.controller.request.CheckManagerRequest;
+import it.pagopa.selfcare.onboarding.controller.request.OnboardingContractUpdateRequest;
+import it.pagopa.selfcare.onboarding.controller.request.OnboardingImportContract;
+import it.pagopa.selfcare.onboarding.controller.request.OnboardingUserRequest;
+import it.pagopa.selfcare.onboarding.controller.request.ReasonRequest;
+import it.pagopa.selfcare.onboarding.controller.request.UserRequest;
+import it.pagopa.selfcare.onboarding.controller.request.UserRequesterDto;
 import it.pagopa.selfcare.onboarding.controller.response.OnboardingGet;
 import it.pagopa.selfcare.onboarding.controller.response.OnboardingGetResponse;
 import it.pagopa.selfcare.onboarding.controller.response.OnboardingResponse;
@@ -13,7 +27,11 @@ import it.pagopa.selfcare.onboarding.entity.Institution;
 import it.pagopa.selfcare.onboarding.entity.Onboarding;
 import it.pagopa.selfcare.onboarding.entity.registry.RegistryManager;
 import it.pagopa.selfcare.onboarding.entity.registry.RegistryResourceFactory;
-import it.pagopa.selfcare.onboarding.exception.*;
+import it.pagopa.selfcare.onboarding.exception.IncrementRequiredException;
+import it.pagopa.selfcare.onboarding.exception.InvalidRequestException;
+import it.pagopa.selfcare.onboarding.exception.OnboardingNotAllowedException;
+import it.pagopa.selfcare.onboarding.exception.ResourceConflictException;
+import it.pagopa.selfcare.onboarding.exception.ResourceNotFoundException;
 import it.pagopa.selfcare.onboarding.factory.OnboardingResponseFactory;
 import it.pagopa.selfcare.onboarding.mapper.OnboardingDocumentMapper;
 import it.pagopa.selfcare.onboarding.mapper.OnboardingMapper;
@@ -23,8 +41,15 @@ import it.pagopa.selfcare.onboarding.repository.OnboardingRepository;
 import it.pagopa.selfcare.onboarding.service.DocumentService;
 import it.pagopa.selfcare.onboarding.service.OnboardingService;
 import it.pagopa.selfcare.onboarding.service.OrchestrationService;
-import it.pagopa.selfcare.onboarding.service.helper.*;
-import it.pagopa.selfcare.onboarding.service.util.*;
+import it.pagopa.selfcare.onboarding.service.helper.OnboardingAdmission;
+import it.pagopa.selfcare.onboarding.service.helper.OnboardingAdmissionHelper;
+import it.pagopa.selfcare.onboarding.service.helper.OnboardingPersistenceHelper;
+import it.pagopa.selfcare.onboarding.service.helper.OnboardingPgHelper;
+import it.pagopa.selfcare.onboarding.service.helper.OnboardingQueryHelper;
+import it.pagopa.selfcare.onboarding.service.helper.OnboardingValidationHelper;
+import it.pagopa.selfcare.onboarding.service.helper.UserRegistryHelper;
+import it.pagopa.selfcare.onboarding.service.util.OnboardingUtils;
+import it.pagopa.selfcare.onboarding.service.util.ProductConfigUtils;
 import it.pagopa.selfcare.onboarding.util.QueryUtils;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -43,7 +68,11 @@ import org.openapi.quarkus.product_json.model.RequiredDocumentResponse;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
-import java.util.*;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -238,21 +267,21 @@ public class OnboardingServiceDefault implements OnboardingService {
     // Public interface — lifecycle management
     // -------------------------------------------------------------------------
 
-    @Override
-    public Uni<OnboardingGet> approve(String onboardingId, ApproveRequest approveRequest) {
-        return queryHelper.retrieveOnboardingAndCheckIfExpired(onboardingId)
-                .onItem().transformToUni(queryHelper::checkIfToBeValidated)
-                .onItem().transformToUni(onboarding ->
-                        getProductByOnboarding(onboarding)
-                                .onItem().transformToUni(product ->
-                                        validationHelper.verifyAlreadyOnboardingForProductAndProductParent(
-                                                onboarding.getInstitution(), product))
-                                .replaceWith(onboarding))
-            .onItem().call(onboarding ->
-                    queryHelper.updateApproverUserUuid(onboardingId, approveRequest))
-            .onItem().call(onboarding -> orchestrationService.triggerOrchestrationIfEnabled(onboardingId, null))
-                .flatMap(onboardingResponseFactory::toGetResponse);
-    }
+  @Override
+  public Uni<OnboardingGet> approve(String onboardingId, ApproveRequest approveRequest) {
+    return queryHelper.retrieveOnboardingAndCheckIfExpired(onboardingId)
+      .onItem().transformToUni(queryHelper::checkIfToBeValidated)
+      .call(onboarding ->
+        getProductByOnboarding(onboarding)
+          .chain(product ->
+            validationHelper.verifyAlreadyOnboarding(
+              onboarding.getInstitution(), product))
+          .replaceWith(onboarding))
+      .call(onboarding ->
+        queryHelper.updateApproverUserUuid(onboardingId, approveRequest))
+      .call(onboarding -> orchestrationService.triggerOrchestrationIfEnabled(onboardingId, null))
+      .flatMap(onboardingResponseFactory::toGetResponse);
+  }
 
     @Override
     public Uni<Onboarding> uploadContractSigned(String onboardingId, FormItem formItem) {
@@ -527,33 +556,20 @@ public class OnboardingServiceDefault implements OnboardingService {
                                                          UserRequesterDto userRequester,
                                                          Uni<OnboardingAdmission> admission) {
     onboarding.setCreatedAt(LocalDateTime.now());
-    return admission.onItem().transformToUni(admitted ->
-      validationHelper.resolveParentProduct(admitted.product())
-        .onItem().transformToUni(parentProduct -> {
-          Uni<Void> validation = getParentProductAndProductValidation(onboarding, admitted, parentProduct);
-          validation = recoverConflictForAggregates(isAggregatesIncrement, validation);
-          return validation.chain(() -> handleOnboarding(
-            onboarding, userRequests, aggregates,
-            admitted, parentProduct, userRequester));
-        }));
+    return admission
+      .chain(admitted ->
+        validationHelper.resolveParentProduct(admitted.product())
+          .chain(parentProduct ->
+            verifyCreation(onboarding.getInstitution(), admitted.product(), parentProduct, isAggregatesIncrement)
+              .chain(() -> handleOnboarding(
+                onboarding, userRequests, aggregates,
+                admitted, parentProduct, userRequester))
+          ));
   }
 
-  private Uni<Void> recoverConflictForAggregates(boolean isAggregatesIncrement, Uni<Void> validation) {
-    if (isAggregatesIncrement) {
-      validation = validation
-        .onFailure(ResourceConflictException.class)
-        .recoverWithNull();
-    }
-    return validation;
-  }
-
-  private Uni<Void> getParentProductAndProductValidation(Onboarding onboarding, OnboardingAdmission admitted, ProductResponse parentProduct) {
-    return validationHelper
-      .verifyParentProduct(onboarding.getInstitution(), parentProduct)
-      .onFailure(ResourceConflictException.class)
-      .recoverWithNull()
-      .chain(() -> validationHelper.verifyProductNotOnboarded(
-        onboarding.getInstitution(), admitted.product())).replaceWithVoid();
+  private Uni<Void> verifyCreation(Institution institution, ProductResponse product, ProductResponse parentProduct, boolean isAggregateIncrement) {
+    Uni<Void> verify = validationHelper.verifyAlreadyOnboarding(institution, parentProduct, product);
+    return isAggregateIncrement ? verify.onFailure(ResourceConflictException.class).recoverWithNull() : verify;
   }
 
   private Uni<OnboardingResponse> handleOnboarding(Onboarding onboarding, List<UserRequest> userRequests,
@@ -603,42 +619,22 @@ public class OnboardingServiceDefault implements OnboardingService {
                                                                   Uni<OnboardingAdmission> admission) {
     onboarding.setCreatedAt(LocalDateTime.now());
     return admission
-      .onItem().transformToUni(admitted ->
-        verifyExistingOnboardingForImport(onboarding, admitted.product())
-          .onItem().transformToUni(parentProduct ->
-            handleOnboardingForImport(onboarding, userRequests, aggregates,
-              admitted, parentProduct, contract)))
-      .onFailure(IncrementRequiredException.class)
-      .recoverWithUni(throwable -> {
-        log.info("Existing onboarding found for {} and {}, calling onboardingIncrement",
-          onboarding.getInstitution().getTaxCode(), onboarding.getProductId());
-        return onboardingIncrement(onboarding, userRequests, aggregates, userRequester);
-      });
+      .chain(admitted -> validationHelper.resolveParentProduct(admitted.product())
+        .call(parentProduct -> verifyImport(onboarding, parentProduct, admitted.product()))
+        .chain(parentProduct -> handleOnboardingForImport(onboarding, userRequests, aggregates, admitted, parentProduct, contract))
+        .onFailure(IncrementRequiredException.class)
+        .recoverWithUni(throwable -> {
+          log.info("Existing onboarding found for {} and {}, calling onboardingIncrement",
+            onboarding.getInstitution().getTaxCode(), onboarding.getProductId());
+          return onboardingIncrement(onboarding, userRequests, aggregates, userRequester);
+        }));
   }
 
-    private Uni<ProductResponse> verifyExistingOnboardingForImport(Onboarding onboarding, ProductResponse product) {
-        return validationHelper.resolveParentProduct(product)
-                .onItem().transformToUni(parentProduct -> {
-                    Uni<Boolean> preconditions;
-                    if (product.getParentId() == null) {
-                        preconditions = validationHelper.verifyProductNotOnboarded(
-                                onboarding.getInstitution(), product);
-                    } else {
-                        preconditions = validationHelper.verifyParentProduct(
-                                        onboarding.getInstitution(), parentProduct)
-                                .onFailure(ResourceConflictException.class)
-                                .recoverWithNull()
-                                .chain(() -> validationHelper.verifyProductNotOnboarded(
-                                        onboarding.getInstitution(), product));
-                    }
-                    return preconditions
-                            .replaceWith(parentProduct)
-                            .onFailure(ResourceConflictException.class)
-                            .recoverWithUni(throwable ->
-                                    validationHelper.handleConflictForImport(onboarding, product)
-                                            .replaceWith(parentProduct));
-                });
-    }
+  private Uni<Void> verifyImport(Onboarding onboarding, ProductResponse parentProduct, ProductResponse product) {
+    return validationHelper.verifyAlreadyOnboarding(onboarding.getInstitution(), parentProduct, product)
+      .onFailure(ResourceConflictException.class)
+      .recoverWithUni(throwable -> validationHelper.handleConflictForImport(onboarding, product).replaceWithVoid());
+  }
 
     private Uni<OnboardingResponse> handleOnboardingForImport(Onboarding onboarding, List<UserRequest> userRequests,
                                                                List<AggregateInstitutionRequest> aggregates,
@@ -735,17 +731,16 @@ public class OnboardingServiceDefault implements OnboardingService {
                                 ONBOARDING_NOT_PENDING.getCode()));
             }
             return getProductByOnboarding(onboarding)
-                    .onItem().transformToUni(product ->
+                    .chain(product ->
                             validationHelper.verifyOnboardingNotExistForProductAndProductParent(
                                     onboarding, product.getProductId(), product.getParentId()));
         }
-        return getProductByOnboarding(onboarding)
-                .onItem().transformToUni(product ->
-                        isUsersFlow
-                        ? validationHelper.verifyOnboardingNotExistForProductAndProductParent(
-                                        onboarding, product.getProductId(), product.getParentId())
-                                : validationHelper.verifyAlreadyOnboardingForProductAndProductParent(
-                                        onboarding.getInstitution(), product));
+      return getProductByOnboarding(onboarding)
+        .chain(product ->
+          (isUsersFlow
+            ? validationHelper.verifyOnboardingNotExistForProductAndProductParent(
+            onboarding, product.getProductId(), product.getParentId())
+            : validationHelper.verifyAlreadyOnboarding(onboarding.getInstitution(), product).replaceWith(Boolean.TRUE)));
     }
     private Uni<Onboarding> triggerOrchestrationIfEnabled(Onboarding onboarding) {
         return orchestrationService.triggerOrchestrationIfEnabled(onboarding.getId(), null)
