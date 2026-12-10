@@ -69,6 +69,10 @@ locals {
 
   app_settings_institution_ms = [
     {
+      name  = "SERVICE_TOKEN_ENFORCE"
+      value = "false"
+    },
+    {
       name  = "TENANT_SUPPORTED_TENANTS"
       value = "PNPG"
     },
@@ -103,6 +107,7 @@ locals {
           }
           jwt = {
             publicKeyEnvVar = "JWT_PUBLIC_KEY_PNPG"
+            session         = { audience = module.local.config.tenant_registry["PNPG"].jwt_audience }
           }
           userRegistry = {
             apiKeyEnvVar = "USER_REGISTRY_API_KEY_PNPG"

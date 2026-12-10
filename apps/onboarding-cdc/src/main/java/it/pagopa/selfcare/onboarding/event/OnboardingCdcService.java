@@ -15,6 +15,7 @@ import io.quarkus.runtime.Quarkus;
 import io.quarkus.runtime.Startup;
 import io.quarkus.runtime.configuration.ConfigUtils;
 import io.smallrye.mutiny.Multi;
+import io.smallrye.mutiny.Uni;
 import it.pagopa.selfcare.onboarding.event.constant.CdcStartAtConstant;
 import it.pagopa.selfcare.onboarding.event.entity.Onboarding;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -72,40 +73,14 @@ public class OnboardingCdcService {
     private void initOrderStream() {
         log.info("Starting initOrderStream ... ");
 
-        //Retrieve last resumeToken for watching collection at specific operation
-        String resumeToken = null;
-
-        if (!ConfigUtils.getProfiles().contains("test")) {
-            try {
-                TableEntity cdcStartAtEntity = tableClient.getEntity(CdcStartAtConstant.CDC_START_AT_PARTITION_KEY, CdcStartAtConstant.CDC_START_AT_ROW_KEY);
-                if (Objects.nonNull(cdcStartAtEntity))
-                    resumeToken = (String) cdcStartAtEntity.getProperty(CdcStartAtConstant.CDC_START_AT_PROPERTY);
-            } catch (TableServiceException e) {
-                log.warn("Table StartAt not found, it is starting from now ...");
-            }
-        }
-
-        // Initialize watching collection
-        ReactiveMongoCollection<Onboarding> dataCollection = getCollection();
-        ChangeStreamOptions options = new ChangeStreamOptions()
-                .fullDocument(FullDocument.UPDATE_LOOKUP);
-        if (Objects.nonNull(resumeToken))
-            options = options.resumeAfter(BsonDocument.parse(resumeToken));
-
         Bson match = Aggregates.match(Filters.and(
                 Filters.in("operationType", asList("update", "replace", "insert")),
                 Filters.in("fullDocument.status", Arrays.asList(COMPLETED.name(), DELETED.name()))));
-        Bson project = Aggregates.project(fields(include("_id", "ns", DOCUMENT_KEY, "fullDocument")));
-        List<Bson> pipeline = Arrays.asList(match, project);
 
-        Multi<ChangeStreamDocument<Onboarding>> publisher = dataCollection.watch(pipeline, Onboarding.class, options);
-        publisher.subscribe().with(
-                this::consumerOnboardingEvent,
-                failure -> {
-                    log.error("Error during subscribe collection, exception: {} , message: {}", failure.toString(), failure.getMessage());
-                    constructMapAndTrackEvent(failure.getClass().toString(), SUCCESS_FALSE, ONBOARDING_FAILURE_MECTRICS);
-                    Quarkus.asyncExit();
-                });
+        onboardingEvents(watch(match, CdcStartAtConstant.CDC_START_AT_ROW_KEY))
+                .subscribe().with(
+                        ignored -> { },
+                        failure -> terminate("Error during subscribe collection", failure));
 
         log.info("Completed initOrderStream ... ");
     }
@@ -113,24 +88,55 @@ public class OnboardingCdcService {
     private void initRegistryIndexStream() {
         log.info("Starting initRegistryIndexStream ... ");
 
-        ReactiveMongoCollection<Onboarding> dataCollection = getCollection();
-        ChangeStreamOptions options = new ChangeStreamOptions()
-                .fullDocument(FullDocument.UPDATE_LOOKUP);
-
-        Bson match = registryIndexMatch();
-        Bson project = Aggregates.project(fields(include("_id", "ns", DOCUMENT_KEY, "fullDocument")));
-        List<Bson> pipeline = Arrays.asList(match, project);
-
-        Multi<ChangeStreamDocument<Onboarding>> publisher = dataCollection.watch(pipeline, Onboarding.class, options);
-        publisher.subscribe().with(
-                this::consumerRegistryIndexEvent,
-                failure -> {
-                    log.error("Error during subscribe registry index collection, exception: {} , message: {}", failure.toString(), failure.getMessage());
-                    constructMapAndTrackEvent(failure.getClass().toString(), SUCCESS_FALSE, ONBOARDING_FAILURE_MECTRICS);
-                    Quarkus.asyncExit();
-                });
+        registryIndexEvents(watch(registryIndexMatch(), CdcStartAtConstant.CDC_REGISTRY_INDEX_START_AT_ROW_KEY))
+                .subscribe().with(
+                        ignored -> { },
+                        failure -> terminate("Error during subscribe registry index collection", failure));
 
         log.info("Completed initRegistryIndexStream ... ");
+    }
+
+    /**
+     * Events are processed one at a time and the resume token advances only after success. A failure
+     * (including retries exhausted or Auth unavailable) terminates the stream without advancing the
+     * checkpoint, so the failed event is reprocessed after restart.
+     */
+    Multi<Void> onboardingEvents(Multi<ChangeStreamDocument<Onboarding>> events) {
+        return events.onItem().transformToUniAndConcatenate(this::consumerOnboardingEvent);
+    }
+
+    Multi<Void> registryIndexEvents(Multi<ChangeStreamDocument<Onboarding>> events) {
+        return events.onItem().transformToUniAndConcatenate(this::consumerRegistryIndexEvent);
+    }
+
+    private Multi<ChangeStreamDocument<Onboarding>> watch(Bson match, String resumeTokenRowKey) {
+        ChangeStreamOptions options = new ChangeStreamOptions()
+                .fullDocument(FullDocument.UPDATE_LOOKUP);
+        if (!ConfigUtils.getProfiles().contains("test")) {
+            String resumeToken = readResumeToken(resumeTokenRowKey);
+            if (Objects.nonNull(resumeToken))
+                options = options.resumeAfter(BsonDocument.parse(resumeToken));
+        }
+
+        Bson project = Aggregates.project(fields(include("_id", "ns", DOCUMENT_KEY, "fullDocument")));
+        return getCollection().watch(Arrays.asList(match, project), Onboarding.class, options);
+    }
+
+    String readResumeToken(String rowKey) {
+        try {
+            TableEntity cdcStartAtEntity = tableClient.getEntity(CdcStartAtConstant.CDC_START_AT_PARTITION_KEY, rowKey);
+            if (Objects.nonNull(cdcStartAtEntity))
+                return (String) cdcStartAtEntity.getProperty(CdcStartAtConstant.CDC_START_AT_PROPERTY);
+        } catch (TableServiceException e) {
+            log.warn("Table StartAt not found, it is starting from now ...");
+        }
+        return null;
+    }
+
+    private void terminate(String message, Throwable failure) {
+        log.error("{}, exception: {} , message: {}", message, failure.toString(), failure.getMessage());
+        constructMapAndTrackEvent(failure.getClass().toString(), SUCCESS_FALSE, ONBOARDING_FAILURE_MECTRICS);
+        Quarkus.asyncExit();
     }
 
     private ReactiveMongoCollection<Onboarding> getCollection() {
@@ -139,7 +145,7 @@ public class OnboardingCdcService {
                 .getCollection(COLLECTION_NAME, Onboarding.class);
     }
 
-    protected void consumerOnboardingEvent(ChangeStreamDocument<Onboarding> document) {
+    protected Uni<Void> consumerOnboardingEvent(ChangeStreamDocument<Onboarding> document) {
         assert document.getFullDocument() != null;
         assert document.getDocumentKey() != null;
 
@@ -148,44 +154,42 @@ public class OnboardingCdcService {
         // The resume token is still saved so the CDC stream advances and does not reprocess the skipped event after restart.
         if (isContractUpdateFlagOnly(document.getFullDocument())) {
             log.info("Skipping contractUpdateRequired-only update for onboarding id {}", document.getFullDocument().getId());
-            updateLastResumeToken(document.getResumeToken());
-            return;
+            updateLastResumeToken(CdcStartAtConstant.CDC_START_AT_ROW_KEY, document.getResumeToken());
+            return Uni.createFrom().voidItem();
         }
 
-        log.info("Starting consumerOnboardingEvent ... ");
         log.info("Sending Onboarding notification having id {}", document.getFullDocument().getId());
 
-        notificationService.invokeNotificationApi(document.getFullDocument())
-                .subscribe().with(
-                        result -> {
-                            log.info("Onboarding notification having id: {} successfully sent", document.getDocumentKey().toJson());
-                            updateLastResumeToken(document.getResumeToken());
-                            constructMapAndTrackEvent(document.getDocumentKey().toJson(), "TRUE", ONBOARDING_SUCCESS_MECTRICS);
-                        },
-                        failure -> {
-                            log.error("Error during send Onboarding notifiction having id: {} , message: {}", document.getDocumentKey().toJson(), failure.getMessage());
-                            constructMapAndTrackEvent(document.getDocumentKey().toJson(), SUCCESS_FALSE, ONBOARDING_FAILURE_MECTRICS);
-                        });
-        log.info("End consumerOnboardingEvent ... ");
+        return Uni.createFrom().deferred(() -> notificationService.invokeNotificationApi(document.getFullDocument()))
+                .onItem().invoke(result -> {
+                    log.info("Onboarding notification having id: {} successfully sent", document.getDocumentKey().toJson());
+                    updateLastResumeToken(CdcStartAtConstant.CDC_START_AT_ROW_KEY, document.getResumeToken());
+                    constructMapAndTrackEvent(document.getDocumentKey().toJson(), "TRUE", ONBOARDING_SUCCESS_MECTRICS);
+                })
+                .onFailure().invoke(failure -> {
+                    log.error("Error during send Onboarding notifiction having id: {} , message: {}", document.getDocumentKey().toJson(), failure.getMessage());
+                    constructMapAndTrackEvent(document.getDocumentKey().toJson(), SUCCESS_FALSE, ONBOARDING_FAILURE_MECTRICS);
+                })
+                .replaceWithVoid();
     }
 
-    protected void consumerRegistryIndexEvent(ChangeStreamDocument<Onboarding> document) {
+    protected Uni<Void> consumerRegistryIndexEvent(ChangeStreamDocument<Onboarding> document) {
         assert document.getFullDocument() != null;
         assert document.getDocumentKey() != null;
 
         log.info("Starting consumerRegistryIndexEvent for onboarding id {}", document.getFullDocument().getId());
 
-        registryIndexService.updateIndex(document.getFullDocument())
-                .subscribe().with(
-                        result -> {
-                            log.info("Registry index update for onboarding id: {} successfully sent", document.getDocumentKey().toJson());
-                            constructMapAndTrackEvent(document.getDocumentKey().toJson(), "TRUE", ONBOARDING_SUCCESS_MECTRICS);
-                        },
-                        failure -> {
-                            log.error("Error during registry index update for onboarding id: {} , message: {}", document.getDocumentKey().toJson(), failure.getMessage());
-                            constructMapAndTrackEvent(document.getDocumentKey().toJson(), SUCCESS_FALSE, ONBOARDING_FAILURE_MECTRICS);
-                        });
-        log.info("End consumerRegistryIndexEvent ... ");
+        return Uni.createFrom().deferred(() -> registryIndexService.updateIndex(document.getFullDocument()))
+                .onItem().invoke(result -> {
+                    log.info("Registry index update for onboarding id: {} successfully sent", document.getDocumentKey().toJson());
+                    updateLastResumeToken(CdcStartAtConstant.CDC_REGISTRY_INDEX_START_AT_ROW_KEY, document.getResumeToken());
+                    constructMapAndTrackEvent(document.getDocumentKey().toJson(), "TRUE", ONBOARDING_SUCCESS_MECTRICS);
+                })
+                .onFailure().invoke(failure -> {
+                    log.error("Error during registry index update for onboarding id: {} , message: {}", document.getDocumentKey().toJson(), failure.getMessage());
+                    constructMapAndTrackEvent(document.getDocumentKey().toJson(), SUCCESS_FALSE, ONBOARDING_FAILURE_MECTRICS);
+                })
+                .replaceWithVoid();
     }
 
     static Bson registryIndexMatch() {
@@ -201,12 +205,12 @@ public class OnboardingCdcService {
                 && !onboarding.getContractUpdateRequiredAt().isBefore(onboarding.getUpdatedAt());
     }
 
-    private void updateLastResumeToken(BsonDocument resumeToken) {
-        // Table CdCStartAt will be updated with the last resume token
+    private void updateLastResumeToken(String rowKey, BsonDocument resumeToken) {
+        // Table CdCStartAt will be updated with the last resume token of the stream identified by rowKey
         Map<String, Object> properties = new HashMap<>();
         properties.put(CdcStartAtConstant.CDC_START_AT_PROPERTY, resumeToken.toJson());
 
-        TableEntity tableEntity = new TableEntity(CdcStartAtConstant.CDC_START_AT_PARTITION_KEY, CdcStartAtConstant.CDC_START_AT_ROW_KEY)
+        TableEntity tableEntity = new TableEntity(CdcStartAtConstant.CDC_START_AT_PARTITION_KEY, rowKey)
                 .setProperties(properties);
         tableClient.upsertEntity(tableEntity);
 

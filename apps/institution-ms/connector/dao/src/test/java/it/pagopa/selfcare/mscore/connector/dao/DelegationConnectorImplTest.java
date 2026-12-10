@@ -40,6 +40,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static it.pagopa.selfcare.mscore.constant.GenericError.CREATE_DELEGATION_ERROR;
 import static org.junit.jupiter.api.Assertions.*;
@@ -279,6 +280,29 @@ class DelegationConnectorImplTest {
         assertFalse(response);
     }
 
+    @Test
+    void findInstitutionIdsWithActiveDelegations() {
+        when(mongoTemplate.findDistinct(any(org.springframework.data.mongodb.core.query.Query.class), eq("to"),
+                eq(DelegationEntity.class), eq(String.class))).thenReturn(List.of("id1"));
+
+        Set<String> result = delegationConnectorImpl.findInstitutionIdsWithActiveDelegations(List.of("id1", "id2"));
+
+        assertEquals(Set.of("id1"), result);
+        verify(mongoTemplate).findDistinct(queryCaptor.capture(), eq("to"), eq(DelegationEntity.class), eq(String.class));
+        Document query = queryCaptor.getValue().getQueryObject();
+        assertTrue(valuesOf(query, "to").contains(new Document("$in", List.of("id1", "id2"))));
+        assertTrue(valuesOf(query, "status").contains(DelegationState.ACTIVE));
+        assertTrue(valuesOf(query, "type").contains(VISIBLE_TYPES_FILTER));
+        assertTrue(valuesOf(query, "tenantId").contains("AR"));
+    }
+
+    @Test
+    void findInstitutionIdsWithActiveDelegations_withoutIds() {
+        assertTrue(delegationConnectorImpl.findInstitutionIdsWithActiveDelegations(List.of()).isEmpty());
+        assertTrue(delegationConnectorImpl.findInstitutionIdsWithActiveDelegations(null).isEmpty());
+        verifyNoInteractions(mongoTemplate);
+    }
+
 
     @Test
     void find_shouldGetDataPaginated() {
@@ -468,7 +492,6 @@ class DelegationConnectorImplTest {
         institutionUpdate.setId(institutionId);
         institutionUpdate.setDescription(description);
         institutionUpdate.setParentDescription(rootName);
-        institutionUpdate.setDelegation(true);
 
         //when
         final Executable executable = () -> delegationConnectorImpl.updateDelegation(institutionUpdate);
@@ -485,7 +508,7 @@ class DelegationConnectorImplTest {
     }
 
     @Test
-    void updateDelegation_noDelegation() {
+    void updateDelegation_shouldAlwaysUpdateDelegateReferences() {
 
         String description = "description";
         String institutionId = "institutionId";
@@ -498,7 +521,7 @@ class DelegationConnectorImplTest {
         final Executable executable = () -> delegationConnectorImpl.updateDelegation(institutionUpdate);
 
         Assertions.assertDoesNotThrow(executable);
-        verify(delegationRepository, times(1)).updateMulti(any(), any(), any());
+        verify(delegationRepository, times(2)).updateMulti(any(), any(), any());
 
     }
 
@@ -674,7 +697,7 @@ class DelegationConnectorImplTest {
       eq(DelegationCount.class));
     assertFirstStageScopesTenant(aggregationCaptor.getValue());
     assertTrue(valuesOf(aggregationCaptor.getValue().toPipeline(Aggregation.DEFAULT_CONTEXT).get(0), "type")
-            .contains(VISIBLE_TYPES_FILTER));
+            .isEmpty());
 
     assertEquals(2, result.size());
 

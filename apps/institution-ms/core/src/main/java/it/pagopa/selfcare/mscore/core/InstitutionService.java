@@ -8,6 +8,7 @@ import it.pagopa.selfcare.mscore.model.institution.*;
 import it.pagopa.selfcare.onboarding.common.InstitutionType;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -60,6 +61,13 @@ public interface InstitutionService {
     Institution updateInstitution(String institutionId, InstitutionUpdate institutionUpdate, String userId);
 
     void updateInstitutionDelegation(String institutionId, boolean delegation);
+
+    /**
+     * Computes the delegation flag returned in the responses: true only if the institution is the delegate ({@code to})
+     * of at least one ACTIVE delegation of type PT, AOO or EA. It runs a single query for all the institutions and
+     * does not change the value stored on the institution.
+     */
+    void computeDelegationFlag(Collection<Institution> institutions);
 
     List<ValidInstitution> retrieveInstitutionByExternalIds(List<ValidInstitution> validInstitutionList, String productId);
 

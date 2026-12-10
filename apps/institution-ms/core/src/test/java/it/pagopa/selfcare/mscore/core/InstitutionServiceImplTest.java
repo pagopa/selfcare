@@ -39,6 +39,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static it.pagopa.selfcare.commons.utils.TestUtils.mockInstance;
 import static org.junit.jupiter.api.Assertions.*;
@@ -668,6 +669,30 @@ class InstitutionServiceImplTest {
         assertDoesNotThrow(
                 () -> institutionServiceImpl.updateInstitutionDelegation("42", true));
         verify(institutionConnector).findAndUpdate("42",null, institutionUpdate);
+    }
+
+    @Test
+    void testComputeDelegationFlag() {
+        Institution delegate = new Institution();
+        delegate.setId("delegate");
+        Institution notDelegate = new Institution();
+        notDelegate.setId("not-delegate");
+        notDelegate.setDelegation(true);
+        when(delegationConnector.findInstitutionIdsWithActiveDelegations(Set.of("delegate", "not-delegate")))
+                .thenReturn(Set.of("delegate"));
+
+        institutionServiceImpl.computeDelegationFlag(List.of(delegate, notDelegate));
+
+        assertTrue(delegate.isDelegation());
+        assertFalse(notDelegate.isDelegation());
+        verify(delegationConnector, times(1)).findInstitutionIdsWithActiveDelegations(any());
+    }
+
+    @Test
+    void testComputeDelegationFlag_withoutInstitutions() {
+        institutionServiceImpl.computeDelegationFlag(List.of());
+        institutionServiceImpl.computeDelegationFlag(null);
+        verifyNoInteractions(delegationConnector);
     }
 
     /**

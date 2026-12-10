@@ -1,6 +1,6 @@
 # ADR: service tokens for onboarding-cdc and onboarding-functions
 
-- Status: Proposed (to be reviewed by the team)
+- Status: Approved baseline (SELC-9776); SELC-9772 implementation amendment below pending review
 - Jira: SELC-9771 (story), SELC-9776 (this analysis)
 - Related: PR #1172 (Auth `/token/service`, M2M proxy), SELC-9773 (Auth release, `selfcare-sdk-m2m` 0.2.0)
 
@@ -125,7 +125,7 @@ Every recipient must verify:
 5. `token_use=service` on endpoints reserved to machines, and `client_id=selfcare-m2m` where
    needed.
 
-Current gaps found in the code:
+Baseline gaps found before SELC-9772 (historical inventory, not the new implementation):
 
 - `selfcare-sdk-security` (product, user-ms, document-ms):
   - accepts `SPID` and `PAGOPA` (`JWTCallerPrincipalFactory.java:59`) and does not check `aud`;
@@ -155,17 +155,84 @@ Current gaps found in the code:
   version and configuration actually released in each environment: verify them there, not only in
   the source.
 
-Consequences and follow-up:
+### SELC-9772 implementation amendment (pending review)
 
-- Migrating CDC and Functions (SELC-9772, SELC-9779, SELC-9775) does not depend on closing these
-  gaps: the recipients already accept `iss=PAGOPA` signed with the tenant key.
-- SELC-9774 / SELC-9777: add `aud`, `tenant_id` for `PAGOPA` and `token_use` checks to
-  `selfcare-sdk-security` and to `HttpJwtValidator`; for institution-ms add `jwt.audiences` to the
-  tenant registry in Terraform. Before enforcing `token_use=service` on the
-  Functions, the other inbound callers (onboarding-ms,   APIM for `messageAcknowledgment`, manual
-    support calls) must either obtain a service token or be explicitly excluded.
-- Restricting `SUPPORT` for service tokens to the operations they actually need is a separate
-  decision, out of scope for SELC-9771.
+Recipient readiness is a prerequisite for migrating the callers. SELC-9772 closes
+the tenant/key/audience gaps and adds explicit service-token operation authorization.
+The historical statement that closing these gaps was optional is superseded.
+
+| Recipient | Implementation | Service operations |
+|-----------|----------------|--------------------|
+| product | `selfcare-sdk-security` 0.9.0 | `getProductById`, `getValidProductById`, `getProductExpirationDays`, `getProducts` |
+| user-ms | `selfcare-sdk-security` 0.9.0 | `createUserByUserId`, `updateProductUsers`, `retrieveUserInstitutions`, `deleteUserInstitutionProductUsers`, `sendMailRequest` |
+| document-ms | `selfcare-sdk-security` 0.9.0 | `createContractPdf`, `createAttachmentPdf`, `saveDocument`, `uploadAggregatesCsv`, `deleteContract`, `deleteUserAttachments`, `activateContract`, `getDocumentByOnboardingId`, `getRelatedDocuments` |
+| institution-ms | `selc-commons-web` 2.26.0 | `getInstitutions`, `createInstitutionFromIpa`, `createInstitutionFromAnac`, `createInstitutionFromIvass`, `createInstitutionFromInfocamere`, `createInstitution`, `updateInstitution`, `onboardingInstitution`, `deleteOnboardedInstitution`, `retrieveInstitutionById`, `createDelegation`, `getDelegationsV2` |
+| registry-proxy | `selc-commons-web` 2.26.0 | `updateOnboardingIndex`, `findInstitution`, `findByUnicode`, `retrieveGeoTaxonomiesByCode` |
+| onboarding-functions | `HttpJwtValidator` / `HttpFunctionGuard` | `Notification` |
+
+These lists use actual Java handler names (Functions use the function name), are
+versioned with each application and do not grant additional business roles.
+`SUPPORT` remains for PAGOPA compatibility, but does not bypass an enforced list.
+`client_id` is not used as a workload identity: the current issuing endpoint provides
+no caller authentication and issues the same client ID to all callers.
+
+Service tokens require PAGOPA, signature, expiration, uid, explicit token tenant and
+matching header tenant. Keys and accepted audiences are bound to that tenant; the
+expected audience is the tenant registry `jwt.session.audience`, the same field Auth
+uses to set `aud`, so adding a tenant needs no recipient code or property change.
+Nonservice SPID/APIM/session tokens keep their existing behavior.
+
+Rollout:
+
+1. Publish security SDK 0.9.0 and commons 2.26.0, then release the recipients in DEV
+   AR/PNPG before migrating CDC or Functions. No caller token-acquisition changes are
+   part of SELC-9772.
+2. Terraform fills each recipient registry `jwt.session.audience` from the existing
+   tenant `jwt_audience` and sets `SERVICE_TOKEN_ENFORCE=false`. Configured audience checks are already
+   active; the operation lists initially run in audit mode.
+3. Verify both tenant paths with real Auth tokens: allowed operation, disallowed
+   operation with enforcement enabled, wrong audience, expired token, wrong key and
+   header/token tenant mismatch; verify legacy callers still work.
+4. Enable `SERVICE_TOKEN_ENFORCE=true` after checking the audit results.
+   Functions temporarily accept legacy SPID on `Notification` while
+   `JWT_LEGACY_SERVICE_TOKEN_ENABLED=true`. Disable this exception after CDC migration.
+   Other Functions triggers are not made machine-only.
+5. Repeat validation in UAT and PROD before their caller migration.
+
+These switches are runtime configuration, not additional SDK releases. An enforced
+empty allowlist denies all service operations. Local verification does not complete
+the ticket's DEV deployment requirement.
+
+### Local verification of the amendment
+
+The following checks passed locally (Maven with `-s ~/.m2/settings_pagopa.xml`):
+
+| Scope | Command selector / result |
+|-------|---------------------------|
+| Security SDK | `mvn -f libs/selfcare-sdk-security/pom.xml install`: 115 tests passed; the parser's missing-audience case was subsequently rerun with `test -Dtest=JWTCallerPrincipalFactoryTest`: 32 passed |
+| Spring commons | `mvn -f libs/selfcare-commons/pom.xml install`: 145 tests passed; the additional verified service-marker case was rerun with `test -Dtest=PagopaJwtAuthenticationStrategyTest -Dsurefire.failIfNoSpecifiedTests=false`: 8 passed |
+| Functions | `mvn -f apps/onboarding-functions/pom.xml test -Dtest=HttpJwtValidatorTest,HttpFunctionGuardTest,HttpTriggerJwtEnforcementTest,NotificationFunctionsStrictTenantTest,NotificationFunctionsTest,OnboardingFunctionsTest,ExternalFunctionsTest,InstitutionFunctionsTest,ContractUpdateCampaignFunctionsTest`: 218 passed |
+| document-ms | `mvn -f apps/document-ms/pom.xml test -Dtest=TenantResolutionIntegrationTest`: 15 passed, including signed-token HTTP checks for both tenants |
+| product | `mvn -f apps/product/pom.xml test -Dtest=ProductControllerTest,ContractTemplateControllerTest -Dquarkus.http.test-port=0`: 50 passed |
+| user-ms | `mvn -f apps/user-ms/pom.xml test -Dtest=InstitutionControllerTest,UserControllerTest -Dquarkus.http.test-port=0`: 69 passed |
+| institution-ms | `mvn -f apps/institution-ms/pom.xml test -Dtest=*Tenant*Test,InstitutionControllerTest,DelegationControllerTest,DelegationV2ControllerTest -Dsurefire.failIfNoSpecifiedTests=false`: 116 passed across modules |
+| registry-proxy | `mvn -f apps/registry-proxy/pom.xml test -Dtest=*Tenant*Test,OnboardingControllerTest,InstitutionControllerTest,AOOControllerTest,UOControllerTest,GeographicTaxonomiesControllerTest -Dsurefire.failIfNoSpecifiedTests=false`: 38 passed across modules |
+
+Product Cucumber was attempted twice from `apps/product` with
+`mvn test -Dtest=CucumberSuiteTest`: both runs failed before scenarios, because the
+Docker Compose child process could not access the Podman named pipe (`Access is denied`).
+The other container-based suites have not been validated locally. This is not a
+passing Cucumber regression, and CI/container-capable validation remains required.
+No new recipient code or enforcement setting has been deployed to DEV by these checks.
+
+Terraform `fmt -check` passed on all 35 changed files. `init -backend=false` followed
+by `validate` passed for the shared `local-env` module, all document-ms,
+institution-ms, Functions and product roots, registry-proxy DEV AR/PNPG, PROD PNPG,
+UAT AR, and user-ms DEV PNPG (27 directories). Initialization failed on
+registry-proxy PROD AR / UAT PNPG and user-ms DEV AR because GitHub / Terraform
+Registry DNS resolution or connections timed out. The batch was stopped after
+these infrastructure download failures; the other user-ms roots remain unvalidated.
+No Terraform plan or apply was performed.
 
 ## Open points
 

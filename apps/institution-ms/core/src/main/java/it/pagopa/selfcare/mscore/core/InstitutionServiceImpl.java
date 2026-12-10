@@ -26,6 +26,7 @@ import org.springframework.util.StringUtils;
 
 import java.time.OffsetDateTime;
 import java.util.*;
+import java.util.stream.Collectors;
 
 import static it.pagopa.selfcare.mscore.constant.GenericError.*;
 
@@ -351,6 +352,22 @@ public class InstitutionServiceImpl implements InstitutionService {
         InstitutionUpdate institutionUpdate = new InstitutionUpdate();
         institutionUpdate.setDelegation(delegation);
         institutionConnector.findAndUpdate(institutionId, null, institutionUpdate);
+    }
+
+    @Override
+    public void computeDelegationFlag(Collection<Institution> institutions) {
+        if (Objects.isNull(institutions) || institutions.isEmpty()) {
+            return;
+        }
+        final Set<String> institutionIds = institutions.stream()
+                .filter(Objects::nonNull)
+                .map(Institution::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        final Set<String> delegateIds = delegationConnector.findInstitutionIdsWithActiveDelegations(institutionIds);
+        institutions.stream()
+                .filter(Objects::nonNull)
+                .forEach(institution -> institution.setDelegation(delegateIds.contains(institution.getId())));
     }
 
     private List<InstitutionGeographicTaxonomies> retrieveGeographicTaxonomies(InstitutionUpdate institutionUpdate) {

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import it.pagopa.selfcare.mscore.constant.DelegationType;
 import it.pagopa.selfcare.mscore.core.DelegationService;
+import it.pagopa.selfcare.mscore.core.InstitutionService;
 import it.pagopa.selfcare.mscore.model.delegation.Delegation;
 import it.pagopa.selfcare.mscore.model.delegation.DelegationCount;
 import it.pagopa.selfcare.mscore.model.delegation.DelegationInstitution;
@@ -56,6 +57,9 @@ class DelegationControllerTest {
 
     @Mock
     private DelegationService delegationService;
+
+    @Mock
+    private InstitutionService institutionService;
 
     private final InstitutionUpdateMapper institutionUpdateMapper = new InstitutionUpdateMapperImpl();
     private final OnboardingResourceMapper onboardingResourceMapper = new OnboardingResourceMapperImpl(institutionUpdateMapper);
@@ -446,6 +450,10 @@ class DelegationControllerTest {
         delInstWithOnboarding.setInstitution(instWithOnboarding);
 
         when(delegationService.getDelegators(anyString(), anyString(), any(), anyLong(), anyInt())).thenReturn(List.of(delInst, delInstWithOnboarding));
+        doAnswer(invocation -> {
+            instWithOnboarding.setDelegation(true);
+            return null;
+        }).when(institutionService).computeDelegationFlag(List.of(inst, instWithOnboarding));
         MockHttpServletRequestBuilder requestBuilder = MockMvcRequestBuilders
                 .get("/delegations/delegators/institutionId?productId=prod-test&type=EA&cursor=123&size=10");
         MvcResult result =  MockMvcBuilders.standaloneSetup(delegationController)
@@ -472,6 +480,8 @@ class DelegationControllerTest {
         assertEquals("PA", response.get(1).getInstitution().getInstitutionType());
         assertEquals("origin-2", response.get(1).getInstitution().getOrigin());
         assertEquals("origin-id-2", response.get(1).getInstitution().getOriginId());
+        assertFalse(response.get(0).getInstitution().isDelegation());
+        assertTrue(response.get(1).getInstitution().isDelegation());
     }
 
     @Test
@@ -525,6 +535,7 @@ class DelegationControllerTest {
         final List<DelegationInstitutionResponse> response = objectMapper.readValue(result.getResponse().getContentAsString(), new TypeReference<>() {});
         assertEquals(2, response.size());
         verify(delegationService).getDelegates("institutionId", "prod-test-x", DelegationType.EA, 123L, 10);
+        verify(institutionService).computeDelegationFlag(List.of(inst, instWithOnboarding));
 
         assertEquals(0L, response.get(0).getId());
         assertEquals("456", response.get(0).getDelegationId());
