@@ -88,6 +88,8 @@ Generated clients from spec copies in `apps/onboarding-functions/src/main/openap
 
 Callers: [onboarding-ms](onboarding-ms.md), [onboarding-bff](onboarding-bff.md), [onboarding-cdc](onboarding-cdc.md) and APIM ([FN_VPN requirements](../specs/FN_VPN/REQUIREMENTS.md)).
 
+Outbound calls of the generated clients carry `X-Tenant-Id` and a service token issued by [Auth](auth.md) for the execution tenant: `AuthenticationPropagationHeadersFactory` requests it from the tenant's M2M proxy (`POST /token/service`, `{"tenantId":"<T>"}`) with `MachineTokenClient` of `selfcare-sdk-m2m`, which caches it per tenant. Tokens are acquired only in activities and HTTP triggers (never in orchestrators, inputs or Durable history); an Auth/proxy failure fails the activity, which is retried by the Durable retry policy.
+
 ## Configuration
 
 From `apps/onboarding-functions/src/main/resources/application.properties`, `apps/onboarding-functions/README.md` and `infra/resources/onboarding-functions/*`:
@@ -96,7 +98,7 @@ From `apps/onboarding-functions/src/main/resources/application.properties`, `app
 |---|---|
 | Tenant / JWT | `TENANT_REGISTRY_JSON` (`selfcare-sdk-tenant`: JWT key, session audience, contracts storage, validated at startup), `TENANT_SUPPORTED_TENANTS`, `SELFCARE_TENANT_STRICT_DATA_ISOLATION`, `JWT_PUBLIC_KEY_<T>` (referenced by the registry), `JWT_ALLOWED_ISSUERS`, `JWT_DEFAULT_TENANT`, `JWT_TENANT_CLAIM_REQUIRED` |
 | Service-token validation | audience from `TENANT_REGISTRY_JSON` `jwt.session.audience`, `SERVICE_TOKEN_ENFORCE` (default `false`), `JWT_LEGACY_SERVICE_TOKEN_ENABLED` (default `true`); function allowlist: `onboarding-functions.jwt.validation.service-allowed-operations` |
-| Token issuing | `JWT_TOKEN_PRIVATE_KEY`, `JWT_TOKEN_KID`, `JWT_TOKEN_ISSUER`, `JWT_TOKEN_DURATION` (audience from the registry `jwt.session.audience`) |
+| Outbound service tokens | `M2M_TOKEN_ENDPOINT` (M2M proxy of the tenant, from the `m2m_proxy_endpoint` output of the auth stack), `M2M_ALLOW_INSECURE_HTTP=true`; tokens from Auth via `selfcare-sdk-m2m`, no local signing key |
 | Mongo / clients | `MONGODB_CONNECTION_URI`, `MS_CORE_URL`, `MS_USER_URL`, `MS_DOCUMENT_URL`, `MS_PRODUCT_URL`, `MS_PARTY_REGISTRY_URL`, `USER_REGISTRY_URL`, `USER_REGISTRY_API_KEY` |
 | Storage | `BLOB_STORAGE_ACCOUNT_NAME_PRODUCT`, `BLOB_STORAGE_MANAGED_IDENTITY_CLIENT_ID_PRODUCT`, `STORAGE_CONTAINER_PRODUCT`, `BLOB_STORAGE_MANAGED_IDENTITY_CLIENT_ID_CONTRACT_<T>` (referenced by the registry contracts storage) |
 | Notifications | `EVENT_HUB_BASE_PATH`, `STANDARD_TOPIC_NAME`, `SAP_TOPIC_NAME`, `FD_TOPIC_NAME`, `*_SHARED_ACCESS_KEY_NAME`, `EVENTHUB_SC_CONTRACTS_*_WO_KEY_LC`, `STANDARD_NOTIFICATION_RELATED_DOCUMENTS_ENABLED`, `MINUTES_THRESHOLD_FOR_UPDATE_NOTIFICATION`, `WEBHOOK_BASE_PATH` |

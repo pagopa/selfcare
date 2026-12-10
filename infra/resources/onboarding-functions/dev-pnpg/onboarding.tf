@@ -124,12 +124,12 @@ locals {
       "STANDARD_NOTIFICATION_RELATED_DOCUMENTS_ENABLED"    = "false"
       "MINUTES_THRESHOLD_FOR_UPDATE_NOTIFICATION"          = "5"
       "EMAIL_SERVICE_AVAILABLE"                            = "FALSE"
-      "JWT_TOKEN_ISSUER"                                   = "SPID"
-      "JWT_TOKEN_PRIVATE_KEY"                              = "@Microsoft.KeyVault(SecretUri=https://selc-d-pnpg-kv.vault.azure.net/secrets/jwt-private-key/)"
-      "JWT_PUBLIC_KEY_PNPG"                                = "@Microsoft.KeyVault(SecretUri=https://selc-d-pnpg-kv.vault.azure.net/secrets/jwt-public-key/)"
-      "JWT_TOKEN_KID"                                      = "@Microsoft.KeyVault(SecretUri=https://selc-d-pnpg-kv.vault.azure.net/secrets/jwt-kid/)"
-      "TENANT_SUPPORTED_TENANTS"                           = "PNPG"
-      "JWT_DEFAULT_TENANT"                                 = "PNPG"
+      # service tokens issued by Auth through the M2M proxy of the tenant
+      "M2M_TOKEN_ENDPOINT"       = data.terraform_remote_state.auth.outputs.m2m_proxy_endpoint
+      "M2M_ALLOW_INSECURE_HTTP"  = "true"
+      "JWT_PUBLIC_KEY_PNPG"      = "@Microsoft.KeyVault(SecretUri=https://selc-d-pnpg-kv.vault.azure.net/secrets/jwt-public-key/)"
+      "TENANT_SUPPORTED_TENANTS" = "PNPG"
+      "JWT_DEFAULT_TENANT"       = "PNPG"
     }
   }
 }
@@ -137,6 +137,17 @@ locals {
 ###############################################################################
 # DATA SOURCES
 ###############################################################################
+data "terraform_remote_state" "auth" {
+  backend = "azurerm"
+  config = {
+    resource_group_name  = "io-infra-rg"
+    storage_account_name = "selcdstinfraterraform"
+    container_name       = "azurermstate"
+    key                  = "selc.infra.resources.auth.dev-pnpg.tfstate"
+    use_azuread_auth     = true
+  }
+}
+
 data "azurerm_storage_account" "product_storage" {
   name                = "selc${module.local.config.env_short}${module.local.config.location_short}${module.local.config.domain}checkoutst01"
   resource_group_name = "selc-${module.local.config.env_short}-${module.local.config.location_short}-${module.local.config.domain}-checkout-fe-rg"
