@@ -2729,6 +2729,10 @@
           },
           "legalForm": {
             "type": "string"
+          },
+          "contractProgressive": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
