@@ -1261,7 +1261,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/DelegationResponse"
+                  "$ref" : "#/components/schemas/DelegationCreationResponse"
                 }
               }
             }
@@ -1323,7 +1323,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/DelegationResponse"
+                  "$ref" : "#/components/schemas/DelegationCreationResponse"
                 }
               }
             }
@@ -3914,15 +3914,15 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "PT", "AOO", "EA" ]
+            "enum" : [ "PT", "AOO", "EA", "MEMBERSHIP", "RECIPIENT" ]
           },
           "institutionFromRootName" : {
             "type" : "string"
           }
         }
       },
-      "DelegationResponse" : {
-        "title" : "DelegationResponse",
+      "DelegationCreationResponse" : {
+        "title" : "DelegationCreationResponse",
         "required" : [ "brokerId", "id", "institutionId", "institutionName", "productId", "type" ],
         "type" : "object",
         "properties" : {
@@ -3940,7 +3940,7 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "PT", "AOO", "EA" ]
+            "enum" : [ "PT", "AOO", "EA", "MEMBERSHIP", "RECIPIENT" ]
           },
           "productId" : {
             "type" : "string"
@@ -4002,7 +4002,7 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "PT", "AOO", "EA" ]
+            "enum" : [ "PT", "AOO", "EA", "MEMBERSHIP", "RECIPIENT" ]
           },
           "fromSubunitCode" : {
             "type" : "string"
@@ -4117,6 +4117,65 @@
           },
           "originId" : {
             "type" : "string"
+          }
+        }
+      },
+      "DelegationResponse" : {
+        "title" : "DelegationResponse",
+        "required" : [ "brokerId", "id", "institutionId", "institutionName", "productId", "type" ],
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "institutionId" : {
+            "type" : "string"
+          },
+          "institutionName" : {
+            "type" : "string"
+          },
+          "institutionRootName" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "PT", "AOO", "EA" ]
+          },
+          "productId" : {
+            "type" : "string"
+          },
+          "taxCode" : {
+            "type" : "string"
+          },
+          "institutionType" : {
+            "type" : "string"
+          },
+          "brokerId" : {
+            "type" : "string"
+          },
+          "brokerTaxCode" : {
+            "type" : "string"
+          },
+          "brokerType" : {
+            "type" : "string"
+          },
+          "brokerName" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "ACTIVE", "DELETED" ]
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "isTest" : {
+            "type" : "boolean"
           }
         }
       },

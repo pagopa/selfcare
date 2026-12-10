@@ -17,6 +17,12 @@ public interface DelegationConnector {
 
     boolean checkIfExistsWithStatus(Delegation delegation, DelegationState status);
 
+    /**
+     * Returns true if the delegator ({@code from}) of the given delegation has an ACTIVE delegation with the same
+     * product and type towards an institution other than the given {@code to}.
+     */
+    boolean checkIfActiveExistsToAnotherInstitution(Delegation delegation);
+
     List<Delegation> find(String from, String to, String productId, String search, String taxCode, Order order, Integer page, Integer size);
 
     DelegationWithPagination findFromDate(OffsetDateTime fromDate, Long page, Long size);

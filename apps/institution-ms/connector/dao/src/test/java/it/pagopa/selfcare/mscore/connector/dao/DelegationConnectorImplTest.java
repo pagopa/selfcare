@@ -160,6 +160,27 @@ class DelegationConnectorImplTest {
     }
 
     @Test
+    void checkIfActiveExistsToAnotherInstitution() {
+        Delegation delegation = new Delegation();
+        delegation.setFrom("from");
+        delegation.setTo("to");
+        delegation.setProductId("prod");
+        delegation.setType(DelegationType.MEMBERSHIP);
+        when(mongoTemplate.exists(any(org.springframework.data.mongodb.core.query.Query.class), eq(DelegationEntity.class)))
+                .thenReturn(true);
+
+        assertTrue(delegationConnectorImpl.checkIfActiveExistsToAnotherInstitution(delegation));
+
+        verify(mongoTemplate).exists(queryCaptor.capture(), eq(DelegationEntity.class));
+        Document criteria = queryCaptor.getValue().getQueryObject();
+        assertEquals("from", criteria.getString("from"));
+        assertEquals(new Document("$ne", "to"), criteria.get("to"));
+        assertEquals("prod", criteria.getString("productId"));
+        assertEquals(DelegationType.MEMBERSHIP, criteria.get("type"));
+        assertEquals(DelegationState.ACTIVE, criteria.get("status"));
+    }
+
+    @Test
     void find_shouldGetData() {
         DelegationEntity delegationEntity = new DelegationEntity();
         delegationEntity.setId("id");
