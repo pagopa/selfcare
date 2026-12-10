@@ -55,6 +55,7 @@ public class ActivityName {
   public static final String TRIGGER_BUILD_ATTACHMENTS_AND_SAVE_TOKENS = "TriggerBuildAttachmentsAndSaveTokens";
   public static final String GET_LATEST_DOCUMENT_ACTIVITY = "GetLatestDocument";
   public static final String GET_SIGNING_CONFIGURATION_ACTIVITY = "GetSigningConfiguration";
+  public static final String GET_ATTACHMENT_TEMPLATES_ACTIVITY = "GetAttachmentTemplates";
   public static final String GET_MANAGING_INSTITUTION_ACTIVITY = "GetManagingInstitution";
   public static final String GET_USER_EMAIL_UUID_ACTIVITY = "GetUserEmailUuid";
   public static final String GET_ONBOARDING_ACTIVITY = "GetOnboarding";
