@@ -197,6 +197,11 @@ public class DelegationSteps {
         Assertions.assertNull(delegation.getClosedAt());
     }
 
+    @And("There is no delegation from institution {string} to institution {string} on db")
+    public void checkNoDelegation(String institutionFromId, String institutionToId) {
+        Assertions.assertFalse(mongoTemplate.exists(new Query(Criteria.where("from").is(institutionFromId).and("to").is(institutionToId)), DelegationEntity.class));
+    }
+
     @And("The delegation from institution {string} to institution {string} for product {string} was saved to db successfully")
     public void checkCreatedDelegation(String institutionFromId, String institutionToId, String productId) {
         final InstitutionEntity fromInstitution = institutionRepository.findById(institutionFromId).orElseThrow();
