@@ -28,6 +28,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.WebApplicationException;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.bson.Document;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
@@ -64,8 +65,9 @@ public class OnboardingValidationHelper {
      */
     private static final Set<InstitutionType> RECIPIENT_CODE_EXEMPT_INSTITUTION_TYPES =
             EnumSet.of(InstitutionType.PT);
+  private static final String MATRIX_LOG_CONTEXT = "ProductId: {}, TaxCode: {}, Candidate Type: {}, Active Types: {}";
 
-    @Inject
+  @Inject
     it.pagopa.selfcare.onboarding.service.ProductService productService;
 
     @RestClient
@@ -148,7 +150,7 @@ public class OnboardingValidationHelper {
     String productId = product.getProductId();
     return ensureProductAllowed(institution.getTaxCode(), institution.getSubunitCode(), product)
             .chain(allowedProduct -> findCompletedOnboardings(institution, productId)
-              .chain(onboardings -> isBlockedByActiveOnboardings(onboardings, institution.getInstitutionType(), product) ?
+              .chain(onboardings -> isBlockedByActiveOnboardings(onboardings, institution.getInstitutionType(), product, institution.getTaxCode()) ?
                 Uni.createFrom().failure(createProductAlreadyOnboardedException(product, institution))
                 : Uni.createFrom().voidItem()
                 )
@@ -580,12 +582,14 @@ public class OnboardingValidationHelper {
      * @return {@code true} when at least one existing onboarding blocks the candidate
      */
     private boolean isBlockedByActiveOnboardings(List<OnboardingResponse> onboardings,
-                                                  InstitutionType candidate, ProductResponse product) {
-        List<String> activeTypes = onboardings.stream()
-                .map(r -> Optional.ofNullable(r.getInstitution()).map(InstitutionResponse::getInstitutionType).orElse(null))
-                .toList();
-        String candidateType = Optional.ofNullable(candidate).map(Enum::name).orElse(null);
-        return InstitutionTypeCompatibility.of(product).isBlockedBy(activeTypes, candidateType);
+                                                 InstitutionType candidate, ProductResponse product, String institutionTaxCode) {
+      List<String> activeTypes = onboardings.stream()
+        .map(r -> Optional.ofNullable(r.getInstitution()).map(InstitutionResponse::getInstitutionType).orElse(null))
+        .toList();
+      String candidateType = Optional.ofNullable(candidate).map(Enum::name).orElse(null);
+      boolean blockedBy = InstitutionTypeCompatibility.of(product).isBlockedBy(activeTypes, candidateType);
+      log.info("Compatibility matrix check, blocked : {}; " + MATRIX_LOG_CONTEXT, blockedBy, product.getProductId(), institutionTaxCode, candidateType, activeTypes);
+      return blockedBy;
     }
 
     /**
