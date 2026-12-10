@@ -103,7 +103,7 @@ class ContractDelegationServiceImplTest {
   @Test
   void processDelegation_missingTo_throwsInvalidRequest() {
     DelegationNotification delegation =
-        delegation(DelegationNotification.TYPE_PSP_MEMBERSHIP, "ACTIVE");
+        delegation(DelegationNotification.TYPE_MEMBERSHIP, "ACTIVE");
     delegation.setTo(" ");
 
     assertThrows(InvalidRequestException.class, () -> service.processDelegation(delegation));
@@ -117,7 +117,7 @@ class ContractDelegationServiceImplTest {
     when(repository.findByProductIdAndContractId(PRODUCT_ID, FROM_CONTRACT))
         .thenReturn(Uni.createFrom().nullItem());
     DelegationNotification delegation =
-        delegation(DelegationNotification.TYPE_PSP_MEMBERSHIP, "ACTIVE");
+        delegation(DelegationNotification.TYPE_MEMBERSHIP, "ACTIVE");
 
     ContractDelegationResponse response = await(service.processDelegation(delegation));
 
@@ -149,7 +149,7 @@ class ContractDelegationServiceImplTest {
     when(repository.findByProductIdAndContractId(PRODUCT_ID, FROM_CONTRACT))
         .thenReturn(Uni.createFrom().item(existing));
     DelegationNotification delegation =
-        delegation(DelegationNotification.TYPE_PSP_RECIPIENT, "ACTIVE");
+        delegation(DelegationNotification.TYPE_RECIPIENT, "ACTIVE");
 
     ContractDelegationResponse response = await(service.processDelegation(delegation));
 
@@ -175,7 +175,7 @@ class ContractDelegationServiceImplTest {
     ContractDelegationResponse response =
         await(
             service.processDelegation(
-                delegation(DelegationNotification.TYPE_PSP_RECIPIENT, "ACTIVE")));
+                delegation(DelegationNotification.TYPE_RECIPIENT, "ACTIVE")));
 
     assertNotNull(response);
     verify(eventHubRestClient).sendMessage(any());
@@ -188,7 +188,7 @@ class ContractDelegationServiceImplTest {
 
     await(
         service.processDelegation(
-            delegation(DelegationNotification.TYPE_PSP_RECIPIENT, "ACTIVE")));
+            delegation(DelegationNotification.TYPE_RECIPIENT, "ACTIVE")));
 
     verify(eventHubRestClient).sendMessage(any());
     verify(webhookApi, never()).sendNotification(any());
@@ -202,7 +202,7 @@ class ContractDelegationServiceImplTest {
 
     Uni<ContractDelegationResponse> result =
         service.processDelegation(
-            delegation(DelegationNotification.TYPE_PSP_RECIPIENT, "ACTIVE"));
+            delegation(DelegationNotification.TYPE_RECIPIENT, "ACTIVE"));
 
     assertThrows(RuntimeException.class, () -> await(result));
     verify(webhookApi, never()).sendNotification(any());
@@ -215,7 +215,7 @@ class ContractDelegationServiceImplTest {
     ContractDelegationResponse response =
         await(
             service.processDelegation(
-                delegation(DelegationNotification.TYPE_PSP_RECIPIENT, "DELETED")));
+                delegation(DelegationNotification.TYPE_RECIPIENT, "DELETED")));
 
     assertEquals(ContractStatus.DELETED, response.getRecipient().getStatus());
   }
@@ -231,7 +231,7 @@ class ContractDelegationServiceImplTest {
     ContractDelegationResponse response =
         await(
             service.processDelegation(
-                delegation(DelegationNotification.TYPE_PSP_MEMBERSHIP, "DELETED")));
+                delegation(DelegationNotification.TYPE_MEMBERSHIP, "DELETED")));
 
     assertEquals(ContractStatus.ACTIVE, response.getMembership().getStatus());
     verify(repository, never()).persistOrUpdate(any(ContractDelegation.class));
@@ -245,7 +245,7 @@ class ContractDelegationServiceImplTest {
 
     Uni<ContractDelegationResponse> result =
         service.processDelegation(
-            delegation(DelegationNotification.TYPE_PSP_MEMBERSHIP, "ACTIVE"));
+            delegation(DelegationNotification.TYPE_MEMBERSHIP, "ACTIVE"));
 
     assertThrows(ResourceNotFoundException.class, () -> await(result));
     verifyNoInteractions(repository);
@@ -261,7 +261,7 @@ class ContractDelegationServiceImplTest {
 
     Uni<ContractDelegationResponse> result =
         service.processDelegation(
-            delegation(DelegationNotification.TYPE_PSP_MEMBERSHIP, "ACTIVE"));
+            delegation(DelegationNotification.TYPE_MEMBERSHIP, "ACTIVE"));
 
     assertThrows(ResourceNotFoundException.class, () -> await(result));
   }
@@ -282,7 +282,7 @@ class ContractDelegationServiceImplTest {
     ContractDelegationResponse response =
         await(
             service.processDelegation(
-                delegation(DelegationNotification.TYPE_PSP_MEMBERSHIP, "ACTIVE")));
+                delegation(DelegationNotification.TYPE_MEMBERSHIP, "ACTIVE")));
 
     assertEquals(FROM_CONTRACT, response.getContract().getId());
     assertEquals(ACTIVATED_AT.toInstant(), response.getContract().getDate());

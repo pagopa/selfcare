@@ -14,8 +14,8 @@ import lombok.NoArgsConstructor;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class DelegationNotification {
 
-  public static final String TYPE_PSP_MEMBERSHIP = "PSP_MEMBERSHIP";
-  public static final String TYPE_PSP_RECIPIENT = "PSP_RECIPIENT";
+  public static final String TYPE_MEMBERSHIP = "MEMBERSHIP";
+  public static final String TYPE_RECIPIENT = "RECIPIENT";
   public static final String STATUS_DELETED = "DELETED";
 
   private String id;

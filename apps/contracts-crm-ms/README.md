@@ -4,7 +4,7 @@ Quarkus microservice that builds the **PSP contract delegations** for the CRM an
 on the `SC-ContractsCRMDelegations` topic (Jira SELC-9603).
 
 It receives the `SC-Delegations` notifications delivered by the SelfCare webhook (`apps/webhook`)
-and handles only delegations of type `PSP_MEMBERSHIP` and `PSP_RECIPIENT`; other types are
+and handles only delegations of type `MEMBERSHIP` and `RECIPIENT`; other types are
 acknowledged with `204 No Content`.
 
 ## Flow
@@ -16,7 +16,7 @@ For each PSP delegation (`from` = delegating PSP, `to` = delegated PSP):
    (the most recent onboarding with a contract id is used);
 2. looks for the contract delegation by `productId` + `contract.id` (contract of `from`) in the
    `contractDelegations` collection of the `selcContractsCrm` database and creates it if missing;
-3. sets `membership` (`PSP_MEMBERSHIP`) or `recipient` (`PSP_RECIPIENT`) with the `to`
+3. sets `membership` (`MEMBERSHIP`) or `recipient` (`RECIPIENT`) with the `to`
    institution and contract, the delegation date and status (`ACTIVE` / `DELETED`); a delegation
    older than the stored one is ignored;
 4. when both `membership` and `recipient` are set, sends the contract delegation to the

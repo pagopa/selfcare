@@ -132,7 +132,7 @@ public class ContractDelegationServiceImpl implements ContractDelegationService 
       DelegationNotification delegation,
       InstitutionContract fromContract,
       InstitutionContract toContract) {
-    boolean membership = DelegationNotification.TYPE_PSP_MEMBERSHIP.equals(delegation.getType());
+    boolean membership = DelegationNotification.TYPE_MEMBERSHIP.equals(delegation.getType());
     InstitutionContract current =
         membership ? contractDelegation.getMembership() : contractDelegation.getRecipient();
     toContract.setDate(delegationDate(delegation));
@@ -268,8 +268,8 @@ public class ContractDelegationServiceImpl implements ContractDelegationService 
   }
 
   private static boolean isPspDelegation(DelegationNotification delegation) {
-    return DelegationNotification.TYPE_PSP_MEMBERSHIP.equals(delegation.getType())
-        || DelegationNotification.TYPE_PSP_RECIPIENT.equals(delegation.getType());
+    return DelegationNotification.TYPE_MEMBERSHIP.equals(delegation.getType())
+        || DelegationNotification.TYPE_RECIPIENT.equals(delegation.getType());
   }
 
   private static void validate(DelegationNotification delegation) {

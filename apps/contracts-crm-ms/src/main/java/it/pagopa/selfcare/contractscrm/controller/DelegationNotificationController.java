@@ -43,8 +43,8 @@ public class DelegationNotificationController {
   @Operation(
       summary = "Receive a delegation notification",
       description =
-          "Receives an SC-Delegations notification from webhook-ms. PSP_MEMBERSHIP and"
-              + " PSP_RECIPIENT delegations update the contract delegation of the delegating PSP,"
+          "Receives an SC-Delegations notification from webhook-ms. MEMBERSHIP and"
+              + " RECIPIENT delegations update the contract delegation of the delegating PSP,"
               + " which is published on SC-ContractsCRMDelegations once both membership and"
               + " recipient are known. Other delegation types are ignored.")
   @APIResponses({
