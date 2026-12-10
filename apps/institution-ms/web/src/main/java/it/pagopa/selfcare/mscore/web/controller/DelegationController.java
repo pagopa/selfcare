@@ -55,7 +55,7 @@ public class DelegationController {
      *
      * @param delegation DelegationRequest
      * @return InstitutionResponse
-     * * Code: 201, Message: successful operation, DataType: DelegationResponse
+     * * Code: 201, Message: successful operation, DataType: DelegationCreationResponse
      * * Code: 400, Message: Bad Request, DataType: Problem
      * * Code: 409, Message: Conflict, DataType: Problem
      */
@@ -63,10 +63,10 @@ public class DelegationController {
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "${swagger.mscore.delegation.create}", description = "${swagger.mscore.delegation.create}")
     @PostMapping(produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<DelegationResponse> createDelegation(@RequestBody @Valid DelegationRequest delegation) {
+    public ResponseEntity<DelegationCreationResponse> createDelegation(@RequestBody @Valid DelegationRequest delegation) {
         CustomExceptionMessage.setCustomMessage(GenericError.CREATE_DELEGATION_ERROR);
         Delegation saved = delegationService.createDelegation(delegationMapper.toDelegation(delegation));
-        return ResponseEntity.status(HttpStatus.CREATED).body(delegationMapper.toDelegationResponse(saved));
+        return ResponseEntity.status(HttpStatus.CREATED).body(delegationMapper.toDelegationCreationResponse(saved));
     }
 
 
@@ -75,7 +75,7 @@ public class DelegationController {
      *
      * @param delegation DelegationRequest
      * @return InstitutionResponse
-     * * Code: 201, Message: successful operation, DataType: DelegationResponse
+     * * Code: 201, Message: successful operation, DataType: DelegationCreationResponse
      * * Code: 400, Message: Bad Request, DataType: Problem
      * * Code: 409, Message: Conflict, DataType: Problem
      */
@@ -84,10 +84,10 @@ public class DelegationController {
     @PostMapping(value = "/from-taxcode", produces = MediaType.APPLICATION_JSON_VALUE)
     @Tag(name = "Delegation")
     @Tag(name = "internal-v1")
-    public ResponseEntity<DelegationResponse> createDelegationFromInstitutionsTaxCode(@RequestBody @Valid DelegationRequestFromTaxcode delegation) {
+    public ResponseEntity<DelegationCreationResponse> createDelegationFromInstitutionsTaxCode(@RequestBody @Valid DelegationRequestFromTaxcode delegation) {
         CustomExceptionMessage.setCustomMessage(GenericError.CREATE_DELEGATION_ERROR);
         Delegation saved = delegationService.createDelegationFromInstitutionsTaxCode(delegationMapper.toDelegation(delegation));
-        return ResponseEntity.status(HttpStatus.CREATED).body(delegationMapper.toDelegationResponse(saved));
+        return ResponseEntity.status(HttpStatus.CREATED).body(delegationMapper.toDelegationCreationResponse(saved));
     }
 
 

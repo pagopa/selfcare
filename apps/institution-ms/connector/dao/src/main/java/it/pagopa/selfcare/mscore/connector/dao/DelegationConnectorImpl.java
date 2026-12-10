@@ -76,6 +76,16 @@ public class DelegationConnectorImpl implements DelegationConnector {
         return !repository.find(query, DelegationEntity.class).isEmpty();
     }
 
+    @Override
+    public boolean checkIfActiveExistsToAnotherInstitution(Delegation delegation) {
+        Query query = Query.query(Criteria.where(DelegationEntity.Fields.from.name()).is(delegation.getFrom())
+                .and(DelegationEntity.Fields.to.name()).ne(delegation.getTo())
+                .and(DelegationEntity.Fields.productId.name()).is(delegation.getProductId())
+                .and(DelegationEntity.Fields.type.name()).is(delegation.getType())
+                .and(DelegationEntity.Fields.status.name()).is(DelegationState.ACTIVE));
+        return mongoTemplate.exists(query, DelegationEntity.class);
+    }
+
     private List<Criteria> getCriterias(String from, String to, String productId, String search, String taxCode) {
         List<Criteria> criterias = new ArrayList<>();
 
