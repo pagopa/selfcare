@@ -3326,6 +3326,9 @@ class OnboardingServiceDefaultTest {
         Onboarding referencedOnboarding = createDummyOnboarding();
         referencedOnboarding.getInstitution().setId(institutionId);
         referencedOnboarding.getInstitution().setDigitalAddress("old@pec.it");
+        referencedOnboarding.getInstitution().setAddress("Old address");
+        referencedOnboarding.getInstitution().setCity("Old city");
+        referencedOnboarding.getInstitution().setZipCode("00100");
         PanacheMock.mock(Onboarding.class);
         ReactivePanacheQuery query = Mockito.mock(ReactivePanacheQuery.class);
         when(query.stream()).thenReturn(Multi.createFrom().item(referencedOnboarding));
@@ -3343,22 +3346,63 @@ class OnboardingServiceDefaultTest {
     }
 
     private static String persistedDigitalAddress() {
+        return persistedInstitution().getDigitalAddress();
+    }
+
+    private static Institution persistedInstitution() {
         ArgumentCaptor<Onboarding> persisted = ArgumentCaptor.forClass(Onboarding.class);
         PanacheMock.verify(Onboarding.class).persist(persisted.capture(), any());
-        return persisted.getValue().getInstitution().getDigitalAddress();
+        return persisted.getValue().getInstitution();
     }
 
     @Test
     @RunOnVertxContext
-    void onboardingUsers_refreshesDigitalAddressFromInstitution(UniAsserter asserter) {
+    void onboardingUsers_refreshesInstitutionData(UniAsserter asserter) {
         OnboardingUserRequest request = prepareOnboardingUsersWithReferencedInstitution(asserter, "institutionId");
+        org.openapi.quarkus.core_json.model.InstitutionResponse current = institutionResponseWithPec("new@pec.it");
+        current.setAddress("New address");
+        current.setCity("New city");
+        current.setId("differentId");
+        current.setTaxCode("differentTaxCode");
+        current.setInstitutionType("PSP");
+        current.setSubunitCode("differentSubunit");
+        org.openapi.quarkus.core_json.model.GeoTaxonomies taxonomy = new org.openapi.quarkus.core_json.model.GeoTaxonomies();
+        taxonomy.setCode("001001");
+        taxonomy.setDesc("New territory");
+        current.setGeographicTaxonomies(List.of(taxonomy));
         asserter.execute(() -> when(coreInstitutionApi.retrieveInstitutionByIdUsingGET("institutionId", null))
-                .thenReturn(Uni.createFrom().item(institutionResponseWithPec("new@pec.it"))));
+                .thenReturn(Uni.createFrom().item(current)));
 
         asserter.assertThat(() -> onboardingService.onboardingUsers(request, "userId", WorkflowType.USERS), response -> {
             assertNotNull(response);
-            assertEquals("new@pec.it", persistedDigitalAddress());
+            Institution institution = persistedInstitution();
+            assertEquals("new@pec.it", institution.getDigitalAddress());
+            assertEquals("New address", institution.getAddress());
+            assertEquals("New city", institution.getCity());
+            assertEquals("00100", institution.getZipCode());
+            assertEquals("institutionId", institution.getId());
+            assertEquals("taxCode", institution.getTaxCode());
+            assertEquals(PA, institution.getInstitutionType());
+            assertEquals("subunitCode", institution.getSubunitCode());
+            assertEquals(Origin.IPA, institution.getOrigin());
+            assertEquals("001001", institution.getGeographicTaxonomies().get(0).getCode());
+            assertEquals("New territory", institution.getGeographicTaxonomies().get(0).getDesc());
             verify(coreInstitutionApi).retrieveInstitutionByIdUsingGET("institutionId", null);
+        });
+    }
+
+    @Test
+    @RunOnVertxContext
+    void onboardingUsersEa_refreshesInstitutionData(UniAsserter asserter) {
+        OnboardingUserRequest request = prepareOnboardingUsersWithReferencedInstitution(asserter, "institutionId");
+        org.openapi.quarkus.core_json.model.InstitutionResponse current = institutionResponseWithPec("new@pec.it");
+        current.setAddress("New address");
+        asserter.execute(() -> when(coreInstitutionApi.retrieveInstitutionByIdUsingGET("institutionId", null))
+                .thenReturn(Uni.createFrom().item(current)));
+
+        asserter.assertThat(() -> onboardingService.onboardingUsers(request, "userId", WorkflowType.USERS_EA), response -> {
+            assertNotNull(response);
+            assertEquals("New address", persistedInstitution().getAddress());
         });
     }
 
@@ -3371,20 +3415,30 @@ class OnboardingServiceDefaultTest {
 
         asserter.assertThat(() -> onboardingService.onboardingUsers(request, "userId", WorkflowType.USERS), response -> {
             assertNotNull(response);
-            assertEquals("old@pec.it", persistedDigitalAddress());
+            Institution institution = persistedInstitution();
+            assertEquals("old@pec.it", institution.getDigitalAddress());
+            assertEquals("Old address", institution.getAddress());
+            assertEquals("Old city", institution.getCity());
         });
     }
 
     @Test
     @RunOnVertxContext
-    void onboardingUsers_keepsDigitalAddressWhenInstitutionPecIsBlank(UniAsserter asserter) {
+    void onboardingUsers_keepsInheritedDataWhenCurrentValuesAreBlankOrNull(UniAsserter asserter) {
         OnboardingUserRequest request = prepareOnboardingUsersWithReferencedInstitution(asserter, "institutionId");
+        org.openapi.quarkus.core_json.model.InstitutionResponse current = institutionResponseWithPec(" ");
+        current.setAddress(" ");
+        current.setGeographicTaxonomies(List.of());
         asserter.execute(() -> when(coreInstitutionApi.retrieveInstitutionByIdUsingGET("institutionId", null))
-                .thenReturn(Uni.createFrom().item(institutionResponseWithPec(" "))));
+                .thenReturn(Uni.createFrom().item(current)));
 
         asserter.assertThat(() -> onboardingService.onboardingUsers(request, "userId", WorkflowType.USERS), response -> {
             assertNotNull(response);
-            assertEquals("old@pec.it", persistedDigitalAddress());
+            Institution institution = persistedInstitution();
+            assertEquals("old@pec.it", institution.getDigitalAddress());
+            assertEquals("Old address", institution.getAddress());
+            assertEquals("Old city", institution.getCity());
+            assertEquals("00100", institution.getZipCode());
         });
     }
 
@@ -3402,7 +3456,7 @@ class OnboardingServiceDefaultTest {
 
     @Test
     @RunOnVertxContext
-    void onboardingContractUpdate_refreshesDigitalAddressFromInstitution(UniAsserter asserter) {
+    void onboardingContractUpdate_refreshesInstitutionData(UniAsserter asserter) {
         OnboardingContractUpdateRequest request = new OnboardingContractUpdateRequest();
         request.setProductId(PROD_INTEROP.getValue());
         request.setUsers(List.of(manager));
@@ -3419,6 +3473,7 @@ class OnboardingServiceDefaultTest {
         referencedOnboarding.setContractUpdateRequired(true);
         referencedOnboarding.getInstitution().setId("institutionId");
         referencedOnboarding.getInstitution().setDigitalAddress("old@pec.it");
+        assertNull(referencedOnboarding.getInstitution().getAddress());
         PanacheMock.mock(Onboarding.class);
         ReactivePanacheQuery query = Mockito.mock(ReactivePanacheQuery.class);
         when(query.stream()).thenReturn(Multi.createFrom().item(referencedOnboarding));
@@ -3426,12 +3481,20 @@ class OnboardingServiceDefaultTest {
 
         asserter.execute(() -> when(userRegistryApi.updateUsingPATCH(any(), any()))
                 .thenReturn(Uni.createFrom().item(Response.noContent().build())));
+        org.openapi.quarkus.core_json.model.InstitutionResponse current = institutionResponseWithPec("new@pec.it");
+        current.setAddress("New address");
+        current.setCity("New city");
+        current.setZipCode("00100");
         asserter.execute(() -> when(coreInstitutionApi.retrieveInstitutionByIdUsingGET("institutionId", null))
-                .thenReturn(Uni.createFrom().item(institutionResponseWithPec("new@pec.it"))));
+                .thenReturn(Uni.createFrom().item(current)));
 
         asserter.assertThat(() -> onboardingService.onboardingContractUpdate(request, "userId"), response -> {
             assertNotNull(response);
-            assertEquals("new@pec.it", persistedDigitalAddress());
+            Institution institution = persistedInstitution();
+            assertEquals("new@pec.it", institution.getDigitalAddress());
+            assertEquals("New address", institution.getAddress());
+            assertEquals("New city", institution.getCity());
+            assertEquals("00100", institution.getZipCode());
         });
     }
 

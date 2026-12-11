@@ -12,6 +12,7 @@ import it.pagopa.selfcare.onboarding.entity.Onboarding;
 import it.pagopa.selfcare.onboarding.entity.User;
 import it.pagopa.selfcare.onboarding.exception.InvalidRequestException;
 import it.pagopa.selfcare.onboarding.exception.ResourceNotFoundException;
+import it.pagopa.selfcare.onboarding.mapper.InstitutionMapper;
 import it.pagopa.selfcare.onboarding.repository.OnboardingRepository;
 import it.pagopa.selfcare.onboarding.service.OrchestrationService;
 import it.pagopa.selfcare.onboarding.service.ProductService;
@@ -21,6 +22,7 @@ import it.pagopa.selfcare.onboarding.util.SortEnum;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.util.*;
+import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
 import org.bson.Document;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
@@ -49,6 +51,9 @@ public class OnboardingPersistenceHelper {
     OnboardingRepository onboardingRepository;
     @Inject
     ProductService productService;
+
+    @Inject
+    InstitutionMapper institutionMapper;
 
     @RestClient
     @Inject
@@ -167,7 +172,7 @@ public class OnboardingPersistenceHelper {
                     }
                     if (inheritReferencedInstitution) {
                         inheritInstitutionFromReferenced(onboarding, prev);
-                        return refreshDigitalAddress(onboarding);
+                        return refreshInstitution(onboarding);
                     }
                     return Uni.createFrom().voidItem();
                 });
@@ -202,28 +207,51 @@ public class OnboardingPersistenceHelper {
     }
 
     /**
-     * Updates the inherited institution's PEC (digitalAddress) with its current value from institution-ms,
-     * which may have changed since the referenced onboarding.
-     * If the request fails or no PEC is available, the inherited value is retained.
+     * Refreshes the PEC and the institution's current data.
+     * Missing current values or a failed request leave the inherited data unchanged.
      */
-    private Uni<Void> refreshDigitalAddress(Onboarding onboarding) {
+    private Uni<Void> refreshInstitution(Onboarding onboarding) {
         Institution institution = onboarding.getInstitution();
         if (Objects.isNull(institution) || Objects.isNull(institution.getId())) {
             return Uni.createFrom().voidItem();
         }
         return Uni.createFrom().deferred(() -> institutionApi.retrieveInstitutionByIdUsingGET(institution.getId(), null))
                 .onItem().invoke(response -> {
-                    if (Objects.nonNull(response) && Objects.nonNull(response.getDigitalAddress())
-                            && !response.getDigitalAddress().isBlank()) {
-                        institution.setDigitalAddress(response.getDigitalAddress());
+                    if (Objects.nonNull(response)) {
+                        Institution current = institutionMapper.toEntity(response);
+                        updateIfNotBlank(current.getDescription(), institution::setDescription);
+                        updateIfNotBlank(current.getAddress(), institution::setAddress);
+                        updateIfNotBlank(current.getZipCode(), institution::setZipCode);
+                        updateIfNotBlank(current.getCity(), institution::setCity);
+                        updateIfNotBlank(current.getCounty(), institution::setCounty);
+                        updateIfNotBlank(current.getCountry(), institution::setCountry);
+                        updateIfNotBlank(current.getIstatCode(), institution::setIstatCode);
+                        updateIfNotBlank(current.getLegalForm(), institution::setLegalForm);
+                        updateIfNotBlank(current.getRea(), institution::setRea);
+                        updateIfNotBlank(current.getShareCapital(), institution::setShareCapital);
+                        updateIfNotBlank(current.getBusinessRegisterPlace(), institution::setBusinessRegisterPlace);
+                        updateIfNotBlank(current.getSupportEmail(), institution::setSupportEmail);
+                        updateIfNotBlank(current.getSupportPhone(), institution::setSupportPhone);
+                        updateIfNotBlank(current.getParentDescription(), institution::setParentDescription);
+                        if (Objects.nonNull(current.getGeographicTaxonomies())
+                                && !current.getGeographicTaxonomies().isEmpty()) {
+                            institution.setGeographicTaxonomies(current.getGeographicTaxonomies());
+                        }
+                        updateIfNotBlank(response.getDigitalAddress(), institution::setDigitalAddress);
                     }
                 })
                 .onFailure().recoverWithItem(throwable -> {
-                    log.warn("Unable to refresh digitalAddress for institution {}: {}",
+                    log.warn("Unable to refresh institution data for institution {}: {}",
                             institution.getId(), throwable.getMessage());
                     return null;
                 })
                 .replaceWithVoid();
+    }
+
+    private static void updateIfNotBlank(String value, Consumer<String> setter) {
+        if (Objects.nonNull(value) && !value.isBlank()) {
+            setter.accept(value);
+        }
     }
 
     // -------------------------------------------------------------------------
