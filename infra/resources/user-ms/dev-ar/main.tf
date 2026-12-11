@@ -109,7 +109,7 @@ locals {
   app_settings_user_ms = [
     {
       name  = "SERVICE_TOKEN_ENFORCE"
-      value = "false"
+      value = "true"
     },
     { name = "TENANT_SUPPORTED_TENANTS", value = local.tenant_id },
     { name = "TENANT_ENFORCEMENT_ENABLED", value = "true" },
