@@ -1,24 +1,37 @@
 package it.pagopa.selfcare.onboarding.client.auth;
 
+import it.pagopa.selfcare.m2m.MachineTokenClient;
 import it.pagopa.selfcare.onboarding.context.TenantContext;
-import it.pagopa.selfcare.onboarding.service.JwtSessionService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.core.MultivaluedMap;
 import java.util.List;
-import java.util.Objects;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.eclipse.microprofile.rest.client.ext.ClientHeadersFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+/**
+ * Adds to every outbound call the tenant of the current execution and a service token issued by
+ * Auth for that tenant (via the M2M proxy). The token is acquired here, inside the activity or
+ * HTTP trigger performing the call, and never stored in Durable inputs, outputs or history. A
+ * failure is rethrown so the activity fails and the Durable retry policy applies.
+ */
 @ApplicationScoped
 public class AuthenticationPropagationHeadersFactory implements ClientHeadersFactory {
 
-  private static final String USER_ID_HEADER = "user-uuid";
   private static final Logger LOGGER =
       LoggerFactory.getLogger(AuthenticationPropagationHeadersFactory.class);
+  private static final long TOKEN_TIMEOUT_SECONDS = 15;
 
-  @Inject JwtSessionService tokenService;
+  private final MachineTokenClient machineTokenClient;
+
+  @Inject
+  public AuthenticationPropagationHeadersFactory(MachineTokenClient machineTokenClient) {
+    this.machineTokenClient = machineTokenClient;
+  }
 
   @Override
   public MultivaluedMap<String, String> update(
@@ -29,23 +42,24 @@ public class AuthenticationPropagationHeadersFactory implements ClientHeadersFac
       tenant = TenantContext.currentTenant();
     }
     String resolvedTenant = TenantContext.resolve(tenant);
-    String bearerToken;
-    try (TenantContext.Scope ignored = TenantContext.open(resolvedTenant)) {
-      // If user is founded on PDV, a bearer token is created starting from it
-      if (!clientOutgoingHeaders.isEmpty() && clientOutgoingHeaders.containsKey(USER_ID_HEADER)) {
-        final String uuid = clientOutgoingHeaders.get(USER_ID_HEADER).get(0);
-        final String jwt = tokenService.createJwt(uuid);
-        bearerToken = Objects.nonNull(jwt) ? jwt : tokenService.createMachineJwt();
-      } else {
-        bearerToken = tokenService.createMachineJwt();
-      }
-      if (Objects.isNull(bearerToken) || bearerToken.isBlank()) {
-        throw new IllegalStateException("Unable to create tenant-bound bearer token");
-      }
-      clientOutgoingHeaders.put("Authorization", List.of("Bearer " + bearerToken));
-      clientOutgoingHeaders.put(TenantContext.TENANT_HEADER, List.of(resolvedTenant));
-      LOGGER.info("Propagating tenant={}", resolvedTenant);
-      return clientOutgoingHeaders;
+    clientOutgoingHeaders.put("Authorization", List.of("Bearer " + serviceToken(resolvedTenant)));
+    clientOutgoingHeaders.put(TenantContext.TENANT_HEADER, List.of(resolvedTenant));
+    LOGGER.info("Propagating tenant={}", resolvedTenant);
+    return clientOutgoingHeaders;
+  }
+
+  private String serviceToken(String tenant) {
+    try {
+      return machineTokenClient
+          .token(tenant)
+          .toCompletableFuture()
+          .get(TOKEN_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException("Interrupted while acquiring service token", e);
+    } catch (ExecutionException | TimeoutException e) {
+      throw new IllegalStateException(
+          "Unable to acquire service token for tenant " + tenant, e.getCause() != null ? e.getCause() : e);
     }
   }
 }
