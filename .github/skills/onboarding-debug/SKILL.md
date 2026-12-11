@@ -47,7 +47,10 @@ Use the Azure MCP server (read-only) or `az monitor log-analytics query`. Log An
 workspaces: `selc-d-law`, `selc-u-law`, `selc-p-law` (prod resource group `selc-p-monitor-rg`;
 confirm dev/uat with `az monitor log-analytics workspace list --subscription <DEV|UAT|PROD>-SelfCare`).
 Subscriptions: `DEV-SelfCare`, `UAT-SelfCare`, `PROD-SelfCare`.
-Functions apps: `selc-<env>-onboarding-fn` (AR), `selc-<env>-pnpg-onboarding-fn` (PNPG).
+Functions apps: `selc-<env>-onboarding-fn` (AR), `selc-<env>-pnpg-onboarding-fn` (PNPG; resource
+group `selc-p-pnpg-onboarding-fn-rg` in prod, App Insights component with the same name). In prod
+PNPG logs go to the same workspace `selc-p-law`: separate the tenants with `AppRoleName`
+(`...pnpg-onboarding-fn`) or the cloud role, not by workspace.
 
 Start narrow (time window + id) and widen:
 
@@ -72,8 +75,11 @@ Check `AppRoleName` values in the results instead of assuming them.
 
 ## 4. Data
 
-Use Compass with a connection string supplied by the user (never ask them to paste it in chat;
-read it from an env var if they have one). Database `selcOnboarding`, collection `onboardings`:
+Use the read-only Mongo MCP servers when available: `mongo-dev`, `mongo-uat`, `mongo-prod` (AR) and
+`mongo-pnpg-dev`, `mongo-pnpg-uat`, `mongo-pnpg-prod` (PNPG); pick the one matching environment
+and tenant, and only run find/aggregate reads. If they are not configured, fall back to Compass
+with a connection string supplied by the user (never ask them to paste it in chat; read it from
+an env var if they have one). Database `selcOnboarding`, collection `onboardings`:
 check `status`, `workflowType`, `tenantId`, `productId`, `institution.taxCode`, `createdAt`,
 `updatedAt`, `activatedAt`, `deletedAt`, plus matching `tokens` by `onboardingId`.
 Give the user the filter to run, e.g. `{ "_id": ObjectId("<id>") }` or `{ "institution.taxCode": "<cf>" }`.

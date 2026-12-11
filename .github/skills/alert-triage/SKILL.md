@@ -25,7 +25,8 @@ description saying "<= 1 s" while the KQL uses 1.3 s) and say so.
 - **Errors**: group `AppExceptions`/`AppTraces` by message and `AppRoleName`; separate client
   errors (validation 400s from bad input) from real failures.
 - **Functions alerts**: check the Function App for the tenant (`selc-p-onboarding-fn` AR,
-  `selc-p-pnpg-onboarding-fn` PNPG) and Durable orchestration failures.
+  `selc-p-pnpg-onboarding-fn` PNPG, RG `selc-p-pnpg-onboarding-fn-rg`; same workspace
+  `selc-p-law`, tell them apart by `AppRoleName`) and Durable orchestration failures.
 - **Cosmos "Provisioned Throughput Exceeded" / 429**: check normalized RU consumption by
   collection and partition, correlate with Mongo error 16500/429 in the Functions at the same
   minute, and with batch/aggregate workloads. Do not propose raising RU first: look at
@@ -63,5 +64,6 @@ recommend rollback or restart without evidence of an ongoing failure.
 Suggest prevention only after the cause is understood (indexes, retry with backoff and jitter on
 429, moving reads into Durable activities, limiting orchestration concurrency, minimum request
 count in latency alerts). Treat orchestrator changes as a rollout risk for in-flight
-orchestrations. Offer to open a Jira ticket; do not create it unasked. If asked, tickets go in the
-active sprint, assigned to the user.
+orchestrations. For Cosmos 429 use the read-only Mongo MCP (`mongo-prod` AR, `mongo-pnpg-prod`
+PNPG) to inspect indexes and document sizes when needed. Offer to open a Jira ticket; do not
+create it unasked. If asked, use the `jira-task-planner` skill (it asks sprint and assignee).
