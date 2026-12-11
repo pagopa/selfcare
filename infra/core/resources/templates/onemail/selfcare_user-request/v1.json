@@ -4,5 +4,5 @@
     "Subject": "Richiesta di adesione",
     "Text": "Richiesta di adesione\nCiao,\nè stata richiesta l'adesione al prodotto {{productName}} per conto di {{institutionName}}. Ricevi questa email perché hai effettuato la richiesta oppure sei stato indicato come Legale Rappresentante o Amministratore.\nAbbiamo inviato un'email all'indirizzo PEC primario dell'ente: contiene le istruzioni per completare l'adesione.\nSe hai problemi tecnici o domande in merito al funzionamento dell’Area Riservata Enti, scrivi a areariservata@assistenza.pagopa.it (mailto:areariservata@assistenza.pagopa.it).\nA presto,\nil team di PagoPA S.p.A."
   },
-  "TemplateName": "selfcare_user_request"
+  "TemplateName": "selfcare_user-request_v1"
 }

@@ -4,5 +4,5 @@
     "Subject": "Utenza Riabilitata",
     "Text": "Il tuo ruolo è stato riabilitato\nCiao,\n{{requesterName}} {{requesterSurname}} ha riabilitato il tuo ruolo di {{productRole}} per il prodotto {{productName}} nell’Area Riservata di {{institutionName}}.\nQuesto significa che puoi operare di nuovo sul prodotto.\nSe hai problemi tecnici o domande in merito al funzionamento dell’Area Riservata, scrivi a areariservata@assistenza.pagopa.it (mailto:areariservata@assistenza.pagopa.it).\nA presto,\nil team di PagoPA S.p.A.\nRicevi questo messaggio perché hai un’utenza attiva nell’Area Riservata dell’ente."
   },
-  "TemplateName": "selfcare_user_activated"
+  "TemplateName": "selfcare_user-activated_v1"
 }

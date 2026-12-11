@@ -16,6 +16,7 @@ import com.mongodb.client.MongoClients;
 import com.mongodb.client.MongoDatabase;
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Indexes;
+import com.mongodb.client.model.Updates;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
@@ -267,6 +268,22 @@ public class OnboardingStep extends CucumberQuarkusTest {
   @Given("I have a request object named {string}")
   public void iHaveRequestObjectNamed(String name) {
     context.storeRequestBody(name);
+  }
+
+  @Given("the {string} onboarding for product {string} and tax code {string} is marked completed")
+  public void markOnboardingCompleted(String institutionType, String productId, String taxCode) {
+    long modifiedCount = mongoDatabase.getCollection("onboardings")
+            .updateOne(Filters.and(
+                            Filters.eq("tenantId", TENANT_ID),
+                            Filters.eq("productId", productId),
+                            Filters.eq("institution.taxCode", taxCode),
+                            Filters.eq("institution.institutionType", institutionType),
+                            Filters.eq("status", OnboardingStatus.REQUEST.name())),
+                    Updates.set("status", OnboardingStatus.COMPLETED.name()))
+            .getModifiedCount();
+    assertEquals(1, modifiedCount,
+            "Expected one REQUEST onboarding to mark completed for product " + productId
+                    + ", taxCode " + taxCode + " and institutionType " + institutionType);
   }
 
   @When("I request product {string} for tenant {string}")

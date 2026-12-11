@@ -4,5 +4,5 @@
     "Subject": "{{requesterName}} {{requesterSurname}} ti ha rimosso",
     "Text": "{{requesterName}} {{requesterSurname}} ti ha rimosso\nCiao,\n{{requesterName}} {{requesterSurname}} ti ha rimosso\ncome\n{{productRole}} di\n{{institutionName}} su SEND - Servizio\nNotifiche\nDigitali.\nQuesto significa che non puoi più leggere le notifiche di\n{{institutionName}} su SEND. Se hai domande o\ndubbi, rivolgiti a\n{{requesterName}} {{requesterSurname}}.\nA presto,\nil team di SEND - Servizio\nNotifiche Digitali\nRicevi questo messaggio perché hai un’utenza attiva in SEND per questa\nimpresa."
   },
-  "TemplateName": "selfcare_pnpg_user_deleted"
+  "TemplateName": "selfcare_pnpg-user-deleted_v1"
 }

@@ -4,5 +4,5 @@
     "Subject": "Conferma la tua identità",
     "Text": "Ciao {{name}},\n\nPer proteggere il tuo profilo, ti chiediamo di confermare che sei tu ad aver effettuato l'accesso.\n\nInserisci questo codice a 6 cifre per confermare la tua richiesta di accesso: {{otp}}\n\nSe non hai effettuato tu l'accesso, segnalalo a areariservata@assistenza.pagopa.it\n\nA presto,\nil team di PagoPA S.p.A."
   },
-  "TemplateName": "selfcare_user_otp"
+  "TemplateName": "selfcare_user-otp_v1"
 }
