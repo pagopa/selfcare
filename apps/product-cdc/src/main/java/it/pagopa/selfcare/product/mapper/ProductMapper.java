@@ -152,11 +152,11 @@ public interface ProductMapper {
   default List<List<InstitutionType>> mapCompatibleInstitutionTypes(
       List<List<it.pagopa.selfcare.product.model.enums.InstitutionType>> compatibleTypes) {
     if (compatibleTypes == null) {
-      return null;
+      return Collections.emptyList();
     }
     return compatibleTypes.stream()
-        .map(types -> types.stream().map(this::mapInstitutionType).collect(Collectors.toList()))
-        .collect(Collectors.toList());
+      .map(types -> types.stream().map(this::mapInstitutionType).toList())
+      .toList();
   }
 
   @Named("mapOnboardingStatus")
