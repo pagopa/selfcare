@@ -670,7 +670,7 @@ public class DocumentContentServiceImpl implements DocumentContentService {
             try (fileUpload) {
                 Path tempPath = Files.createTempFile("signed-", "-" + fileName);
                 Files.copy(fileUpload, tempPath, StandardCopyOption.REPLACE_EXISTING);
-                return tempPath.toFile();
+                return DocumentFileUtils.decodeBase64Cms(tempPath.toFile());
             } catch (IOException e) {
                 throw new RuntimeException("Error during signed file creation", e);
             }
@@ -959,6 +959,7 @@ public class DocumentContentServiceImpl implements DocumentContentService {
     }
 
     private File validateAndExtractSignedFile(File contract, String contractSignedPath, boolean downloadP7MFile) {
+        contract = DocumentFileUtils.decodeBase64Cms(contract);
         if (contractSignedPath.endsWith(".pdf")) {
             DocumentFileUtils.isPdfValid(contract);
             return contract;

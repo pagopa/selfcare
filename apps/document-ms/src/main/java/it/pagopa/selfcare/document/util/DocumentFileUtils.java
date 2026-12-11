@@ -8,10 +8,13 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Base64;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -45,6 +48,45 @@ public final class DocumentFileUtils {
 
         if (!Files.exists(filePath, LinkOption.NOFOLLOW_LINKS) || !Files.isRegularFile(filePath, LinkOption.NOFOLLOW_LINKS)) {
             throw new InvalidRequestException("Uploaded file does not exist or is not a regular file", "0000");
+        }
+    }
+
+    /**
+     * Decodes Base64 text representing a DER sequence in place for signature processing.
+     * Binary data and content that is not Base64-encoded DER are unchanged.
+     */
+    public static File decodeBase64Cms(File file) {
+        try {
+            byte[] content = Files.readAllBytes(file.toPath());
+            if (content.length == 0 || content[0] == 0x30) {
+                return file;
+            }
+
+            String encoded = new String(content, StandardCharsets.US_ASCII);
+            if (!encoded.matches("[A-Za-z0-9+/=\\s]+")) {
+                return file;
+            }
+
+            Optional<byte[]> decoded = decodeBase64(encoded);
+            if (decoded.isEmpty()) {
+                return file;
+            }
+
+            byte[] cms = decoded.get();
+            if (cms.length > 0 && cms[0] == 0x30) {
+                Files.write(file.toPath(), cms);
+            }
+            return file;
+        } catch (IOException e) {
+            throw new UncheckedIOException("Unable to normalize signed CMS file", e);
+        }
+    }
+
+    private static Optional<byte[]> decodeBase64(String encoded) {
+        try {
+            return Optional.of(Base64.getMimeDecoder().decode(encoded));
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
         }
     }
 
