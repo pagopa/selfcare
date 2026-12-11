@@ -37,15 +37,12 @@ import org.jboss.resteasy.reactive.RestResponse;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -673,7 +670,7 @@ public class DocumentContentServiceImpl implements DocumentContentService {
             try (fileUpload) {
                 Path tempPath = Files.createTempFile("signed-", "-" + fileName);
                 Files.copy(fileUpload, tempPath, StandardCopyOption.REPLACE_EXISTING);
-                return decodeBase64Cms(tempPath.toFile());
+                return DocumentFileUtils.decodeBase64Cms(tempPath.toFile());
             } catch (IOException e) {
                 throw new RuntimeException("Error during signed file creation", e);
             }
@@ -962,7 +959,7 @@ public class DocumentContentServiceImpl implements DocumentContentService {
     }
 
     private File validateAndExtractSignedFile(File contract, String contractSignedPath, boolean downloadP7MFile) {
-        contract = decodeBase64Cms(contract);
+        contract = DocumentFileUtils.decodeBase64Cms(contract);
         if (contractSignedPath.endsWith(".pdf")) {
             DocumentFileUtils.isPdfValid(contract);
             return contract;
@@ -972,45 +969,6 @@ public class DocumentContentServiceImpl implements DocumentContentService {
             DocumentFileUtils.isPdfValid(extractedFile);
             log.info("Extracted PDF from signed container for contractSignedPath={}, downloadP7MFile={}", sanitize(contractSignedPath), downloadP7MFile);
             return downloadP7MFile ? contract : extractedFile;
-        }
-    }
-
-    /**
-     * Decodes Base64 text representing a DER sequence in place for signature processing.
-     * Binary data and content that is not Base64-encoded DER are unchanged.
-     */
-    private File decodeBase64Cms(File file) {
-        try {
-            byte[] content = Files.readAllBytes(file.toPath());
-            if (content.length == 0 || content[0] == 0x30) {
-                return file;
-            }
-
-            String encoded = new String(content, StandardCharsets.US_ASCII);
-            if (!encoded.matches("[A-Za-z0-9+/=\\s]+")) {
-                return file;
-            }
-
-            Optional<byte[]> decoded = decodeBase64(encoded);
-            if (decoded.isEmpty()) {
-                return file;
-            }
-
-            byte[] cms = decoded.get();
-            if (cms.length > 0 && cms[0] == 0x30) {
-                Files.write(file.toPath(), cms);
-            }
-            return file;
-        } catch (IOException e) {
-            throw new UncheckedIOException("Unable to normalize signed CMS file", e);
-        }
-    }
-
-    private Optional<byte[]> decodeBase64(String encoded) {
-        try {
-            return Optional.of(Base64.getMimeDecoder().decode(encoded));
-        } catch (IllegalArgumentException e) {
-            return Optional.empty();
         }
     }
 
