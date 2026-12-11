@@ -501,8 +501,8 @@ class DocumentContentServiceImplTest {
                 .thenReturn(Uni.createFrom().item(doc));
         when(azureBlobClient.retrieveFile(doc.getContractSigned())).thenReturn(missingFile);
 
-        InternalException failure = assertThrows(InternalException.class, () ->
-                documentContentService.retrieveSignedFile(ONBOARDING_ID, false).await().indefinitely());
+        var awaiter = documentContentService.retrieveSignedFile(ONBOARDING_ID, false).await();
+        InternalException failure = assertThrows(InternalException.class, awaiter::indefinitely);
         assertEquals("Stored signed contract cannot be processed", failure.getMessage());
     }
 
