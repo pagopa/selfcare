@@ -77,7 +77,10 @@ Check `AppRoleName` values in the results instead of assuming them.
 
 Use the read-only Mongo MCP servers when available: `mongo-dev`, `mongo-uat`, `mongo-prod` (AR) and
 `mongo-pnpg-dev`, `mongo-pnpg-uat`, `mongo-pnpg-prod` (PNPG); pick the one matching environment
-and tenant, and only run find/aggregate reads. If they are not configured, fall back to Compass
+and tenant, and only run find/aggregate reads. Call every tool with `connectionId: "preconfigured"`
+(the connection already configured for that server). `ENOTFOUND ...mongo.cosmos.azure.com` means
+the VPN of that environment is not connected: tell the user instead of retrying. If the servers
+are not configured, fall back to Compass
 with a connection string supplied by the user (never ask them to paste it in chat; read it from
 an env var if they have one). Database `selcOnboarding`, collection `onboardings`:
 check `status`, `workflowType`, `tenantId`, `productId`, `institution.taxCode`, `createdAt`,
