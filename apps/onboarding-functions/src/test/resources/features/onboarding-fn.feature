@@ -4,7 +4,7 @@ Feature: Onboarding collection
   # Run before any other orchestration can populate the Function's service token cache.
   @DurableAuthRetry
   Scenario: Retry contract generation when Auth is temporarily unavailable without persisting JWTs
-    Given Preparing the invocation of "StartOnboardingOrchestration" HTTP call with onboardingId "89ad7142-24bb-48ad-8504-9c9231137e85"
+    Given Preparing the invocation of "StartOnboardingOrchestration" HTTP call with onboardingId "89ad7142-24bb-48ad-8504-9c9232137e85"
     And Auth returns 503 for the next service token request
     When I send a GET request with given onboardingId
     Then the response should have status code 202
@@ -67,6 +67,7 @@ Feature: Onboarding collection
 #  Scenario: Verify correct invocation of the StartOnboardingOrchestration for incorrect workflow CONFIRMATION request
 #    Given Preparing the invocation of "StartOnboardingOrchestration" HTTP call with onboardingId "89ad7142-24bb-48ad-8504-9c9231137e90"
 #    When I send a GET request with given onboardingId
+#    Then I send a GET request with given onboardingId
 #    Then the response should have status code 202
 #    And the answer should contain "id,purgeHistoryDeleteUri,restartPostUri"
 #    And there is a document for onboarding with status "FAILED"
@@ -304,7 +305,7 @@ Feature: Onboarding collection
     Then the response should have status code 202
     And the onboarding "5f1c7e2a-9b3d-4c8e-a1f0-2d6b8c4e9c03" has status "REJECTED"
     And the onboarding "5f1c7e2a-9b3d-4c8e-a1f0-2d6b8c4e9c02" has status "COMPLETED"
-    And the contract of the onboarding "5f1c7e2a-9b3d-4c8e-a1f0-2d6b8c4e9b02" has been moved to the deleted storage
+    And the contract of the onboarding "5f1c7e2a-9b3d-4c8e-a1f0-2d6b8c4e9c02" has been moved to the deleted storage
     And the contract of the onboarding "5f1c7e2a-9b3d-4c8e-a1f0-2d6b8c4e9c03" has been moved to the deleted storage
 
   Scenario: Reject StartOnboardingOrchestration without Authorization
