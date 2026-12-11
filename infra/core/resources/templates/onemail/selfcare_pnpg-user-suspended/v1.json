@@ -4,5 +4,5 @@
     "Subject": "{{requesterName}} {{requesterSurname}} ti ha sospeso",
     "Text": "{{requesterName}} {{requesterSurname}} ti ha sospeso\nCiao,\n{{requesterName}} {{requesterSurname}} ti ha sospeso\ncome\n{{productRole}} di\n{{institutionName}} su SEND - Servizio\nNotifiche\nDigitali.\nQuesto significa che per il momento non puoi leggere le notifiche\ndi\n{{institutionName}} su SEND. Se hai domande o\ndubbi, rivolgiti a\n{{requesterName}} {{requesterSurname}}.\nA presto,\nil team di SEND - Servizio\nNotifiche Digitali\nRicevi questo messaggio perché hai un’utenza attiva in SEND per questa\nimpresa."
   },
-  "TemplateName": "selfcare_pnpg_user_suspended"
+  "TemplateName": "selfcare_pnpg-user-suspended_v1"
 }

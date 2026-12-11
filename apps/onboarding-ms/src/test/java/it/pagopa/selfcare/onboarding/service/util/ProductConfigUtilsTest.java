@@ -30,6 +30,20 @@ class ProductConfigUtilsTest {
     }
 
     @Test
+    void roleMappings_selectTspMappingAndFallBackToDefaultWhenMissing() {
+        RoleMapping tspMapping = role("TSP", "MANAGER", "onboarding");
+        RoleMapping defaultMapping = role("DEFAULT", "DELEGATE", "onboarding");
+        ProductResponse product = product(defaultMapping, tspMapping, role("PSP", "OPERATOR", "onboarding"));
+
+        assertEquals(Map.of(PartyRole.MANAGER, tspMapping),
+                ProductConfigUtils.roleMappings(product, InstitutionType.TSP));
+
+        ProductResponse defaultOnly = product(defaultMapping);
+        assertEquals(Map.of(PartyRole.DELEGATE, defaultMapping),
+                ProductConfigUtils.roleMappings(defaultOnly, InstitutionType.TSP));
+    }
+
+    @Test
     void roleMappings_whenRoleAndInstitutionAreDuplicated_preservesFirstMapping() {
         //given
         RoleMapping first = role("PA", "MANAGER", "onboarding");
@@ -117,6 +131,19 @@ class ProductConfigUtilsTest {
         ContractTemplateConfig missing = ProductConfigUtils.institutionContractTemplate(product, "PT");
         assertNull(missing.getPath());
         assertNull(missing.getVersion());
+    }
+
+    @Test
+    void contractTemplate_selectsTspContractAndFallsBackToDefault() {
+        ContractTemplateConfig defaultContract = contract("DEFAULT", "default", "1");
+        ContractTemplateConfig tspContract = contract("TSP", "tsp", "2");
+        ProductResponse product = product();
+        product.setContracts(List.of(defaultContract, tspContract));
+
+        assertSame(tspContract, ProductConfigUtils.institutionContractTemplate(product, "TSP"));
+
+        product.setContracts(List.of(defaultContract));
+        assertSame(defaultContract, ProductConfigUtils.institutionContractTemplate(product, "TSP"));
     }
 
     @Test

@@ -397,7 +397,7 @@ class UserNotificationServiceImplTest {
     // Assert
     verify(mailService, timeout(2000)).sendOneMail(eq("AR"), anyString(), anyString(), anyString(), anyMap());
     assertEquals(
-      "selfcare_user_added_multi_role",
+      "selfcare_user-added-multi-role_v1",
       templateIdCaptor.getValue()
     );
 

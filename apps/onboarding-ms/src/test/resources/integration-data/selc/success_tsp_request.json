@@ -1,0 +1,25 @@
+{
+  "productId": "prod-rtp",
+  "users": [
+    {
+      "taxCode": "FRDSMN80A01F205Z",
+      "name": "Sigmund",
+      "surname": "Freud",
+      "email": "s.freud@test.email.it",
+      "role": "MANAGER"
+    }
+  ],
+  "institution": {
+    "institutionType": "TSP",
+    "taxCode": "12345678901",
+    "origin": "SELC",
+    "originId": "12345678901",
+    "description": "RTP service provider",
+    "digitalAddress": "rtp@test.legalmail.it",
+    "city": "Roma",
+    "country": "IT"
+  },
+  "billing": {
+    "recipientCode": "RTP123"
+  }
+}

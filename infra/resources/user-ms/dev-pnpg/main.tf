@@ -172,19 +172,19 @@ locals {
     },
     {
       name  = "TENANT_PNPG_ACTIVATE_TEMPLATE_ID"
-      value = "selfcare_pnpg_user_activated"
+      value = "selfcare_pnpg-user-activated_v1"
     },
     {
       name  = "TENANT_PNPG_DELETE_TEMPLATE_ID"
-      value = "selfcare_pnpg_user_deleted"
+      value = "selfcare_pnpg-user-deleted_v1"
     },
     {
       name  = "TENANT_PNPG_SUSPEND_TEMPLATE_ID"
-      value = "selfcare_pnpg_user_suspended"
+      value = "selfcare_pnpg-user-suspended_v1"
     },
     {
       name  = "TENANT_PNPG_CREATE_SINGLE_ROLE_TEMPLATE_ID"
-      value = "selfcare_pnpg_user_added_single_role"
+      value = "selfcare_pnpg-user-added-single-role_v1"
     },
     {
       name  = "ONE_MAIL_URL"
