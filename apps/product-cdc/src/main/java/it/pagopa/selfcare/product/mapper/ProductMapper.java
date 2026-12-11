@@ -44,6 +44,10 @@ public interface ProductMapper {
   @Mapping(target = "contractEnabled", source = "features.contractEnabled")
   @Mapping(target = "parentId", source = "parentId")
   @Mapping(target = "institutionTypesAllowed", source = "institutionTypesAllowed")
+  @Mapping(
+      target = "compatibleInstitutionTypes",
+      source = "compatibleInstitutionTypes",
+      qualifiedByName = "mapCompatibleInstitutionTypes")
   @Mapping(target = "allowedInstitutionTaxCode", source = "features.allowedInstitutionTaxCode")
   @Mapping(target = "enabled", source = "features.enabled")
   @Mapping(target = "expirationDate", source = "features.expirationDays")
@@ -139,8 +143,20 @@ public interface ProductMapper {
       case PRV_PF -> InstitutionType.PRV_PF;
       case GPU -> InstitutionType.GPU;
       case SCEC -> InstitutionType.SCEC;
-      default -> null;
+      case TSP -> InstitutionType.TSP;
+      case DEFAULT -> null;
     };
+  }
+
+  @Named("mapCompatibleInstitutionTypes")
+  default List<List<InstitutionType>> mapCompatibleInstitutionTypes(
+      List<List<it.pagopa.selfcare.product.model.enums.InstitutionType>> compatibleTypes) {
+    if (compatibleTypes == null) {
+      return null;
+    }
+    return compatibleTypes.stream()
+        .map(types -> types.stream().map(this::mapInstitutionType).collect(Collectors.toList()))
+        .collect(Collectors.toList());
   }
 
   @Named("mapOnboardingStatus")
