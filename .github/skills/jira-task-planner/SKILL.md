@@ -45,8 +45,12 @@ a day. Verify the available issue types and required fields with the Jira tools
   released without the blocker (e.g. deploy needs the code; cutover needs the deploy). Code
   changes in one app do not depend on another app's readiness or deploy: do not chain them
   just because they are in the same story. Fewer, true links beat a dense graph.
-- Do not bundle deploys of different services in one ticket unless they share the same
-  Terraform change/PR; otherwise one ticket per service.
+- **No orphan tickets**: before creating, check that every ticket has a place in the dependency
+  graph. Closing/follow-up tickets (docs, runbook, cleanup, dismissal) are blocked by the last
+  ticket(s) of every chain they wrap up; terminal tickets of a chain are not left without
+  outgoing links unless nothing really follows.
+- Do not bundle independent deliverables (e.g. different services/components) in one ticket
+  unless they share the same change/PR; otherwise one ticket each.
 - Put the risky or most uncertain slice first (spike/PoC as a timeboxed Task).
 - **Size check before presenting**: one ticket = one kind of work and one owner/PR. Split when a
   ticket mixes code verification and infra deploy, or a runbook and its execution across several
