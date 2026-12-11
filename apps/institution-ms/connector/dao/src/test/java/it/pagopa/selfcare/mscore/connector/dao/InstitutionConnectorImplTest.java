@@ -58,6 +58,9 @@ class InstitutionConnectorImplTest {
     @Mock
     TenantAwareEntityWriter entityWriter;
 
+    @Mock
+    InstitutionIdSeqGenerator idSeqGenerator;
+
     @Spy
     InstitutionEntityMapper institutionMapper = new InstitutionEntityMapperImpl();
 
@@ -328,6 +331,64 @@ class InstitutionConnectorImplTest {
 
         verify(entityWriter, times(1))
                 .replace(anyString(), any(InstitutionEntity.class), eq(InstitutionEntity.class), any());
+    }
+
+    @Test
+    void saveAssignsIdSeqToNewInstitutionWhenEnabled() {
+        Institution institution = dummyInstitution();
+        institution.setIdSeq(null);
+        when(idSeqGenerator.isEnabled()).thenReturn(true);
+        when(institutionRepository.exists(any(Query.class), eq(InstitutionEntity.class))).thenReturn(false);
+        when(idSeqGenerator.next()).thenReturn(Optional.of(43));
+        when(entityWriter.replace(anyString(), any(InstitutionEntity.class), eq(InstitutionEntity.class), any()))
+                .thenAnswer(assignTenantAndReturn());
+
+        Institution response = institutionConnectorImpl.save(institution);
+
+        assertEquals(43, response.getIdSeq());
+        verify(institutionRepository).exists(queryArgumentCaptor.capture(), eq(InstitutionEntity.class));
+        assertEquals(institution.getId(), queryArgumentCaptor.getValue().getQueryObject().getString("id"));
+    }
+
+    @Test
+    void saveDoesNotAssignIdSeqWhenDisabled() {
+        Institution institution = dummyInstitution();
+        institution.setIdSeq(null);
+        when(entityWriter.replace(anyString(), any(InstitutionEntity.class), eq(InstitutionEntity.class), any()))
+                .thenAnswer(assignTenantAndReturn());
+
+        Institution response = institutionConnectorImpl.save(institution);
+
+        assertNull(response.getIdSeq());
+        verify(idSeqGenerator, never()).next();
+        verify(institutionRepository, never()).exists(any(Query.class), any());
+    }
+
+    @Test
+    void saveDoesNotOverwriteAnExistingIdSeq() {
+        when(idSeqGenerator.isEnabled()).thenReturn(true);
+        when(entityWriter.replace(anyString(), any(InstitutionEntity.class), eq(InstitutionEntity.class), any()))
+                .thenAnswer(assignTenantAndReturn());
+
+        Institution response = institutionConnectorImpl.save(dummyInstitution());
+
+        assertEquals(42, response.getIdSeq());
+        verify(idSeqGenerator, never()).next();
+    }
+
+    @Test
+    void saveDoesNotAssignIdSeqToAnExistingInstitution() {
+        Institution institution = dummyInstitution();
+        institution.setIdSeq(null);
+        when(idSeqGenerator.isEnabled()).thenReturn(true);
+        when(institutionRepository.exists(any(Query.class), eq(InstitutionEntity.class))).thenReturn(true);
+        when(entityWriter.replace(anyString(), any(InstitutionEntity.class), eq(InstitutionEntity.class), any()))
+                .thenAnswer(assignTenantAndReturn());
+
+        Institution response = institutionConnectorImpl.save(institution);
+
+        assertNull(response.getIdSeq());
+        verify(idSeqGenerator, never()).next();
     }
 
     @Test
