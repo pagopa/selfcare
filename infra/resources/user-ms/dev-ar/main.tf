@@ -209,31 +209,31 @@ locals {
     },
     {
       name  = "TENANT_AR_ACTIVATE_TEMPLATE_ID"
-      value = "selfcare_user_activated"
+      value = "selfcare_user-activated_v1"
     },
     {
       name  = "TENANT_AR_DELETE_TEMPLATE_ID"
-      value = "selfcare_user_deleted"
+      value = "selfcare_user-deleted_v1"
     },
     {
       name  = "TENANT_AR_SUSPEND_TEMPLATE_ID"
-      value = "selfcare_user_suspended"
+      value = "selfcare_user-suspended_v1"
     },
     {
       name  = "TENANT_AR_REQUEST_TEMPLATE_ID"
-      value = "selfcare_user_request"
+      value = "selfcare_user-request_v1"
     },
     {
       name  = "TENANT_AR_CONVENTION_TEMPLATE_ID"
-      value = "selfcare_convention_request"
+      value = "selfcare_convention-request_v1"
     },
     {
       name  = "TENANT_AR_CREATE_MULTI_ROLE_TEMPLATE_ID"
-      value = "selfcare_user_added_multi_role"
+      value = "selfcare_user-added-multi-role_v1"
     },
     {
       name  = "TENANT_AR_CREATE_SINGLE_ROLE_TEMPLATE_ID"
-      value = "selfcare_user_added_single_role"
+      value = "selfcare_user-added-single-role_v1"
     },
     {
       name  = "ONE_MAIL_URL"

@@ -4,5 +4,5 @@
     "Subject": "{{requesterName}} {{requesterSurname}} ti ha aggiunto",
     "Text": "{{requesterName}} {{requesterSurname}} ti ha aggiunto\nCiao,\n{{requesterName}} {{requesterSurname}} ti ha\naggiunto su SEND -\nServizio Notifiche\nDigitali con il ruolo di {{productRole}} di\n{{institutionName}}.\nAccedi a SEND\ncon SPID o CIE e seleziona \"Persona giuridica\" per gestire\nle notifiche di\n{{institutionName}}. Se hai domande o dubbi,\nrivolgiti a\n{{requesterName}} {{requesterSurname}}.\nCos'è SEND?\nE' uno strumento che rende l'invio di notifiche da parte della\nPubblica\nAmministrazione sicuro,\nefficiente ed economico. Per saperne di più, vai\nsu\nnotifichedigitali.pagopa.it.\nA presto,\nil team di SEND - Servizio\nNotifiche Digitali\nRicevi questo messaggio perché hai un’utenza attiva in SEND per questa\nimpresa."
   },
-  "TemplateName": "selfcare_pnpg_user_added_single_role"
+  "TemplateName": "selfcare_pnpg-user-added-single-role_v1"
 }

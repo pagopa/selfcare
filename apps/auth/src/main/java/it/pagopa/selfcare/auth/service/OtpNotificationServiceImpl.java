@@ -26,7 +26,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class OtpNotificationServiceImpl implements OtpNotificationService {
 
-  private static final String SELFCARE_USER_OTP_TEMPLATE = "selfcare_user_otp";
+  private static final String SELFCARE_USER_OTP_TEMPLATE = "selfcare_user-otp_v1";
   @ConfigProperty(name = "auth-ms.retry.min-backoff")
   Integer retryMinBackOff;
 

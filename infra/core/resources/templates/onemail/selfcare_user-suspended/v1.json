@@ -4,5 +4,5 @@
     "Subject": "Utenza Sospesa",
     "Text": "Il tuo ruolo è sospeso\nCiao,\n{{requesterName}} {{requesterSurname}} ha sospeso il tuo ruolo di {{productRole}} per il prodotto {{productName}} nell’Area Riservata di {{institutionName}}.\nQuesto significa che per il momento non puoi più operare sul prodotto.\nSe hai problemi tecnici o domande in merito al funzionamento dell’Area Riservata, scrivi a areariservata@assistenza.pagopa.it (mailto:areariservata@assistenza.pagopa.it).\nA presto,\nil team di PagoPA S.p.A.\nRicevi questo messaggio perché hai un’utenza attiva nell’Area Riservata dell’ente."
   },
-  "TemplateName": "selfcare_user_suspended"
+  "TemplateName": "selfcare_user-suspended_v1"
 }
