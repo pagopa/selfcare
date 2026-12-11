@@ -42,6 +42,11 @@ a day. Verify the available issue types and required fields with the Jira tools
 - Per-app work in the monorepo: one sub-task per app or lib touched (`apps/<app>`, `libs/<lib>`),
   plus infra (Terraform/APIM) and docs/OpenAPI when affected.
 - Put the risky or most uncertain slice first (spike/PoC as a timeboxed Task).
+- **Size check before presenting**: one ticket = one kind of work and one owner/PR. Split when a
+  ticket mixes code verification and infra deploy, or a runbook and its execution across several
+  environments (e.g. one sub-task per environment DEV/UAT/PROD). Flag any item over ~2 days.
+- Put each ticket under the parent whose scope it fully belongs to; a cross-cutting ticket
+  (e.g. docs covering several stories) goes under the last story it closes, or has its own parent.
 - Estimate in sprints only roughly: tell the user how many sprints the plan needs and what can
   be released after each slice.
 
@@ -54,6 +59,8 @@ a day. Verify the available issue types and required fields with the Jira tools
 - **Definition of done**: unit + Cucumber tests where behaviour changes, OpenAPI regenerated and
   committed, Bruno/APIM updated for external APIs, docs updated, feature flag/rollback noted.
 - Release note: can it ship alone? flag? deploy order? rollback?
+- Keep descriptions of similar depth: no ticket (docs included) is left as a one-liner. Use real
+  Jira line breaks (headings/bullets), and no line break right after a label's colon.
 
 ## 5. Present the plan (before creating)
 
@@ -73,9 +80,17 @@ dependencies when the plan has more than ~6 items.
   put in a sprint.
 - **Do not assign by default**: create issues unassigned. Assignment is a separate step done
   after creation, only if the user asks.
-- Create order: epic -> stories/tasks (linked to the epic) -> sub-tasks; add "blocks/relates"
-  links for dependencies; link RFC/DR pages as remote links.
-- Re-read the created issues and return a table: key | type | title | link.
+- Create order: epic -> stories/tasks (linked to the epic) -> sub-tasks; link RFC/DR pages as
+  remote links.
+- **Dependency links are mandatory**, not only text in the description: every "Dipende da" in
+  the plan becomes a Jira link (`Blocks` for hard order, `Relates` for loose ties with tickets
+  outside the plan). Verify that every cited ticket key exists before using it.
+- **Link direction trap**: with `jira_create_issue_link` and type `Blocks`,
+  `inward_issue_key` is the **blocker** and `outward_issue_key` is the **blocked** issue
+  (e.g. infra blocks cutover: inward = infra, outward = cutover). After creating, re-read one
+  issue and check it reads "is blocked by <blocker>" on the blocked one; if inverted, remove
+  with `jira_remove_issue_link` and recreate swapped.
+- Re-read the created issues and return a table: key | type | title | blocked by | link.
 
 ## 7. After creation
 
