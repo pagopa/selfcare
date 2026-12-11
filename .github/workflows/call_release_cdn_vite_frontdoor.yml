@@ -141,7 +141,7 @@ jobs:
           path: ./${{ env.BUNDLE_NAME }}
 
       - name: Cloud Login
-        uses: pagopa/dx/actions/csp-login@main
+        uses: pagopa/dx/actions/csp-login@5b00150144ebe5cfed4c8ca396fbac51ce08a80b # main
 
       - name: Upload bundle to Blob
         run: |
