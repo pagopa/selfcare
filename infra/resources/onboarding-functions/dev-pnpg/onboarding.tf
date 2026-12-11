@@ -32,7 +32,7 @@ locals {
     nat_resource_group_name   = module.local.config.nat_rg_name
     nat_gateway_name          = module.local.config.nat_gw_name
     app_settings = {
-      "SERVICE_TOKEN_ENFORCE"                           = "false"
+      "SERVICE_TOKEN_ENFORCE"                           = "true"
       "APPLICATIONINSIGHTS_CONNECTION_STRING"           = "@Microsoft.KeyVault(SecretUri=https://selc-d-pnpg-kv.vault.azure.net/secrets/appinsights-connection-string/)"
       "APPLICATIONINSIGHTS_ENABLE_AGENT"                = "true"
       "JAVA_OPTS"                                       = "-XX:-UseBASE64Intrinsics"

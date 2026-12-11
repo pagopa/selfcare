@@ -153,7 +153,7 @@ locals {
   registry_proxy_app_settings = [
     {
       name  = "SERVICE_TOKEN_ENFORCE"
-      value = "false"
+      value = "true"
     },
     {
       name  = "TENANT_SUPPORTED_TENANTS"

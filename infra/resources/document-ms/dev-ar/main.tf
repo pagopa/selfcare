@@ -91,7 +91,7 @@ locals {
   app_settings_document_ms = [
     {
       name  = "SERVICE_TOKEN_ENFORCE"
-      value = "false"
+      value = "true"
     },
     {
       name  = "JAVA_TOOL_OPTIONS"
