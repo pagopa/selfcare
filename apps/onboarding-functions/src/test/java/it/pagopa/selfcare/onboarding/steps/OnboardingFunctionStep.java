@@ -214,6 +214,14 @@ public class OnboardingFunctionStep extends CucumberQuarkusTest {
         setOnboardingId(onboarding.getId());
     }
 
+    @Given("Preparing the invocation of {string} HTTP call for tenant {string}")
+    public void setupCallForTenant(String functionName, String tenant) {
+        authorizationHeader = "Bearer " + testBearerToken(tenant);
+        tenantHeader = tenant;
+        RestAssured.baseURI = "http://localhost:8090";
+        RestAssured.basePath = String.format("/api/%s", functionName);
+    }
+
     @Given("The onboarding {string} is present")
     public void ensureOnboardingIsPresent(String onboardingId) {
         loadOnboarding(onboardingId);
@@ -525,6 +533,25 @@ public class OnboardingFunctionStep extends CucumberQuarkusTest {
                 .all()
                 .extract()
                 .response();
+    }
+
+    @When("I send a POST request with a valid JSON body")
+    public void sendPostRequestWithJsonBody() {
+        RequestSpecification requestSpecification =
+                given()
+                        .header(FunctionInvocationLogger.USER_ID_HEADER, INTEGRATION_TEST_CALLER_ID)
+                        .header(TenantContext.TENANT_HEADER, tenantHeader)
+                        .header("Authorization", authorizationHeader)
+                        .contentType("application/json")
+                        .body("{}");
+
+        response =
+                requestSpecification
+                        .when()
+                        .post()
+                        .then()
+                        .extract()
+                        .response();
     }
 
     @Then("the response should have status code {int}")
