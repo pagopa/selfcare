@@ -1,5 +1,7 @@
 package it.pagopa.selfcare.onboarding.steps;
 
+import com.auth0.jwt.JWT;
+import com.auth0.jwt.algorithms.Algorithm;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoCollection;
@@ -23,6 +25,7 @@ import it.pagopa.selfcare.onboarding.context.TenantContext;
 import it.pagopa.selfcare.onboarding.entity.Institution;
 import it.pagopa.selfcare.onboarding.entity.Onboarding;
 import it.pagopa.selfcare.onboarding.service.FunctionInvocationLogger;
+import it.pagopa.selfcare.onboarding.utils.JwtUtils;
 import jakarta.inject.Inject;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -36,10 +39,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestInstance.Lifecycle;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.allOf;
@@ -68,6 +76,8 @@ public class OnboardingFunctionStep extends CucumberQuarkusTest {
     private static final long STATUS_POLL_INTERVAL_MS = 1_000L;
     private static final String INTEGRATION_TEST_CALLER_ID = "m2m:onboarding-functions-it";
     static final String INTEGRATION_TEST_TENANT = "AR";
+    private static final String MOCK_SERVER_URL = "http://localhost:1080";
+    private static final String SERVICE_TOKEN_UID = "4ba2832d-9c4c-40f3-9126-e1c72905ef14";
     // document-ms blob paths (document-ms.blob-storage.path-contracts / path-deleted)
     private static final String CONTRACTS_PATH = "parties/docs/";
     private static final String DELETED_CONTRACTS_PATH = "parties/deleted/";
@@ -100,9 +110,51 @@ public class OnboardingFunctionStep extends CucumberQuarkusTest {
     }
 
     @BeforeAll
-    void setup() {
+    void setup() throws Exception {
         initDb();
+        registerServiceTokenExpectation();
         log.debug("Init completed");
+    }
+
+    /**
+     * Mocks Auth {@code POST /token/service} on mock-server with a service token generated now
+     * with the test key, so no token is stored in the repository.
+     */
+    private void registerServiceTokenExpectation() throws Exception {
+        Instant now = Instant.now();
+        String token = JWT.create()
+                .withHeader(Map.of("alg", "RS256", "typ", "JWT"))
+                .withIssuer("PAGOPA")
+                .withSubject(SERVICE_TOKEN_UID)
+                .withClaim("uid", SERVICE_TOKEN_UID)
+                .withClaim("name", "auth")
+                .withClaim("client_id", "selfcare-m2m")
+                .withClaim(TenantContext.TENANT_CLAIM, INTEGRATION_TEST_TENANT)
+                .withClaim("token_use", "service")
+                .withAudience("api.dev.selfcare.pagopa.it")
+                .withJWTId(UUID.randomUUID().toString())
+                .withIssuedAt(now)
+                .withExpiresAt(now.plus(Duration.ofDays(1)))
+                .sign(Algorithm.RSA256(JwtUtils.getPrivateKey(
+                        Files.readString(Path.of("src/test/resources/certs/sk-key.pem")))));
+        Map<String, Object> expectation = Map.of(
+                "httpRequest", Map.of(
+                        "method", "POST",
+                        "path", "/token/service",
+                        "body", Map.of(
+                                "type", "JSON",
+                                "json", "{\"tenantId\":\"" + INTEGRATION_TEST_TENANT + "\"}",
+                                "matchType", "STRICT")),
+                "httpResponse", Map.of(
+                        "statusCode", 200,
+                        "headers", Map.of("Content-Type", List.of("application/json")),
+                        "body", Map.of("access_token", token, "token_type", "Bearer", "expires_in", 300)));
+        given().baseUri(MOCK_SERVER_URL)
+                .contentType("application/json")
+                .body(expectation)
+                .put("/mockserver/expectation")
+                .then()
+                .statusCode(201);
     }
 
     @BeforeEach

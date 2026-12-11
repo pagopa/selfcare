@@ -270,10 +270,6 @@ public class CompletionServiceImpl implements CompletionService {
                 userRoleDto.setProduct(productMapper.toProduct(onboarding, user));
                 userRoleDto.getProduct().setTokenId(onboarding.getId());
                 userRoleDto.getProduct().setToAddOnAggregates(Optional.ofNullable(onboarding.getToAddOnAggregates()).orElse(false));
-            /*
-              The second parameter (header param) of the following method is used to build a bearer token with which invoke the API
-              {@link it.pagopa.selfcare.onboarding.client.auth.AuthenticationPropagationHeadersFactory}
-             */
                 try (Response response = userApi.createUserByUserId(user.getId(), userRoleDto)) {
                     if (!SUCCESSFUL.equals(response.getStatusInfo().getFamily())) {
                         throw new GenericOnboardingException("Impossible to create or update role for user with ID: " + user.getId());
