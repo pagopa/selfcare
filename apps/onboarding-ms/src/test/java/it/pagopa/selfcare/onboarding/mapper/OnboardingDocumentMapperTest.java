@@ -7,6 +7,8 @@ import it.pagopa.selfcare.onboarding.entity.Institution;
 import it.pagopa.selfcare.onboarding.entity.Onboarding;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Test;
+import org.openapi.quarkus.product_json.model.ContractTemplateConfig;
+import org.openapi.quarkus.product_json.model.ContractType;
 import org.openapi.quarkus.document_json.model.OnboardingDocumentRequest;
 import org.openapi.quarkus.product_json.model.ProductResponse;
 
@@ -45,5 +47,28 @@ class OnboardingDocumentMapperTest {
         assertEquals(createdAt, request.getContractCreatedAt());
         assertNull(request.getTemplatePath());
         assertNull(request.getTemplateVersion());
+    }
+
+    @Test
+    void importSelectsTspContractTemplate() {
+        Onboarding onboarding = new Onboarding();
+        onboarding.setId("onboarding-id");
+        onboarding.setProductId("prod-rtp");
+        Institution institution = new Institution();
+        institution.setInstitutionType(InstitutionType.TSP);
+        onboarding.setInstitution(institution);
+        ProductResponse product = new ProductResponse().productId("prod-rtp");
+        product.setContracts(java.util.List.of(
+                new ContractTemplateConfig().contractType(ContractType.CONTRACT)
+                        .institutionType(org.openapi.quarkus.product_json.model.InstitutionType.DEFAULT)
+                        .path("default/path").version("1"),
+                new ContractTemplateConfig().contractType(ContractType.CONTRACT)
+                        .institutionType(org.openapi.quarkus.product_json.model.InstitutionType.TSP)
+                        .path("tsp/path").version("2")));
+
+        OnboardingDocumentRequest request = mapper.toRequest(onboarding, product, null);
+
+        assertEquals("tsp/path", request.getTemplatePath());
+        assertEquals("2", request.getTemplateVersion());
     }
 }

@@ -1,0 +1,46 @@
+
+[
+  {
+    "priority": 100,
+    "httpRequest": {
+      "method": "POST",
+      "path": "/product/prod-rtp/onboarding-decision",
+      "headers": {
+        "X-Tenant-Id": ["AR"]
+      },
+      "body": {
+        "type": "JSON",
+        "matchType": "ONLY_MATCHING_FIELDS",
+        "json": {
+          "origin": "SELC"
+        }
+      }
+    },
+    "httpResponse": {
+      "statusCode": 200,
+      "headers": {
+        "X-Product-Mock": ["matched"],
+        "Content-Type": ["application/json"]
+      },
+      "body": "{\"allowed\":true,\"workflowType\":\"FOR_APPROVE\",\"expirationDays\":30,\"requiredDocuments\":[],\"product\":{\"productId\":\"prod-rtp\",\"title\":\"RTP\",\"status\":\"ACTIVE\",\"tenantId\":\"AR\",\"compatibleInstitutionTypes\":[[\"PSP\",\"TSP\"]],\"institutionOrigins\":[{\"institutionType\":\"PSP\",\"origin\":\"SELC\"},{\"institutionType\":\"TSP\",\"origin\":\"SELC\"}],\"features\":{\"allowCompanyOnboarding\":true,\"allowIndividualOnboarding\":false,\"requiredRecipientCode\":true,\"delegable\":true,\"invoiceable\":true,\"enabled\":true},\"roleMappings\":[{\"role\":\"MANAGER\",\"institutionType\":\"PSP\",\"phasesAdditionAllowed\":[\"onboarding\"],\"backOfficeRoles\":[{\"code\":\"admin-psp\",\"label\":\"Administrator\"}]},{\"role\":\"MANAGER\",\"institutionType\":\"TSP\",\"phasesAdditionAllowed\":[\"onboarding\"],\"backOfficeRoles\":[{\"code\":\"admin-tsp\",\"label\":\"Administrator\"}]}],\"contracts\":[{\"institutionType\":\"DEFAULT\",\"contractType\":\"CONTRACT\",\"path\":\"contracts/rtp/default.html\",\"version\":\"1\"},{\"institutionType\":\"PSP\",\"contractType\":\"CONTRACT\",\"path\":\"contracts/rtp/psp.html\",\"version\":\"1\"},{\"institutionType\":\"TSP\",\"contractType\":\"CONTRACT\",\"path\":\"contracts/rtp/tsp.html\",\"version\":\"1\"}],\"workflowRules\":[{\"institutionType\":\"PSP\",\"origin\":\"SELC\",\"workflowType\":\"FOR_APPROVE\"},{\"institutionType\":\"TSP\",\"origin\":\"SELC\",\"workflowType\":\"FOR_APPROVE\"}],\"requiredDocuments\":[]}}"
+    }
+  },
+  {
+    "priority": 100,
+    "httpRequest": {
+      "method": "GET",
+      "path": "/product/prod-rtp",
+      "headers": {
+        "X-Tenant-Id": ["AR"]
+      }
+    },
+    "httpResponse": {
+      "statusCode": 200,
+      "headers": {
+        "X-Product-Mock": ["matched"],
+        "Content-Type": ["application/json"]
+      },
+      "body": "{\"productId\":\"prod-rtp\",\"title\":\"RTP\",\"status\":\"ACTIVE\",\"tenantId\":\"AR\",\"compatibleInstitutionTypes\":[[\"PSP\",\"TSP\"]],\"institutionOrigins\":[{\"institutionType\":\"PSP\",\"origin\":\"SELC\"},{\"institutionType\":\"TSP\",\"origin\":\"SELC\"}],\"features\":{\"allowCompanyOnboarding\":true,\"allowIndividualOnboarding\":false,\"requiredRecipientCode\":true,\"delegable\":true,\"invoiceable\":true,\"enabled\":true},\"roleMappings\":[{\"role\":\"MANAGER\",\"institutionType\":\"PSP\",\"phasesAdditionAllowed\":[\"onboarding\"],\"backOfficeRoles\":[{\"code\":\"admin-psp\",\"label\":\"Administrator\"}]},{\"role\":\"MANAGER\",\"institutionType\":\"TSP\",\"phasesAdditionAllowed\":[\"onboarding\"],\"backOfficeRoles\":[{\"code\":\"admin-tsp\",\"label\":\"Administrator\"}]}],\"contracts\":[{\"institutionType\":\"DEFAULT\",\"contractType\":\"CONTRACT\",\"path\":\"contracts/rtp/default.html\",\"version\":\"1\"},{\"institutionType\":\"PSP\",\"contractType\":\"CONTRACT\",\"path\":\"contracts/rtp/psp.html\",\"version\":\"1\"},{\"institutionType\":\"TSP\",\"contractType\":\"CONTRACT\",\"path\":\"contracts/rtp/tsp.html\",\"version\":\"1\"}],\"workflowRules\":[{\"institutionType\":\"PSP\",\"origin\":\"SELC\",\"workflowType\":\"FOR_APPROVE\"},{\"institutionType\":\"TSP\",\"origin\":\"SELC\",\"workflowType\":\"FOR_APPROVE\"}],\"requiredDocuments\":[]}"
+    }
+  }
+]
