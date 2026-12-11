@@ -4287,7 +4287,7 @@
           "legalForm": {
             "type": "string"
           },
-          "contractProgressive": {
+          "idSeq": {
             "type": "integer",
             "format": "int32"
           }

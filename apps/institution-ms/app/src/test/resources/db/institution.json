@@ -11,7 +11,7 @@
     "zipCode": "90013",
     "taxCode": "00310810825",
     "legalForm": "legalFormTest",
-    "contractProgressive": 7,
+    "idSeq": 7,
     "onboarding": [
       {
         "productId": "prod-interop",

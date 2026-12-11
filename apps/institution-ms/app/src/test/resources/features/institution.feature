@@ -1342,28 +1342,28 @@ Feature: Institution
     And The response body contains field "delegations.updatedAt"
 
   @RemoveMockInstitutionAfterScenario
-  Scenario: Update institution does not change contractProgressive
+  Scenario: Update institution does not change idSeq
     Given User login with username "j.doe" and password "test"
-    And A mock institution with id "5b0f3c1e-8d2a-4e7b-9c6f-2a1d3e4f5a6b" and contractProgressive 7
+    And A mock institution with id "5b0f3c1e-8d2a-4e7b-9c6f-2a1d3e4f5a6b" and idSeq 7
     And The following path params:
       | id | 5b0f3c1e-8d2a-4e7b-9c6f-2a1d3e4f5a6b |
     And The following request body:
       """
       {
         "description": "Updated institution description",
-        "contractProgressive": 99
+        "idSeq": 99
       }
       """
     When I send a PUT request to "/institutions/{id}"
     Then The status code is 200
     And The response body contains:
-      | description         | Updated institution description |
-      | contractProgressive | 7                               |
+      | description | Updated institution description |
+      | idSeq       | 7                               |
     When I send a GET request to "/institutions/{id}"
     Then The status code is 200
     And The response body contains:
-      | description         | Updated institution description |
-      | contractProgressive | 7                               |
+      | description | Updated institution description |
+      | idSeq       | 7                               |
 
   Scenario Outline: Bad request while updating institution with invalid onboarding fields
     Given User login with username "j.doe" and password "test"
@@ -1725,15 +1725,15 @@ Feature: Institution
       | prod-io      | 5eeaf667-e9c1-4150-bb4b-1fce01df6ab9 | ACTIVE | PA              | IPA    | c_c067   |               |
       | prod-pagopa  | 6c4fc5c1-65bb-496c-ae0a-547a4c920bd9 | ACTIVE | PT              | SELC   | 123X     | true          |
     And The response body contains:
-      | id                  | c9a50656-f345-4c81-84be-5b2474470544                        |
-      | logo                | test-logo-url/c9a50656-f345-4c81-84be-5b2474470544/logo.png |
-      | origin              | IPA                                                         |
-      | originId            | c_c067                                                      |
-      | description         | Comune di Castelbuono                                       |
-      | taxCode             | 00310810825                                                 |
-      | digitalAddress      | comune.castelbuono@pec.it                                   |
-      | legalForm           | legalFormTest                                               |
-      | contractProgressive | 7                                                           |
+      | id              | c9a50656-f345-4c81-84be-5b2474470544                        |
+      | logo            | test-logo-url/c9a50656-f345-4c81-84be-5b2474470544/logo.png |
+      | origin          | IPA                                                         |
+      | originId        | c_c067                                                      |
+      | description     | Comune di Castelbuono                                       |
+      | taxCode         | 00310810825                                                 |
+      | digitalAddress  | comune.castelbuono@pec.it                                   |
+      | legalForm       | legalFormTest                                               |
+      | idSeq           | 7                                                           |
 
   Scenario: Successfully get institution by id with productId filter
     Given User login with username "j.doe" and password "test"

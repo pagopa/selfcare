@@ -221,7 +221,7 @@ class InstitutionConnectorImplTest {
         institution.setZipCode("zipCpde");
         institution.setRea("rea");
         institution.setGeographicTaxonomies(geographicTaxonomies);
-        institution.setContractProgressive(42);
+        institution.setIdSeq(42);
 
         return institution;
     }
@@ -268,13 +268,13 @@ class InstitutionConnectorImplTest {
                 eq(InstitutionEntity.class),
                 any());
         Assertions.assertEquals("AR", entityCaptor.getValue().getTenantId());
-        Assertions.assertEquals(42, entityCaptor.getValue().getContractProgressive());
+        Assertions.assertEquals(42, entityCaptor.getValue().getIdSeq());
         Assertions.assertEquals(institution.getId(), response.getId());
         Assertions.assertEquals(institution.getExternalId(), response.getExternalId());
         Assertions.assertEquals(institution.getParentDescription(), response.getParentDescription());
         Assertions.assertEquals(institution.getRea(), response.getRea());
         Assertions.assertEquals(institution.getZipCode(), response.getZipCode());
-        Assertions.assertEquals(42, response.getContractProgressive());
+        Assertions.assertEquals(42, response.getIdSeq());
         Assertions.assertEquals(institution.getOnboarding().size(), response.getOnboarding().size());
 
         Onboarding responseOnboarding = institution.getOnboarding().get(0);
@@ -401,10 +401,10 @@ class InstitutionConnectorImplTest {
     }
 
     @Test
-    void findAndUpdateDoesNotChangeContractProgressive() {
+    void findAndUpdateDoesNotChangeIdSeq() {
         InstitutionEntity institutionEntity = new InstitutionEntity();
         institutionEntity.setId("institutionId");
-        institutionEntity.setContractProgressive(42);
+        institutionEntity.setIdSeq(42);
         when(institutionRepository.findAndModify(any(), any(), any(), any())).thenReturn(institutionEntity);
         InstitutionUpdate institutionUpdate = new InstitutionUpdate();
         institutionUpdate.setDescription("description");
@@ -416,8 +416,8 @@ class InstitutionConnectorImplTest {
         verify(institutionRepository).findAndModify(any(), updateArgumentCaptor.capture(), any(), eq(InstitutionEntity.class));
         Document setFields = (Document) updateArgumentCaptor.getValue().getUpdateObject().get("$set");
         assertEquals("description", setFields.get(InstitutionEntity.Fields.description.name()));
-        assertFalse(setFields.containsKey(InstitutionEntity.Fields.contractProgressive.name()));
-        assertEquals(42, response.getContractProgressive());
+        assertFalse(setFields.containsKey(InstitutionEntity.Fields.idSeq.name()));
+        assertEquals(42, response.getIdSeq());
     }
 
     /**

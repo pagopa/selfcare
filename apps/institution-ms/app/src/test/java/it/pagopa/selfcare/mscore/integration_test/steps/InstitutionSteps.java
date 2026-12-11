@@ -106,11 +106,11 @@ public class InstitutionSteps {
         institutionRepository.save(entity);
     }
 
-    @And("A mock institution with id {string} and contractProgressive {int}")
-    public void createMockInstitutionWithContractProgressive(String id, int contractProgressive) {
+    @And("A mock institution with id {string} and idSeq {int}")
+    public void createMockInstitutionWithIdSeq(String id, int idSeq) {
         createMockInstitutionWithId(id);
         final InstitutionEntity entity = institutionRepository.findById(id).orElseThrow();
-        entity.setContractProgressive(contractProgressive);
+        entity.setIdSeq(idSeq);
         institutionRepository.save(entity);
     }
 
