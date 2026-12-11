@@ -975,6 +975,10 @@ public class DocumentContentServiceImpl implements DocumentContentService {
         }
     }
 
+    /**
+     * Decodes Base64 text representing a DER sequence in place for signature processing.
+     * Binary data and content that is not Base64-encoded DER are unchanged.
+     */
     private File decodeBase64Cms(File file) {
         try {
             byte[] content = Files.readAllBytes(file.toPath());
@@ -987,19 +991,26 @@ public class DocumentContentServiceImpl implements DocumentContentService {
                 return file;
             }
 
-            byte[] decoded;
-            try {
-                decoded = Base64.getMimeDecoder().decode(encoded);
-            } catch (IllegalArgumentException e) {
+            Optional<byte[]> decoded = decodeBase64(encoded);
+            if (decoded.isEmpty()) {
                 return file;
             }
 
-            if (decoded.length > 0 && decoded[0] == 0x30) {
-                Files.write(file.toPath(), decoded);
+            byte[] cms = decoded.get();
+            if (cms.length > 0 && cms[0] == 0x30) {
+                Files.write(file.toPath(), cms);
             }
             return file;
         } catch (IOException e) {
             throw new UncheckedIOException("Unable to normalize signed CMS file", e);
+        }
+    }
+
+    private Optional<byte[]> decodeBase64(String encoded) {
+        try {
+            return Optional.of(Base64.getMimeDecoder().decode(encoded));
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
         }
     }
 
