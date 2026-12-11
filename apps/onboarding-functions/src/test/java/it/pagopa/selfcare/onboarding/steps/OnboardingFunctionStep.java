@@ -39,6 +39,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestInstance.Lifecycle;
 
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -48,14 +49,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.hasKey;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 @EqualsAndHashCode(callSuper = true)
 @CucumberOptions(
@@ -74,10 +78,20 @@ public class OnboardingFunctionStep extends CucumberQuarkusTest {
 
     private static final long STATUS_POLL_TIMEOUT_MS = 40_000L;
     private static final long STATUS_POLL_INTERVAL_MS = 1_000L;
+    private static final long DURABLE_RETRY_TIMEOUT_MS = 120_000L;
     private static final String INTEGRATION_TEST_CALLER_ID = "m2m:onboarding-functions-it";
     static final String INTEGRATION_TEST_TENANT = "AR";
     private static final String MOCK_SERVER_URL = "http://localhost:1080";
     private static final String SERVICE_TOKEN_UID = "4ba2832d-9c4c-40f3-9126-e1c72905ef14";
+    private static final Pattern JWT_PATTERN =
+            Pattern.compile("eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+");
+    private static final Map<String, Object> SERVICE_TOKEN_REQUEST = Map.of(
+            "method", "POST",
+            "path", "/token/service",
+            "body", Map.of(
+                    "type", "JSON",
+                    "json", "{\"tenantId\":\"" + INTEGRATION_TEST_TENANT + "\"}",
+                    "matchType", "STRICT"));
     // document-ms blob paths (document-ms.blob-storage.path-contracts / path-deleted)
     private static final String CONTRACTS_PATH = "parties/docs/";
     private static final String DELETED_CONTRACTS_PATH = "parties/deleted/";
@@ -96,6 +110,7 @@ public class OnboardingFunctionStep extends CucumberQuarkusTest {
 
     private RequestSpecification request;
     private Response response;
+    private Response durableStatus;
     private Onboarding onboarding;
     private Onboarding aggregateOnboarding;
 
@@ -137,19 +152,25 @@ public class OnboardingFunctionStep extends CucumberQuarkusTest {
                 .withExpiresAt(now.plus(Duration.ofDays(1)))
                 .sign(Algorithm.RSA256(JwtUtils.getPrivateKey(
                         Files.readString(Path.of("src/test/resources/certs/sk-key.pem")))));
-        Map<String, Object> expectation = Map.of(
-                "httpRequest", Map.of(
-                        "method", "POST",
-                        "path", "/token/service",
-                        "body", Map.of(
-                                "type", "JSON",
-                                "json", "{\"tenantId\":\"" + INTEGRATION_TEST_TENANT + "\"}",
-                                "matchType", "STRICT")),
+        registerMockExpectation(Map.of(
+                "httpRequest", SERVICE_TOKEN_REQUEST,
                 "httpResponse", Map.of(
                         "statusCode", 200,
                         "headers", Map.of("Content-Type", List.of("application/json")),
-                        "body", Map.of("access_token", token, "token_type", "Bearer", "expires_in", 300)));
-        given().baseUri(MOCK_SERVER_URL)
+                        "body", Map.of("access_token", token, "token_type", "Bearer", "expires_in", 300))));
+    }
+
+    @Given("Auth returns 503 for the next service token request")
+    public void failNextServiceTokenRequest() {
+        registerMockExpectation(Map.of(
+                "httpRequest", SERVICE_TOKEN_REQUEST,
+                "httpResponse", Map.of("statusCode", 503),
+                "priority", 1,
+                "times", Map.of("remainingTimes", 1, "unlimited", false)));
+    }
+
+    private void registerMockExpectation(Map<String, Object> expectation) {
+        given().baseUri(MOCK_SERVER_URL).basePath("")
                 .contentType("application/json")
                 .body(expectation)
                 .put("/mockserver/expectation")
@@ -509,6 +530,60 @@ public class OnboardingFunctionStep extends CucumberQuarkusTest {
     @Then("the response should have status code {int}")
     public void verifyStatusCode(int expectedStatusCode) {
         assertEquals(expectedStatusCode, response.getStatusCode(), "Status code non corrispondente");
+    }
+
+    @Then("the orchestration completes after retrying {string}")
+    public void verifyDurableRetry(String activityName) throws InterruptedException {
+        String statusUrl = response.jsonPath().getString("statusQueryGetUri");
+        assertNotNull(statusUrl, "Durable status URL missing");
+        long deadline = System.currentTimeMillis() + DURABLE_RETRY_TIMEOUT_MS;
+        String runtimeStatus = null;
+        do {
+            durableStatus = given().basePath("")
+                    .queryParam("showInput", true)
+                    .queryParam("showHistory", true)
+                    .queryParam("showHistoryOutput", true)
+                    .get(URI.create(statusUrl));
+            int statusCode = durableStatus.statusCode();
+            if (statusCode == 200 || statusCode == 202) {
+                runtimeStatus = durableStatus.jsonPath().getString("runtimeStatus");
+                if (!"Pending".equals(runtimeStatus) && !"Running".equals(runtimeStatus)) {
+                    break;
+                }
+            } else {
+                assertEquals(404, statusCode, "Unexpected Durable status response");
+            }
+            Thread.sleep(STATUS_POLL_INTERVAL_MS);
+        } while (System.currentTimeMillis() < deadline);
+        assertEquals("Completed", runtimeStatus, "Unexpected Durable orchestration status");
+
+        List<Map<String, Object>> events = durableStatus.jsonPath().getList("historyEvents");
+        assertNotNull(events, "Durable history missing");
+        boolean failed = false;
+        for (Map<String, Object> event : events) {
+            if (activityName.equals(event.get("FunctionName"))) {
+                if ("TaskFailed".equals(event.get("EventType"))
+                        && Objects.toString(event.get("FailureDetails"), "")
+                            .contains("M2M token endpoint returned HTTP 503")) {
+                    failed = true;
+                } else if (failed && "TaskCompleted".equals(event.get("EventType"))) {
+                    return;
+                }
+            }
+        }
+        fail("Expected " + activityName + " to fail with Auth 503 and then succeed");
+    }
+
+    @Then("the Durable input, output and history contain no JWT")
+    public void verifyDurablePayloadsContainNoJwt() {
+        Map<String, Object> payload = durableStatus.jsonPath().getMap("$");
+        assertTrue(Objects.toString(payload.get("input"), "").contains(onboardingId), "Durable input missing");
+        assertTrue(payload.containsKey("output"), "Durable output missing");
+        List<Map<String, Object>> events = durableStatus.jsonPath().getList("historyEvents");
+        assertTrue(events.stream().anyMatch(event -> "GetOnboarding".equals(event.get("FunctionName"))
+                && "TaskCompleted".equals(event.get("EventType")) && event.get("Result") != null),
+                "Durable activity outputs missing");
+        assertFalse(JWT_PATTERN.matcher(durableStatus.asString()).find(), "JWT found in Durable data");
     }
 
     @Then("the response header {string} should be {string}")
