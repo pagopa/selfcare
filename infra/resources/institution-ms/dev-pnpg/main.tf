@@ -65,7 +65,7 @@ locals {
   app_settings_institution_ms = [
     {
       name  = "SERVICE_TOKEN_ENFORCE"
-      value = "false"
+      value = "true"
     },
     {
       name  = "TENANT_SUPPORTED_TENANTS"
