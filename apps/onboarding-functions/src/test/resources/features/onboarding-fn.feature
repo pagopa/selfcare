@@ -364,3 +364,9 @@ Feature: Onboarding collection
     When I send a GET request with given onboardingId
     Then the response should have status code 202
     And the answer should contain "id,purgeHistoryDeleteUri,restartPostUri"
+
+  @tenant-isolation
+  Scenario: Accept an authenticated HTTP function request for PNPG
+    Given Preparing the invocation of "webhookTest" HTTP call for tenant "PNPG"
+    When I send a POST request with a valid JSON body
+    Then the response should have status code 200
