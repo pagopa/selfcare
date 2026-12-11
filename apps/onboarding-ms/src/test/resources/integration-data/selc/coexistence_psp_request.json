@@ -1,0 +1,29 @@
+{
+  "productId": "prod-rtp",
+  "rtpServiceTypes": ["RTP"],
+  "users": [
+    {
+      "taxCode": "FRDSMN80A01F205Z",
+      "name": "Sigmund",
+      "surname": "Freud",
+      "email": "s.freud@test.email.it",
+      "role": "MANAGER"
+    }
+  ],
+  "institution": {
+    "paymentServiceProvider": {
+      "abiCode": "12345"
+    },
+    "institutionType": "PSP",
+    "taxCode": "12345678903",
+    "origin": "SELC",
+    "originId": "12345678903",
+    "description": "RTP PSP",
+    "digitalAddress": "psp@test.legalmail.it",
+    "city": "Roma",
+    "country": "IT"
+  },
+  "billing": {
+    "recipientCode": "RTP123"
+  }
+}
