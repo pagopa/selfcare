@@ -144,17 +144,18 @@ class ProductMapperTest {
   }
 
   @Test
-  void mapCompatibleInstitutionTypes_shouldKeepAbsentAndEmptyMatrices() throws IOException {
+  void mapCompatibleInstitutionTypes_shouldMapAbsentAndEmptyMatricesToEmptyList()
+      throws IOException {
     var absent = mapper.toResource(Product.builder().build());
     var empty = mapper.toResource(Product.builder().compatibleInstitutionTypes(List.of()).build());
 
-    assertNull(absent.getCompatibleInstitutionTypes());
-    assertFalse(
+    assertTrue(absent.getCompatibleInstitutionTypes().isEmpty());
+    assertTrue(empty.getCompatibleInstitutionTypes().isEmpty());
+    assertTrue(
         jacksonConfiguration
             .objectMapper()
             .writeValueAsString(absent)
-            .contains("compatibleInstitutionTypes"));
-    assertTrue(empty.getCompatibleInstitutionTypes().isEmpty());
+            .contains("\"compatibleInstitutionTypes\":[]"));
   }
 
   @Test
