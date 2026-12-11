@@ -1,5 +1,6 @@
 package it.pagopa.selfcare.product.entity;
 
+import it.pagopa.selfcare.onboarding.common.InstitutionType;
 import it.pagopa.selfcare.onboarding.common.PartyRole;
 import org.apache.commons.lang3.StringUtils;
 
@@ -36,6 +37,7 @@ public class Product {
     private String parentId;
     private List<String> testEnvProductIds;
     private List<String> institutionTypesAllowed;
+    private List<List<InstitutionType>> compatibleInstitutionTypes;
     private String identityTokenAudience;
     private Map<String, BackOfficeConfigurations> backOfficeEnvironmentConfigurations;
     private Product parent;
@@ -366,6 +368,15 @@ public class Product {
 
     public void setInstitutionTypesAllowed(List<String> institutionTypesAllowed) {
         this.institutionTypesAllowed = institutionTypesAllowed;
+    }
+
+    public List<List<InstitutionType>> getCompatibleInstitutionTypes() {
+        return compatibleInstitutionTypes;
+    }
+
+    public void setCompatibleInstitutionTypes(
+            List<List<InstitutionType>> compatibleInstitutionTypes) {
+        this.compatibleInstitutionTypes = compatibleInstitutionTypes;
     }
 
     public List<String> getConsumers() {
