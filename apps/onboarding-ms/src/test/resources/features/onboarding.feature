@@ -322,6 +322,33 @@ Feature: Onboarding collection
     And the response should have field "status" with value "REQUEST"
     And the response should have field "workflowType" with value "FOR_APPROVE"
 
+  Scenario: Successfully onboard TSP through the generic SELC flow
+    Given I have a request object named "success_tsp_request"
+    When I send a POST request to "" with this request
+    Then the response status code should be 200
+    And the response should have field "institution.institutionType" with value "TSP"
+    And the response should have field "institution.origin" with value "SELC"
+    And the response should have field "users[0].productRole" with value "admin-tsp"
+
+  Scenario: TSP onboarding requires a recipient code when the product requires it
+    Given I have a request object named "missing_recipient_tsp_request"
+    When I send a POST request to "" with this request
+    Then the response status code should be 400
+    And the response should contain the text "Recipient code is required for productId=prod-rtp"
+
+  Scenario: PSP and TSP onboardings coexist for the same institution and product
+    Given I have a request object named "coexistence_psp_request"
+    When I send a POST request for PSP to "/psp" with this request
+    Then the response status code should be 200
+    Given the "PSP" onboarding for product "prod-rtp" and tax code "12345678903" is marked completed
+    Given I have a request object named "coexistence_tsp_request"
+    When I send a POST request to "" with this request
+    Then the response status code should be 200
+    Given the "TSP" onboarding for product "prod-rtp" and tax code "12345678903" is marked completed
+    Given I have a request object named "coexistence_tsp_request"
+    When I send a POST request to "" with this request
+    Then the response status code should be 409
+
   Scenario: Can't perform onboarding request for PSP with missing pspData
     Given I have a request object named "invalid_psp_request"
     When I send a POST request for PSP to "/psp" with this request

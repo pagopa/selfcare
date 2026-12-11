@@ -217,6 +217,42 @@ class OnboardingValidationHelperTest {
     }
 
     @Test
+    void verifyRequiredRecipientCode_requiredAndMissingForTsp_failsWithInvalidRequest() {
+        ProductResponse product = productWithRequiredRecipientCode(true);
+        Onboarding onboarding = onboardingWithRecipientCode(null, InstitutionType.TSP);
+
+        Throwable failure = helper.verifyRequiredRecipientCode(onboarding, product)
+                .subscribe().withSubscriber(UniAssertSubscriber.create())
+                .assertFailed()
+                .getFailure();
+
+        InvalidRequestException ex = assertInstanceOf(InvalidRequestException.class, failure);
+        assertEquals(ErrorMessage.RECIPIENT_CODE_REQUIRED.getCode(), ex.getCode());
+    }
+
+    @Test
+    void verifyRequiredRecipientCode_requiredAndPresentForTsp_completesSuccessfully() {
+        ProductResponse product = productWithRequiredRecipientCode(true);
+        Onboarding onboarding = onboardingWithRecipientCode("REC123", InstitutionType.TSP);
+
+        helper.verifyRequiredRecipientCode(onboarding, product)
+                .subscribe().withSubscriber(UniAssertSubscriber.create())
+                .assertCompleted()
+                .assertItem(null);
+    }
+
+    @Test
+    void verifyRequiredRecipientCode_notRequiredForTsp_skipsValidation() {
+        ProductResponse product = productWithRequiredRecipientCode(false);
+        Onboarding onboarding = onboardingWithRecipientCode(null, InstitutionType.TSP);
+
+        helper.verifyRequiredRecipientCode(onboarding, product)
+                .subscribe().withSubscriber(UniAssertSubscriber.create())
+                .assertCompleted()
+                .assertItem(null);
+    }
+
+    @Test
     void verifyRequiredRecipientCode_requiredAndMissingWithNullInstitutionType_failsWithInvalidRequest() {
         // Institution present but without type → not exempted.
         ProductResponse product = productWithRequiredRecipientCode(true);
