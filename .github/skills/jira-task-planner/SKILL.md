@@ -41,12 +41,20 @@ a day. Verify the available issue types and required fields with the Jira tools
   consumers; OpenAPI spec -> APIM/Terraform -> Bruno request).
 - Per-app work in the monorepo: one sub-task per app or lib touched (`apps/<app>`, `libs/<lib>`),
   plus infra (Terraform/APIM) and docs/OpenAPI when affected.
+- **Only real dependencies**: add a `Blocks` link only when the blocked ticket cannot start or be
+  released without the blocker (e.g. deploy needs the code; cutover needs the deploy). Code
+  changes in one app do not depend on another app's readiness or deploy: do not chain them
+  just because they are in the same story. Fewer, true links beat a dense graph.
+- Do not bundle deploys of different services in one ticket unless they share the same
+  Terraform change/PR; otherwise one ticket per service.
 - Put the risky or most uncertain slice first (spike/PoC as a timeboxed Task).
 - **Size check before presenting**: one ticket = one kind of work and one owner/PR. Split when a
   ticket mixes code verification and infra deploy, or a runbook and its execution across several
   environments (e.g. one sub-task per environment DEV/UAT/PROD). Flag any item over ~2 days.
 - Put each ticket under the parent whose scope it fully belongs to; a cross-cutting ticket
   (e.g. docs covering several stories) goes under the last story it closes, or has its own parent.
+- Per-ticket estimate: ask the user once whether the team uses story points or time estimates;
+  if so, propose a value per ticket in the plan and set it at creation. Otherwise skip.
 - Estimate in sprints only roughly: tell the user how many sprints the plan needs and what can
   be released after each slice.
 
