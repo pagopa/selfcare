@@ -534,7 +534,7 @@ public class OnboardingValidationHelper {
 
     /**
      * Active onboardings that prevent a new onboarding of {@code institutionType}: the same ones
-     * {@link #validateOnboarding} finds, or none when the product compatibility matrix allows it.
+     * {@link #} finds, or none when the product compatibility matrix allows it.
      * Without an institution type, or when the product is unknown, every active onboarding blocks.
      */
     public Uni<List<OnboardingResponse>> findBlockingOnboardings(
@@ -548,7 +548,7 @@ public class OnboardingValidationHelper {
                     return productService.getProduct(productId)
                             .onFailure(ResourceNotFoundException.class).recoverWithNull()
                             .onItem().transform(product ->
-                                    isBlockedByActiveOnboardings(active, institutionType, product)
+                                    isBlockedByActiveOnboardings(active, institutionType, product, taxCode)
                                             ? active
                                             : List.<OnboardingResponse>of());
                 });
@@ -588,11 +588,17 @@ public class OnboardingValidationHelper {
         .toList();
       String candidateType = Optional.ofNullable(candidate).map(Enum::name).orElse(null);
       boolean blockedBy = InstitutionTypeCompatibility.of(product).isBlockedBy(activeTypes, candidateType);
-      log.info("Compatibility matrix check, blocked : {}; " + MATRIX_LOG_CONTEXT, blockedBy, product.getProductId(), institutionTaxCode, candidateType, activeTypes);
+      log.info("Compatibility matrix check, blocked : {}; " + MATRIX_LOG_CONTEXT, blockedBy, getProductId(product), institutionTaxCode, candidateType, activeTypes);
       return blockedBy;
     }
 
-    /**
+  private static String getProductId(ProductResponse product) {
+    return Optional.ofNullable(product)
+      .map(ProductResponse::getProductId)
+      .orElse("<unknown>");
+  }
+
+  /**
      * Validates the product and ensures the referenced onboarding exists and is completed.
      *
      * @param onboarding the onboarding containing the reference and institution data

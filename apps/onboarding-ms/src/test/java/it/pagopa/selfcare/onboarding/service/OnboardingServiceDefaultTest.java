@@ -4743,6 +4743,10 @@ class OnboardingServiceDefaultTest {
         onboardingResponse.setId("onboardingId");
 
         asserter.execute(() -> {
+            ProductResponse product = new ProductResponse()
+                    .productId(productId)
+                    .compatibleInstitutionTypes(List.of());
+            when(productService.getProduct(productId)).thenReturn(Uni.createFrom().item(product));
             when(userRegistryApi.searchUsingPOST(eq(USERS_FIELD_LIST), any(UserSearchDto.class)))
                     .thenReturn(Uni.createFrom().item(userResource));
 
