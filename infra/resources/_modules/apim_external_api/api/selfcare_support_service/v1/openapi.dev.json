@@ -393,7 +393,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DelegationResponse"
+                  "$ref": "#/components/schemas/DelegationCreationResponse"
                 }
               }
             }
@@ -1632,7 +1632,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem5"
+                  "$ref": "#/components/schemas/Problem6"
                 }
               }
             }
@@ -1642,7 +1642,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem5"
+                  "$ref": "#/components/schemas/Problem6"
                 }
               }
             }
@@ -1652,7 +1652,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem5"
+                  "$ref": "#/components/schemas/Problem6"
                 }
               }
             }
@@ -1694,7 +1694,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem5"
+                  "$ref": "#/components/schemas/Problem6"
                 }
               }
             }
@@ -1704,7 +1704,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem5"
+                  "$ref": "#/components/schemas/Problem6"
                 }
               }
             }
@@ -1714,7 +1714,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Problem5"
+                  "$ref": "#/components/schemas/Problem6"
                 }
               }
             }
@@ -3270,6 +3270,81 @@
           }
         }
       },
+      "DelegationCreationResponse": {
+        "title": "DelegationCreationResponse",
+        "required": [
+          "brokerId",
+          "id",
+          "institutionId",
+          "institutionName",
+          "productId",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "institutionId": {
+            "type": "string"
+          },
+          "institutionName": {
+            "type": "string"
+          },
+          "institutionRootName": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "PT",
+              "AOO",
+              "EA",
+              "MEMBERSHIP",
+              "RECIPIENT"
+            ]
+          },
+          "productId": {
+            "type": "string"
+          },
+          "taxCode": {
+            "type": "string"
+          },
+          "institutionType": {
+            "type": "string"
+          },
+          "brokerId": {
+            "type": "string"
+          },
+          "brokerTaxCode": {
+            "type": "string"
+          },
+          "brokerType": {
+            "type": "string"
+          },
+          "brokerName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "DELETED"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "isTest": {
+            "type": "boolean"
+          }
+        }
+      },
       "DelegationRequest": {
         "title": "DelegationRequest",
         "required": [
@@ -3302,7 +3377,9 @@
             "enum": [
               "PT",
               "AOO",
-              "EA"
+              "EA",
+              "MEMBERSHIP",
+              "RECIPIENT"
             ]
           },
           "institutionFromRootName": {
@@ -3827,7 +3904,7 @@
         ],
         "type": "string"
       },
-      "Problem5": {
+      "Problem6": {
         "type": "object",
         "properties": {
           "detail": {
@@ -5313,7 +5390,8 @@
           "PRV",
           "PRV_PF",
           "GPU",
-          "SCEC"
+          "SCEC",
+          "TSP"
         ],
         "type": "string"
       },

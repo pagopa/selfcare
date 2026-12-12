@@ -203,7 +203,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DelegationResponse"
+                  "$ref": "#/components/schemas/DelegationCreationResponse"
                 }
               }
             }
@@ -2890,8 +2890,8 @@
           }
         }
       },
-      "DelegationResponse": {
-        "title": "DelegationResponse",
+      "DelegationCreationResponse": {
+        "title": "DelegationCreationResponse",
         "required": [
           "brokerId",
           "id",
@@ -2919,7 +2919,9 @@
             "enum": [
               "PT",
               "AOO",
-              "EA"
+              "EA",
+              "MEMBERSHIP",
+              "RECIPIENT"
             ]
           },
           "productId": {
@@ -2995,7 +2997,9 @@
             "enum": [
               "PT",
               "AOO",
-              "EA"
+              "EA",
+              "MEMBERSHIP",
+              "RECIPIENT"
             ]
           },
           "fromSubunitCode": {
@@ -4618,6 +4622,79 @@
           }
         }
       },
+      "DelegationResponse": {
+        "title": "DelegationResponse",
+        "required": [
+          "brokerId",
+          "id",
+          "institutionId",
+          "institutionName",
+          "productId",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "institutionId": {
+            "type": "string"
+          },
+          "institutionName": {
+            "type": "string"
+          },
+          "institutionRootName": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "PT",
+              "AOO",
+              "EA"
+            ]
+          },
+          "productId": {
+            "type": "string"
+          },
+          "taxCode": {
+            "type": "string"
+          },
+          "institutionType": {
+            "type": "string"
+          },
+          "brokerId": {
+            "type": "string"
+          },
+          "brokerTaxCode": {
+            "type": "string"
+          },
+          "brokerType": {
+            "type": "string"
+          },
+          "brokerName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "DELETED"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "isTest": {
+            "type": "boolean"
+          }
+        }
+      },
       "PageInfo": {
         "title": "PageInfo",
         "type": "object",
@@ -5219,7 +5296,8 @@
           "PRV",
           "PRV_PF",
           "GPU",
-          "SCEC"
+          "SCEC",
+          "TSP"
         ],
         "type": "string"
       },
