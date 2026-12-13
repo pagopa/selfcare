@@ -5892,6 +5892,44 @@ Feature: User
       | Selc:UpdateGeoTaxonomy            |
 
   @RemoveUserInstitutionAfterScenario
+  Scenario: Successfully retrieves userInstitution data with list of actions permitted for each user's product (with role MANAGER and prod io)
+    Given User login with username "j.doe" and password "test"
+    And A mock userInstitution with id "65a4b6c7d8e9f01234567890" and onboardedProductState "ACTIVE" and role "MANAGER" and productId "prod-io"
+    And The following path params:
+      | userId                            | 35a78332-d038-4bfa-8e85-2cba7f6b7bf7        |
+      | institutionId                     | d0d28367-1695-4c50-a260-6fda526e9aab        |
+    When I send a GET request to "users/{userId}/institutions/{institutionId}"
+    Then The status code is 200
+    And The response body contains:
+      | userId                            | 35a78332-d038-4bfa-8e85-2cba7f6b7bf7        |
+      | institutionId                     | d0d28367-1695-4c50-a260-6fda526e9aab        |
+      | products[0].productId             | prod-io                                     |
+      | products[0].role                  | MANAGER                                     |
+    And The response body contains the list "products" of size 1
+    And The response body contains the list "products[0].userProductActions" of size 20
+    And The response body contains at path "products[0].userProductActions" the following list of values in any order:
+      | Selc:UploadLogo                   |
+      | Selc:ViewBilling                  |
+      | Selc:RequestProductAccess         |
+      | Selc:ListAvailableProducts        |
+      | Selc:ListActiveProducts           |
+      | Selc:AccessProductBackoffice      |
+      | Selc:ViewManagedInstitutions      |
+      | Selc:ViewDelegations              |
+      | Selc:CreateProductUsers           |
+      | Selc:UpdateProductUsers           |
+      | Selc:DeleteProductUsers           |
+      | Selc:ListProductUsers             |
+      | Selc:ManageProductGroups          |
+      | Selc:ListAllProductGroups         |
+      | Selc:ListProductGroups            |
+      | Selc:CreateDelegation             |
+      | Selc:ViewInstitutionData          |
+      | Selc:ViewContract                 |
+      | Selc:UpdateContract               |
+      | Selc:UpdateGeoTaxonomy            |
+
+  @RemoveUserInstitutionAfterScenario
   Scenario: Successfully retrieves userInstitution data with list of actions permitted for each user's product (with role ADMIN_EA and prod ciban)
     Given User login with username "j.doe" and password "test"
     And A mock userInstitution with id "65a4b6c7d8e9f01234567890" and onboardedProductState "ACTIVE" and role "ADMIN_EA" and productId "prod-ciban"
