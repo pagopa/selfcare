@@ -35,6 +35,9 @@ import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.openapi.quarkus.onboarding_ms_json.api.OnboardingControllerApi;
 import org.openapi.quarkus.onboarding_ms_json.model.InstitutionResponse;
@@ -208,22 +211,55 @@ class ContractDelegationServiceImplTest {
     verify(webhookApi, never()).sendNotification(any());
   }
 
-  @Test
-  void processDelegation_deletedDelegation_marksRecipientDeleted() {
-    stubCompletingRecipient();
+  @ParameterizedTest
+  @NullSource
+  @ValueSource(strings = TO)
+  void processDelegation_deleteClearsStoredRecipientWithoutPublishing(String to) {
+    stubOnboarding(FROM, onboarding(FROM_CONTRACT, ACTIVATED_AT));
+    ContractDelegation existing = existingWithMembership(Instant.parse("2024-01-15T00:00:00Z"));
+    existing.setRecipient(
+        InstitutionContract.builder()
+            .institutionId(TO)
+            .contractId(TO_CONTRACT)
+            .date(Instant.parse("2024-01-15T00:00:00Z"))
+            .status(ContractStatus.ACTIVE)
+            .build());
+    when(repository.findByProductIdAndContractId(PRODUCT_ID, FROM_CONTRACT))
+        .thenReturn(Uni.createFrom().item(existing));
+    DelegationNotification deletion = delegation(DelegationNotification.TYPE_RECIPIENT, "Delete");
+    deletion.setTo(to);
 
-    ContractDelegationResponse response =
-        await(
-            service.processDelegation(
-                delegation(DelegationNotification.TYPE_RECIPIENT, "DELETED")));
+    ContractDelegationResponse response = await(service.processDelegation(deletion));
 
+    InstitutionContract savedRecipient = capturePersisted().getRecipient();
+    assertNull(savedRecipient.getInstitutionId());
+    assertNull(savedRecipient.getContractId());
+    assertEquals(Instant.parse("2024-02-01T10:00:00Z"), savedRecipient.getDate());
+    assertNull(response.getRecipient().getInstitutionId());
+    assertNull(response.getRecipient().getId());
     assertEquals(ContractStatus.DELETED, response.getRecipient().getStatus());
+    assertEquals("member-contract", response.getMembership().getId());
+    verifyNoInteractions(eventHubRestClient, webhookApi);
+  }
+
+  @Test
+  void processDelegation_membershipWithoutContractId_doesNotPublish() {
+    stubOnboarding(FROM, onboarding(FROM_CONTRACT, ACTIVATED_AT));
+    stubOnboarding(TO, onboarding(TO_CONTRACT, ACTIVATED_AT));
+    ContractDelegation existing = existingWithMembership(Instant.parse("2024-01-15T00:00:00Z"));
+    existing.getMembership().setContractId(" ");
+    when(repository.findByProductIdAndContractId(PRODUCT_ID, FROM_CONTRACT))
+        .thenReturn(Uni.createFrom().item(existing));
+
+    await(service.processDelegation(delegation(DelegationNotification.TYPE_RECIPIENT, "ACTIVE")));
+
+    assertEquals(TO_CONTRACT, capturePersisted().getRecipient().getContractId());
+    verifyNoInteractions(eventHubRestClient, webhookApi);
   }
 
   @Test
   void processDelegation_olderThanStored_isSkipped() {
     stubOnboarding(FROM, onboarding(FROM_CONTRACT, ACTIVATED_AT));
-    stubOnboarding(TO, onboarding(TO_CONTRACT, ACTIVATED_AT));
     ContractDelegation existing = existingWithMembership(Instant.parse("2024-03-01T00:00:00Z"));
     when(repository.findByProductIdAndContractId(PRODUCT_ID, FROM_CONTRACT))
         .thenReturn(Uni.createFrom().item(existing));

@@ -12,16 +12,18 @@ acknowledged with `204 No Content`.
 For each PSP delegation (`from` = delegating PSP, `to` = delegated PSP):
 
 1. reads from onboarding-ms (`GET /v1/onboarding`, status `COMPLETED`) the onboarding of `from`
-   and of `to` for the delegation product, taking `institution.paymentServiceProvider.contractId`
+   and, for non-deletion events, of `to` for the delegation product, taking
+   `institution.paymentServiceProvider.contractId`
    (the most recent onboarding with a contract id is used);
 2. looks for the contract delegation by `productId` + `contract.id` (contract of `from`) in the
    `contractDelegations` collection of the `selcContractsCrm` database and creates it if missing;
 3. sets `membership` (`MEMBERSHIP`) or `recipient` (`RECIPIENT`) with the `to`
-   institution and contract, the delegation date and status (`ACTIVE` / `DELETED`); a delegation
-   older than the stored one is ignored;
-4. when both `membership` and `recipient` are set, sends the contract delegation to the
+   institution and contract, the delegation date and status. A `DELETE` or `DELETED` event
+   clears the destination institution and contract IDs but retains the `DELETED` status and
+   event date. Events older than the stored date are ignored;
+4. only when `contract.id`, `membership.id` and `recipient.id` are all non-blank, sends the contract delegation to the
    `SC-ContractsCRMDelegations` Event Hub topic and forwards it to the webhook
-   (`POST /webhooks/notify`, same topic, tenant `AR`).
+   (`POST /webhooks/notify`, same topic, tenant `AR`). Deletions are stored but not published.
 
 Stored document:
 
@@ -31,7 +33,7 @@ Stored document:
   "productId": "prod-pagopa",
   "contract":   { "institutionId": "...", "id": "...", "date": "...", "status": "ACTIVE" },
   "membership": { "institutionId": "...", "id": "...", "date": "...", "status": "ACTIVE" },
-  "recipient":  { "institutionId": "...", "id": "...", "date": "...", "status": "DELETED" },
+  "recipient":  { "date": "...", "status": "DELETED" },
   "createdAt": "...",
   "updatedAt": "..."
 }

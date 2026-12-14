@@ -10,6 +10,7 @@ import it.pagopa.selfcare.contractscrm.exception.ResourceNotFoundException;
 import it.pagopa.selfcare.contractscrm.mapper.ContractDelegationMapper;
 import it.pagopa.selfcare.contractscrm.model.dto.request.DelegationNotification;
 import it.pagopa.selfcare.contractscrm.model.dto.response.ContractDelegationResponse;
+import it.pagopa.selfcare.contractscrm.model.dto.response.InstitutionContractResponse;
 import it.pagopa.selfcare.contractscrm.model.entity.ContractDelegation;
 import it.pagopa.selfcare.contractscrm.model.entity.ContractStatus;
 import it.pagopa.selfcare.contractscrm.model.entity.InstitutionContract;
@@ -71,13 +72,19 @@ public class ContractDelegationServiceImpl implements ContractDelegationService 
           "Delegation {} of type {} ignored", delegation.getDelegationId(), delegation.getType());
       return Uni.createFrom().nullItem();
     }
-    validate(delegation);
+    boolean deletion =
+        DelegationNotification.STATUS_DELETED.equalsIgnoreCase(delegation.getStatus())
+            || "DELETE".equalsIgnoreCase(delegation.getStatus());
+    validate(delegation, deletion);
     String productId = delegation.getProductId();
     return Uni.combine()
         .all()
         .unis(
             findActiveContract(productId, delegation.getFrom()),
-            findActiveContract(productId, delegation.getTo()))
+            deletion
+                ? Uni.createFrom()
+                    .item(InstitutionContract.builder().status(ContractStatus.DELETED).build())
+                : findActiveContract(productId, delegation.getTo()))
         .asTuple()
         .onItem()
         .transformToUni(
@@ -136,10 +143,6 @@ public class ContractDelegationServiceImpl implements ContractDelegationService 
     InstitutionContract current =
         membership ? contractDelegation.getMembership() : contractDelegation.getRecipient();
     toContract.setDate(delegationDate(delegation));
-    toContract.setStatus(
-        DelegationNotification.STATUS_DELETED.equalsIgnoreCase(delegation.getStatus())
-            ? ContractStatus.DELETED
-            : ContractStatus.ACTIVE);
     if (current != null
         && current.getDate() != null
         && current.getDate().isAfter(toContract.getDate())) {
@@ -155,7 +158,9 @@ public class ContractDelegationServiceImpl implements ContractDelegationService 
   }
 
   private Uni<Void> publishIfComplete(ContractDelegationResponse contractDelegation) {
-    if (contractDelegation.getMembership() == null || contractDelegation.getRecipient() == null) {
+    if (!hasContractId(contractDelegation.getContract())
+        || !hasContractId(contractDelegation.getMembership())
+        || !hasContractId(contractDelegation.getRecipient())) {
       return Uni.createFrom().voidItem();
     }
     return eventHubRestClient
@@ -167,6 +172,10 @@ public class ContractDelegationServiceImpl implements ContractDelegationService 
                     contractDelegation.getId(),
                     config.topic()))
         .call(() -> forwardToWebhook(contractDelegation));
+  }
+
+  private static boolean hasContractId(InstitutionContractResponse contract) {
+    return contract != null && isNotBlank(contract.getId());
   }
 
   private Uni<Void> forwardToWebhook(ContractDelegationResponse contractDelegation) {
@@ -272,11 +281,12 @@ public class ContractDelegationServiceImpl implements ContractDelegationService 
         || DelegationNotification.TYPE_RECIPIENT.equals(delegation.getType());
   }
 
-  private static void validate(DelegationNotification delegation) {
-    if (!isNotBlank(delegation.getFrom())
-        || !isNotBlank(delegation.getTo())
-        || !isNotBlank(delegation.getProductId())) {
-      throw new InvalidRequestException("Delegation from, to and productId are required");
+  private static void validate(DelegationNotification delegation, boolean deletion) {
+    if (!isNotBlank(delegation.getFrom()) || !isNotBlank(delegation.getProductId())) {
+      throw new InvalidRequestException("Delegation from and productId are required");
+    }
+    if (!deletion && !isNotBlank(delegation.getTo())) {
+      throw new InvalidRequestException("Delegation to is required");
     }
   }
 
