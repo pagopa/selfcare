@@ -16,6 +16,7 @@ import java.util.Arrays;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 import static it.pagopa.selfcare.mscore.connector.dao.model.InstitutionCounterEntity.ID_SEQ_COUNTER_ID;
@@ -42,6 +43,11 @@ public class InstitutionIdSeqGenerator {
                 .filter(StringUtils::hasText)
                 .map(tenantId -> tenantId.toUpperCase(Locale.ROOT))
                 .collect(Collectors.toUnmodifiableSet());
+        if (this.enabledTenants.isEmpty()) {
+            log.info("Automatic idSeq assignment is disabled for every tenant");
+        } else {
+            log.info("Automatic idSeq assignment is enabled for tenants {}", new TreeSet<>(this.enabledTenants));
+        }
     }
 
     /**
@@ -52,10 +58,10 @@ public class InstitutionIdSeqGenerator {
     }
 
     /**
-     * Atomically increments the tenant counter and returns the new value.
-     * The counter is never created here: until it is initialized, no idSeq is generated.
+     * Atomically increments the tenant counter and returns the new value, to be assigned to the institution
+     * {@code institutionId}. The counter is never created here: until it is initialized, no idSeq is generated.
      */
-    public Optional<Integer> next() {
+    public Optional<Integer> next(String institutionId) {
         Query query = ownershipPolicy.scope(Query.query(
                 Criteria.where(InstitutionCounterEntity.Fields.id.name()).is(ID_SEQ_COUNTER_ID)));
         Update update = new Update().inc(InstitutionCounterEntity.Fields.value.name(), 1);
@@ -65,7 +71,8 @@ public class InstitutionIdSeqGenerator {
                 FindAndModifyOptions.options().upsert(false).returnNew(true),
                 InstitutionCounterEntity.class);
         if (counter == null) {
-            log.warn("Institution counter {} not found: idSeq not assigned", ID_SEQ_COUNTER_ID);
+            log.warn("Institution counter {} not found for tenant {}: idSeq not assigned to institution {}",
+                    ID_SEQ_COUNTER_ID, tenantContext.tenantId().orElse(null), institutionId);
             return Optional.empty();
         }
         return Optional.of(Math.toIntExact(counter.getValue()));

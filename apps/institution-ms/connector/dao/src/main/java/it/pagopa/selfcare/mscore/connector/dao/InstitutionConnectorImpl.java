@@ -96,7 +96,7 @@ public class InstitutionConnectorImpl implements InstitutionConnector {
         }
         Query existingInstitution = Query.query(Criteria.where(InstitutionEntity.Fields.id.name()).is(entity.getId()));
         if (!repository.exists(existingInstitution, InstitutionEntity.class)) {
-            idSeqGenerator.next().ifPresent(entity::setIdSeq);
+            idSeqGenerator.next(entity.getId()).ifPresent(entity::setIdSeq);
         }
     }
 

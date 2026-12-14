@@ -539,7 +539,7 @@ class TenantDelegationAggregationIntegrationTest {
             tasks.add(() -> tenantContext.withTenant("AR", () -> {
                 List<Integer> values = new ArrayList<>();
                 for (int call = 0; call < callsPerThread; call++) {
-                    values.add(generator.next().orElseThrow());
+                    values.add(generator.next("institution-" + call).orElseThrow());
                 }
                 return values;
             }));

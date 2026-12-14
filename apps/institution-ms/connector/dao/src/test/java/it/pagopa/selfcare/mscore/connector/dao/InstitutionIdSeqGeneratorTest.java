@@ -77,7 +77,7 @@ class InstitutionIdSeqGeneratorTest {
         when(mongoOperations.findAndModify(any(Query.class), any(Update.class),
                 any(FindAndModifyOptions.class), eq(InstitutionCounterEntity.class))).thenReturn(counter);
 
-        assertEquals(Optional.of(42), generator.next());
+        assertEquals(Optional.of(42), generator.next("institution-1"));
 
         verify(mongoOperations).findAndModify(queryCaptor.capture(), updateCaptor.capture(),
                 optionsCaptor.capture(), eq(InstitutionCounterEntity.class));
@@ -94,6 +94,6 @@ class InstitutionIdSeqGeneratorTest {
         when(mongoOperations.findAndModify(any(Query.class), any(Update.class),
                 any(FindAndModifyOptions.class), eq(InstitutionCounterEntity.class))).thenReturn(null);
 
-        assertEquals(Optional.empty(), generator.next());
+        assertEquals(Optional.empty(), generator.next("institution-1"));
     }
 }
