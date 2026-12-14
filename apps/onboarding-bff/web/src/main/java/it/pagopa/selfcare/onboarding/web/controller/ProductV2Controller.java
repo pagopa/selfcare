@@ -4,6 +4,7 @@ package it.pagopa.selfcare.onboarding.web.controller;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.swagger.v3.oas.annotations.Operation;
+import it.pagopa.selfcare.commons.tenant.TenantContext;
 import it.pagopa.selfcare.onboarding.connector.exceptions.InvalidRequestException;
 import it.pagopa.selfcare.onboarding.connector.model.product.OriginResult;
 import it.pagopa.selfcare.onboarding.connector.model.product.RequiredDocumentModel;
@@ -17,10 +18,7 @@ import org.owasp.encoder.Encode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
-
-import jakarta.servlet.http.HttpServletRequest;
 
 @Slf4j
 @RestController
@@ -30,11 +28,13 @@ public class ProductV2Controller {
 
     private final ProductService productService;
     private final ProductMapper productMapper;
+    private final TenantContext tenantContext;
 
     @Autowired
-    public ProductV2Controller(ProductService productService, ProductMapper productMapper) {
+    public ProductV2Controller(ProductService productService, ProductMapper productMapper, TenantContext tenantContext) {
         this.productService = productService;
         this.productMapper = productMapper;
+        this.tenantContext = tenantContext;
     }
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
@@ -43,12 +43,11 @@ public class ProductV2Controller {
             description = "${swagger.product.ms.api.getOrigins.description}", operationId = "getOrigins")
     public OriginResponse getOrigins(@Parameter(description = "${swagger.onboarding.institutions.model.institutionType}")
                                       @RequestParam(value = "productId")
-                                      String productId,
-                                      HttpServletRequest request) {
+                                      String productId) {
         log.trace("getOrigins start");
         String productIdSanitized = Encode.forJava(productId);
         log.debug("getOrigins productId = {}", productIdSanitized);
-        OriginResult originEntries = productService.getOrigins(requiredTenantId(request), productId);
+        OriginResult originEntries = productService.getOrigins(requiredTenantId(), productId);
         OriginResponse response = productMapper.toOriginResponse(originEntries);
         log.trace("getOrigins end");
         return response;
@@ -62,8 +61,7 @@ public class ProductV2Controller {
     public List<RequiredDocumentModel> getRequiredDocuments(
             @Parameter(description = "The product id") @PathVariable("productId") String productId,
             @RequestParam("institutionType") String institutionType,
-            @RequestParam("origin") String origin,
-            HttpServletRequest request) {
+            @RequestParam("origin") String origin) {
         log.trace("getRequiredDocuments start");
         log.debug(
             "getRequiredDocuments productId = {}, institutionType = {}, origin = {}",
@@ -71,7 +69,7 @@ public class ProductV2Controller {
             Encode.forJava(institutionType),
             Encode.forJava(origin));
         List<RequiredDocumentModel> result = productService.getRequiredDocuments(
-                requiredTenantId(request), productId, institutionType, origin);
+                requiredTenantId(), productId, institutionType, origin);
         log.debug("getRequiredDocuments size = {}", result.size());
         log.trace("getRequiredDocuments end");
         return result;
@@ -86,8 +84,7 @@ public class ProductV2Controller {
     public RequiredDocumentsEnabledResource isRequiredDocumentsEnabled(
             @Parameter(description = "The product id") @PathVariable("productId") String productId,
             @RequestParam("institutionType") String institutionType,
-            @RequestParam("origin") String origin,
-            HttpServletRequest request) {
+            @RequestParam("origin") String origin) {
         log.trace("isRequiredDocumentsEnabled start");
         log.debug(
             "isRequiredDocumentsEnabled productId = {}, institutionType = {}, origin = {}",
@@ -95,18 +92,15 @@ public class ProductV2Controller {
             Encode.forJava(institutionType),
             Encode.forJava(origin));
         boolean result = productService.isRequiredDocumentsEnabled(
-                requiredTenantId(request), productId, institutionType, origin);
+                requiredTenantId(), productId, institutionType, origin);
         log.debug("isRequiredDocumentsEnabled result = {}", result);
         log.trace("isRequiredDocumentsEnabled end");
         return new RequiredDocumentsEnabledResource(result);
     }
 
-    private String requiredTenantId(HttpServletRequest request) {
-        String tenantId = request.getHeader("X-Tenant-Id");
-        if (!StringUtils.hasText(tenantId)) {
-            throw new InvalidRequestException("Tenant context is required");
-        }
-        return tenantId;
+    private String requiredTenantId() {
+        return tenantContext.tenantId()
+                .orElseThrow(() -> new InvalidRequestException("Tenant context is required"));
     }
 
 }

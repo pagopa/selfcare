@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import feign.RequestTemplate;
 import it.pagopa.selfcare.commons.connector.rest.interceptor.AuthorizationHeaderInterceptor;
+import it.pagopa.selfcare.commons.tenant.TenantContext;
 import it.pagopa.selfcare.onboarding.connector.rest.interceptor.TenantHeaderInterceptor;
 import java.io.IOException;
 import java.io.InputStream;
@@ -48,7 +49,9 @@ class OnboardingFunctionsRestClientAuthConfigTest {
         properties.getProperty(
             "feign.client.config.onboarding-functions-api.defaultRequestHeaders.x-functions-key[0]");
     new AuthorizationHeaderInterceptor().apply(requestTemplate);
-    new TenantHeaderInterceptor().apply(requestTemplate);
+    TenantContext tenantContext = new TenantContext();
+    tenantContext.setTenantId("AR");
+    new TenantHeaderInterceptor(tenantContext).apply(requestTemplate);
     requestTemplate.header("x-functions-key", functionKey);
 
     // then
