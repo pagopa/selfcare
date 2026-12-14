@@ -102,7 +102,7 @@ Authorization: controllers use `@PreAuthorize` backed by `AuthorizationService`,
 - The BFF validates it: `selc-commons-web` (`SpidJwtAuthenticationStrategy`) requires the `X-Tenant-Id` header to match the JWT `tenant_id` claim, otherwise the request is rejected with 400 (invalid token: 401). The validated tenant is exposed through `TenantContext` (`@Import(TenantConfiguration.class)`); controllers (`ProductV2Controller`, `TokenV2Controller`) read it from there, never from the raw header.
 - `TenantHeaderInterceptor` (`connector/rest`) sets `X-Tenant-Id` on every Feign call from `TenantContext` only, replacing any client-supplied value, so downstream services apply tenant isolation and no cross-tenant call is possible.
 - `TenantRoutingInterceptor` optionally overrides a downstream base URL per tenant with `onboarding-bff.tenant-routing.<TENANT>.<serviceCode>=<base-url>` (e.g. `onboarding-bff.tenant-routing.PNPG.ms-product-api=http://...`). Without overrides the default `rest-client.*.base-url` of the deployment is used.
-- Tokens without `tenant_id` fall back to `tenant.default` (selc-commons default: PNPG); set `TENANT_DEFAULT` if claim-less tokens must be treated as AR.
+- Tokens without `tenant_id` fall back to `tenant.default` (selc-commons default: PNPG). Each Terraform stack therefore sets `TENANT_SUPPORTED_TENANTS` and `TENANT_DEFAULT` to its own tenant (`AR` in `-ar` stacks, `PNPG` in `-pnpg` stacks), as dashboard-bff does.
 - Each Terraform stack deploys a dedicated instance per tenant.
 
 See [multitenancy](../multitenancy.md) and [MULTITENANT Step 2 ingress unification](../specs/MULTITENANT/Step_2/Ingress_unification.md).
