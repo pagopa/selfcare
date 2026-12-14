@@ -133,10 +133,19 @@ mvn test -q -Dtest=it.pagopa.selfcare.onboarding.steps.OnboardingFunctionStep \
 
 ## Deployment
 
-- Terraform module `infra/resources/_modules/functions` (Function App, service plan, subnet, private endpoint `<name>-pep`, optional public access via `enable_function_app_public_network_access`, default `false`); stacks `infra/resources/onboarding-functions/{dev,uat,prod}-{ar,pnpg}`. The function key is in Key Vault (`fn-onboarding-primary-key`).
+- Terraform module `infra/resources/_modules/functions` (Function App, service plan, subnet, private endpoint `<name>-pep`, optional public access via `enable_function_app_public_network_access`, default `false`); stacks `infra/resources/onboarding-functions/{dev,uat,prod}-{ar,pnpg,shared}`. The function key is in Key Vault (`fn-onboarding-primary-key`).
 - PR checks: `pr_onboarding_functions.yml` (`call_code_review.yml`), `pr_onboarding_infra_functions.yml`.
 - Release: `release_functions.yml` → `call_release_functions.yml` (infra apply, then `mvn ... package` and `quarkus:deploy` to `selc-<env>[-pnpg]-onboarding-fn`); triggered for AR and PNPG by `trigger_release_onboarding.yml`.
 - See [CI/CD](../ci-cd.md) and [infrastructure](../infrastructure.md).
+
+### Shared AR+PNPG function (parallel-run, SELC-9897)
+
+- Stacks `infra/resources/onboarding-functions/{dev,uat,prod}-shared` create a **new** Function App `selc-<e>-onboarding-shared-fn` (own RG, subnet `10.1.146.0/24`, private endpoint, storage account, plan) in the AR environment (AR VNet/CAE, NAT, Key Vault). Own state key `...onboarding-functions.<env>-shared.tfstate`; the legacy `*-ar` / `*-pnpg` stacks are untouched and remain the only owner of their resources (the shared prod stack does not manage the NAT association, owned by `prod-ar`).
+- Per-tenant config in `TENANT_REGISTRY_JSON`: AR (documents storage) and PNPG (checkout storage, PNPG managed identity), `JWT_PUBLIC_KEY` (AR KV) and `JWT_PUBLIC_KEY_PNPG` (PNPG KV), `TENANT_SUPPORTED_TENANTS=AR,PNPG`, `JWT_TENANT_CLAIM_REQUIRED=true`. The function key secret is `fn-onboarding-shared-primary-key` (distinct from legacy); the module grants access also to the PNPG Key Vault (`additional_key_vault_ids`).
+- No double processing: the code has only HTTP triggers (no external queues) and two timers. The new app has its own storage account (separate Durable queues/tables), its own task hub (`SharedOnboardingHub`, via `AzureFunctionsJobHost__extensions__durableTask__hubName`, since `host.json` hardcodes `JavaTestHub`), and the timers are disabled while `parallel_run_disable_timers = true` (default). No traffic (APIM, onboarding-cdc, ms) is routed to it: the cutover is out of scope.
+- Promotion: DEV → UAT → PROD through `pr_onboarding_infra_functions.yml` / the infra release. Code deployment to the new app is not yet wired in `release_functions.yml`.
+- Rollback: legacy functions are never modified, so rollback is removing the new app: `terraform destroy` on the `<env>-shared` stack (or remove the directory and apply), then delete the secret `fn-onboarding-shared-primary-key` if kept. Do this before any traffic cutover; after a cutover, first route traffic back to the legacy URLs.
+- Limit: single-valued settings (Mongo URI, MS URLs, M2M token endpoint, product storage, Event Hub) are taken from AR; per-tenant routing of these for PNPG is an application-level follow-up.
 
 ## References
 

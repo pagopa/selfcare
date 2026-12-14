@@ -96,8 +96,20 @@ resource "azurerm_key_vault_access_policy" "fn_keyvault_access_policy" {
   ]
 }
 
+resource "azurerm_key_vault_access_policy" "fn_additional_keyvault_access_policy" {
+  for_each = var.additional_key_vault_ids
+
+  key_vault_id = each.value
+  tenant_id    = var.tenant_id
+  object_id    = module.selc_onboarding_fn.system_identity_principal
+
+  secret_permissions = [
+    "Get",
+  ]
+}
+
 resource "azurerm_key_vault_secret" "fn_primary_key" {
-  name         = "fn-onboarding-primary-key"
+  name         = var.function_key_secret_name
   value        = module.selc_onboarding_fn.primary_key
   content_type = "text/plain"
   key_vault_id = var.key_vault_id
