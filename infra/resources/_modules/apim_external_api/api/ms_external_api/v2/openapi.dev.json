@@ -4286,6 +4286,10 @@
           },
           "legalForm": {
             "type": "string"
+          },
+          "idSeq": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
