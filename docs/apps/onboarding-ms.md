@@ -104,6 +104,8 @@ Main env vars (`apps/onboarding-ms/src/main/resources/application.properties`, `
 - The [selfcare-sdk-tenant](../libs/selfcare-sdk-tenant.md) resolution filter resolves the tenant from `X-Tenant-Id` (query-param resolution disabled); [selfcare-sdk-tenant-mongodb](../libs/selfcare-sdk-tenant-mongodb.md) selects the per-tenant Mongo connection.
 - Repositories read `TenantContext`, scope queries by `tenantId` and filter `findById` results by tenant.
 - Outgoing calls propagate `X-Tenant-Id`; the product client also passes `tenantId` as a query parameter.
+- No silent fallback: with enforcement on, a request without `X-Tenant-Id` is rejected (400), a tenant not served by the deployment is rejected (400), a JWT `tenant_id` that differs from `X-Tenant-Id` is rejected (401); `tenant.default` is never applied to requests. Cross-tenant reads and updates by id behave as not found.
+- Cucumber `features/multitenancy.feature` covers AR/PNPG isolation (read by id, search, update, header/token mismatch, missing/unknown tenant, no token); `product-catalog.feature` covers per-tenant product routing and tenant propagation to the product client.
 - Each stack enables a single tenant: `TENANT_SUPPORTED_TENANTS=AR` on `*-ar`, `PNPG` on `*-pnpg`.
 
 See [multitenancy](../multitenancy.md) and [MULTITENANT Step 2](../specs/MULTITENANT/Step_2/ARCHITECTURE.md) ([Database identification](../specs/MULTITENANT/Step_2/Database_identification.md)).
