@@ -57,6 +57,7 @@
 | <a name="input_replication_type"></a> [replication\_type](#input\_replication\_type) | Storage account replication type | `string` | `"LRS"` | no |
 | <a name="input_service_plan_sku"></a> [service\_plan\_sku](#input\_service\_plan\_sku) | SKU of the service plan for the function app | `string` | `"B2"` | no |
 | <a name="input_service_plan_worker_count"></a> [service\_plan\_worker\_count](#input\_service\_plan\_worker\_count) | Worker count | `number` | `1` | no |
+| <a name="input_storage_account_name"></a> [storage\_account\_name](#input\_storage\_account\_name) | Override of the Function storage account name (3-24 lowercase alphanumeric); defaults to the functions name without dashes plus 'sa' | `string` | `null` | no |
 | <a name="input_subnet_cidr"></a> [subnet\_cidr](#input\_subnet\_cidr) | Network address space. | `list(string)` | `[]` | no |
 | <a name="input_tags"></a> [tags](#input\_tags) | n/a | `map(any)` | n/a | yes |
 | <a name="input_tenant_id"></a> [tenant\_id](#input\_tenant\_id) | Azure tenant ID | `string` | n/a | yes |

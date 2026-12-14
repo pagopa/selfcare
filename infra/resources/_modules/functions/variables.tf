@@ -94,6 +94,12 @@ variable "additional_key_vault_ids" {
   default     = {}
 }
 
+variable "storage_account_name" {
+  type        = string
+  description = "Override of the Function storage account name (3-24 lowercase alphanumeric); defaults to the functions name without dashes plus 'sa'"
+  default     = null
+}
+
 variable "function_key_secret_name" {
   type        = string
   description = "Name of the Key Vault secret that stores the function primary key; must be unique per Key Vault"

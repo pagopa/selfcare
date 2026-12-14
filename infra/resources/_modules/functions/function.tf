@@ -50,7 +50,7 @@ module "selc_onboarding_fn" {
 
   system_identity_enabled                   = true
   user_identity_ids                         = var.user_assigned_identity_ids
-  storage_account_name                      = replace("${var.functions_name}-sa", "-", "")
+  storage_account_name                      = coalesce(var.storage_account_name, replace("${var.functions_name}-sa", "-", ""))
   export_keys                               = true
   app_service_plan_type                     = local.app_service_plan_info.type
   app_service_plan_info                     = local.app_service_plan_info

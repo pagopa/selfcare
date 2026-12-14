@@ -223,6 +223,7 @@ module "onboarding_functions" {
     pnpg = data.azurerm_key_vault.pnpg.id
   }
 
+  storage_account_name                      = "selc${module.local.config.env_short}onboardingsharedst"
   functions_name                            = local.onboarding_functions.name
   subnet_cidr                               = local.onboarding_functions.subnet_cidr
   always_on                                 = local.onboarding_functions.always_on
