@@ -110,6 +110,9 @@ jobs:
             REPO_SELFCARE=selfcare
             REPO_USERNAME=${{ github.actor }}
             REPO_PASSWORD=${{ secrets.GITHUB_TOKEN }}
+          secrets: |
+            repo_username=${{ github.actor }}
+            repo_password=${{ secrets.GITHUB_TOKEN }}
 
   plan:
     uses: pagopa/dx/.github/workflows/infra_plan.yaml@main
