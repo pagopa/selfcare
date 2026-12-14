@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import it.pagopa.selfcare.commons.base.logging.LogUtils;
 import it.pagopa.selfcare.commons.base.security.SelfCareUser;
 import it.pagopa.selfcare.commons.web.security.JwtAuthenticationToken;
+import it.pagopa.selfcare.commons.tenant.TenantContext;
 import it.pagopa.selfcare.onboarding.connector.exceptions.InvalidRequestException;
 import it.pagopa.selfcare.onboarding.connector.model.onboarding.AvailableDocuments;
 import it.pagopa.selfcare.onboarding.connector.model.onboarding.OnboardingData;
@@ -30,9 +31,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.*;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
-import jakarta.servlet.http.HttpServletRequest;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -52,9 +51,13 @@ public class TokenV2Controller {
     private final OnboardingResourceMapper onboardingResourceMapper;
     private final static String SANITIZIER = "[^a-zA-Z0-9-_]";
 
-    public TokenV2Controller(TokenService tokenService, OnboardingResourceMapper onboardingResourceMapper) {
+    private final TenantContext tenantContext;
+
+    public TokenV2Controller(TokenService tokenService, OnboardingResourceMapper onboardingResourceMapper,
+                             TenantContext tenantContext) {
         this.tokenService = tokenService;
         this.onboardingResourceMapper = onboardingResourceMapper;
+        this.tenantContext = tenantContext;
     }
 
     /**
@@ -409,24 +412,20 @@ public class TokenV2Controller {
                                                  @RequestParam("attachmentName") String attachmentName,
                                                  @RequestPart(value = "attachmentId", required = false) String attachmentId,
                                                  @RequestPart(value = "attachmentDescription", required = false) String attachmentDescription,
-                                                  @RequestPart MultipartFile attachment,
-                                                  HttpServletRequest request) {
+                                                  @RequestPart MultipartFile attachment) {
         log.trace("uploadAttachment start");
         FileValidationUtils.validatePdfOrP7m(attachment);
         String sanitizedFileName = Encode.forJava(attachment.getOriginalFilename());
         String sanitizedOnboardingId = onboardingId.replaceAll(SANITIZIER, "");
         log.debug(LogUtils.CONFIDENTIAL_MARKER, "upload Attachment tokenId = {}, file = {}", sanitizedOnboardingId, sanitizedFileName);
-        tokenService.uploadAttachment(requiredTenantId(request), onboardingId, attachment,
+        tokenService.uploadAttachment(requiredTenantId(), onboardingId, attachment,
                 attachmentName, attachmentId, attachmentDescription);
         return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
     }
 
-    private String requiredTenantId(HttpServletRequest request) {
-        String tenantId = request.getHeader("X-Tenant-Id");
-        if (!StringUtils.hasText(tenantId)) {
-            throw new InvalidRequestException("Tenant context is required");
-        }
-        return tenantId;
+    private String requiredTenantId() {
+        return tenantContext.tenantId()
+                .orElseThrow(() -> new InvalidRequestException("Tenant context is required"));
     }
 
     @GetMapping(value = "/{onboardingId}/products/{productId}/aggregates-csv", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
