@@ -107,11 +107,14 @@ java -jar target/quarkus-app/quarkus-run.jar
 ### Docker
 
 ```bash
+export GITHUB_USERNAME=your_username
+export GITHUB_TOKEN=your_token
+
 # Build
 podman build \
   --build-arg REPO_SELFCARE=selfcare \
-  --build-arg REPO_USERNAME=your_username \
-  --build-arg REPO_PASSWORD=your_token \
+  --secret id=repo_username,env=GITHUB_USERNAME \
+  --secret id=repo_password,env=GITHUB_TOKEN \
   -t webhook:latest \
   -f apps/webhook/Dockerfile \
   .
