@@ -8,7 +8,10 @@ import com.mongodb.MongoClientSettings;
 import com.mongodb.client.model.changestream.ChangeStreamDocument;
 import io.quarkus.test.junit.QuarkusTest;
 import it.pagopa.selfcare.product.model.Product;
+import it.pagopa.selfcare.product.model.enums.InstitutionType;
 import jakarta.inject.Inject;
+import java.util.List;
+import org.bson.BsonArray;
 import org.bson.BsonDocument;
 import org.bson.BsonDocumentReader;
 import org.bson.BsonDocumentWriter;
@@ -44,6 +47,27 @@ class ProductCodecProviderTest {
             Product.builder().id("existing-id").build(),
             EncoderContext.builder().build());
     assertEquals("existing-id", bson.getString("_id").getValue());
+  }
+
+  @Test
+  void decodesNestedCompatibleInstitutionTypes() {
+    BsonDocument bson =
+        new BsonDocument("_id", new BsonString("id"))
+            .append(
+                "compatibleInstitutionTypes",
+                new BsonArray(
+                    List.of(
+                        new BsonArray(List.of(new BsonString("PA"), new BsonString("TSP"))),
+                        new BsonArray(List.of(new BsonString("GSP"))))));
+
+    Product product =
+        registry()
+            .get(Product.class)
+            .decode(new BsonDocumentReader(bson), DecoderContext.builder().build());
+
+    assertEquals(
+        List.of(List.of(InstitutionType.PA, InstitutionType.TSP), List.of(InstitutionType.GSP)),
+        product.getCompatibleInstitutionTypes());
   }
 
   private Product decodeEvent(BsonValue id) {

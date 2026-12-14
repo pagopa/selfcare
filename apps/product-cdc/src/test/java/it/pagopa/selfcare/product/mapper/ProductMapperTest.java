@@ -2,20 +2,30 @@ package it.pagopa.selfcare.product.mapper;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import io.quarkus.test.junit.QuarkusTest;
+import it.pagopa.selfcare.onboarding.common.PartyRole;
 import it.pagopa.selfcare.product.conf.JacksonConfiguration;
 import it.pagopa.selfcare.product.entity.BackOfficeConfigurations;
 import it.pagopa.selfcare.product.model.BackOfficeEnvironmentConfiguration;
+import it.pagopa.selfcare.product.model.BackOfficeRole;
+import it.pagopa.selfcare.product.model.ContractTemplate;
+import it.pagopa.selfcare.product.model.ContractType;
+import it.pagopa.selfcare.product.model.Product;
+import it.pagopa.selfcare.product.model.RoleMapping;
+import it.pagopa.selfcare.product.model.enums.InstitutionType;
+import it.pagopa.selfcare.product.model.enums.OnboardingType;
+import jakarta.inject.Inject;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.mapstruct.factory.Mappers;
 
+@QuarkusTest
 class ProductMapperTest {
 
-  private final ProductMapper mapper = Mappers.getMapper(ProductMapper.class);
+  @Inject ProductMapper mapper;
 
   private static JacksonConfiguration jacksonConfiguration;
 
@@ -80,4 +90,92 @@ class ProductMapperTest {
       System.out.println(jsonEntity);
     }
   }
-}
+
+  @Test
+  void toResource_shouldMapTspContractsAttachmentsAndRoles() {
+    Product product =
+        Product.builder()
+            .contracts(
+                List.of(
+                    contract(ContractType.CONTRACT, "contract-path"),
+                    contract(ContractType.ATTACHMENT, "attachment-path")))
+            .roleMappings(
+                List.of(
+                    RoleMapping.builder()
+                        .role("MANAGER")
+                        .institutionType(InstitutionType.TSP)
+                        .backOfficeRoles(List.of(new BackOfficeRole()))
+                        .build()))
+            .build();
+
+    var result = mapper.toResource(product);
+
+    var contract = result.getInstitutionContractMappings().get("TSP");
+    assertEquals("contract-path", contract.getContractTemplatePath());
+    assertEquals(1, contract.getAttachments().size());
+    assertEquals("attachment-path", contract.getAttachments().get(0).getTemplatePath());
+    assertTrue(result.getRoleMappingsByInstitutionType().get("TSP").containsKey(PartyRole.MANAGER));
+  }
+
+  @Test
+  void mapCompatibleInstitutionTypes_shouldMapMatrixAndSerializeIt() throws IOException {
+    Product product =
+        Product.builder()
+            .compatibleInstitutionTypes(
+                List.of(
+                    List.of(InstitutionType.PA, InstitutionType.TSP),
+                    List.of(InstitutionType.GSP)))
+            .build();
+
+    var result = mapper.toResource(product);
+
+    assertEquals(
+        List.of(
+            List.of(
+                it.pagopa.selfcare.onboarding.common.InstitutionType.PA,
+                it.pagopa.selfcare.onboarding.common.InstitutionType.TSP),
+            List.of(it.pagopa.selfcare.onboarding.common.InstitutionType.GSP)),
+        result.getCompatibleInstitutionTypes());
+    assertTrue(
+        jacksonConfiguration
+            .objectMapper()
+            .writeValueAsString(result)
+            .contains("\"compatibleInstitutionTypes\":[[\"PA\",\"TSP\"],[\"GSP\"]]"));
+  }
+
+  @Test
+  void mapCompatibleInstitutionTypes_shouldMapAbsentAndEmptyMatricesToEmptyList()
+      throws IOException {
+    var absent = mapper.toResource(Product.builder().build());
+    var empty = mapper.toResource(Product.builder().compatibleInstitutionTypes(List.of()).build());
+
+    assertTrue(absent.getCompatibleInstitutionTypes().isEmpty());
+    assertTrue(empty.getCompatibleInstitutionTypes().isEmpty());
+    assertTrue(
+        jacksonConfiguration
+            .objectMapper()
+            .writeValueAsString(absent)
+            .contains("\"compatibleInstitutionTypes\":[]"));
+  }
+
+  @Test
+  void mapInstitutionType_shouldMapEverySupportedTypeAndKeepDefaultNull() {
+    for (InstitutionType type : InstitutionType.values()) {
+      var mapped = mapper.mapInstitutionType(type);
+      if (type == InstitutionType.DEFAULT) {
+        assertNull(mapped);
+      } else {
+        assertEquals(type.name(), mapped.name());
+      }
+    }
+  }
+
+  private static ContractTemplate contract(ContractType contractType, String path) {
+    return ContractTemplate.builder()
+        .onboardingType(OnboardingType.INSTITUTION)
+        .institutionType(InstitutionType.TSP)
+        .contractType(contractType)
+        .path(path)
+        .workflowState("REQUEST")
+        .build();
+  }}
