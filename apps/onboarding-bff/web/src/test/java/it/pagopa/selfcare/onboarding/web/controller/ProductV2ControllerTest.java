@@ -19,6 +19,9 @@ import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfi
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.context.ContextConfiguration;
+import it.pagopa.selfcare.commons.tenant.TenantContext;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
@@ -45,6 +48,14 @@ class ProductV2ControllerTest {
     @MockBean
     private ProductMapper productMapperMock;
 
+    @MockBean
+    private TenantContext tenantContext;
+
+    @BeforeEach
+    void setUpTenant() {
+        when(tenantContext.tenantId()).thenReturn(Optional.of(TENANT_ID));
+    }
+
     @InjectMocks
     private ProductV2Controller productV2Controller;
 
@@ -67,7 +78,6 @@ class ProductV2ControllerTest {
         // when
         MvcResult result = mvc.perform(
                         MockMvcRequestBuilders.get(BASE_URL)
-                                .header("X-Tenant-Id", TENANT_ID)
                                 .param("productId", productId)
                                 .contentType(APPLICATION_JSON_VALUE)
                                 .accept(APPLICATION_JSON_VALUE))
@@ -102,7 +112,6 @@ class ProductV2ControllerTest {
         // when
         mvc.perform(
                         MockMvcRequestBuilders.get(BASE_URL)
-                                .header("X-Tenant-Id", TENANT_ID)
                                 .param("productId", rawProductId)
                                 .contentType(APPLICATION_JSON_VALUE)
                                 .accept(APPLICATION_JSON_VALUE))
@@ -129,6 +138,7 @@ class ProductV2ControllerTest {
 
     @Test
     void getOriginsTest_missingTenant_badRequest() throws Exception {
+        when(tenantContext.tenantId()).thenReturn(Optional.empty());
         mvc.perform(MockMvcRequestBuilders.get(BASE_URL)
                         .param("productId", "productId-123")
                         .contentType(APPLICATION_JSON_VALUE)
@@ -155,7 +165,6 @@ class ProductV2ControllerTest {
         // when
         MvcResult result = mvc.perform(MockMvcRequestBuilders
                         .get(BASE_URL + "/{productId}/required-documents", productId)
-                        .header("X-Tenant-Id", TENANT_ID)
                         .param("institutionType", institutionType)
                         .param("origin", origin)
                         .accept(APPLICATION_JSON_VALUE))
@@ -184,7 +193,6 @@ class ProductV2ControllerTest {
         // when
         MvcResult result = mvc.perform(MockMvcRequestBuilders
                         .get(BASE_URL + "/{productId}/required-documents", productId)
-                        .header("X-Tenant-Id", TENANT_ID)
                         .param("institutionType", institutionType)
                         .param("origin", origin)
                         .accept(APPLICATION_JSON_VALUE))
@@ -210,7 +218,6 @@ class ProductV2ControllerTest {
         // when / then
         mvc.perform(MockMvcRequestBuilders
                         .get(BASE_URL + "/{productId}/required-documents/enabled", productId)
-                        .header("X-Tenant-Id", TENANT_ID)
                         .param("institutionType", institutionType)
                         .param("origin", origin)
                         .accept(APPLICATION_JSON_VALUE))
@@ -233,7 +240,6 @@ class ProductV2ControllerTest {
         // when / then
         mvc.perform(MockMvcRequestBuilders
                         .get(BASE_URL + "/{productId}/required-documents/enabled", productId)
-                        .header("X-Tenant-Id", TENANT_ID)
                         .param("institutionType", institutionType)
                         .param("origin", origin)
                         .accept(APPLICATION_JSON_VALUE))
