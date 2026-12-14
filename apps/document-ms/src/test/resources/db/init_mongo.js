@@ -202,3 +202,90 @@ db.documents.insertMany([
     updatedAt: ISODate("2026-01-01T10:00:00.000Z"),
   },
 ]);
+
+// Multitenant isolation dossier (tenant_isolation.feature). AR and PNPG use distinct databases.
+// "shared-onb" exists for both tenants with different files stored in different containers.
+db.documents.insertMany([
+  {
+    _id: "iso-ar-shared-contract",
+    tenantId: "AR",
+    type: "INSTITUTION",
+    onboardingId: "shared-onb",
+    rootOnboardingId: "shared-onb",
+    productId: "prod-io",
+    contractFilename: "signed_ar.pdf",
+    contractSigned: "parties/docs/shared-onb/signed_ar.pdf",
+    storageOrigin: "SYSTEM",
+    createdAt: ISODate("2026-01-01T10:00:00.000Z"),
+    updatedAt: ISODate("2026-01-01T10:00:00.000Z"),
+  },
+  {
+    _id: "iso-ar-stray-pnpg-contract",
+    tenantId: "PNPG",
+    type: "INSTITUTION",
+    onboardingId: "iso-stray-pnpg-onb",
+    rootOnboardingId: "iso-stray-pnpg-onb",
+    productId: "prod-io",
+    contractFilename: "signed_stray.pdf",
+    contractSigned: "parties/docs/iso-stray-pnpg-onb/signed_stray.pdf",
+    storageOrigin: "SYSTEM",
+    createdAt: ISODate("2026-01-01T10:00:00.000Z"),
+    updatedAt: ISODate("2026-01-01T10:00:00.000Z"),
+  },
+  {
+    _id: "iso-ar-legacy-contract",
+    type: "INSTITUTION",
+    onboardingId: "iso-legacy-onb",
+    rootOnboardingId: "iso-legacy-onb",
+    productId: "prod-io",
+    contractFilename: "signed_legacy.pdf",
+    contractSigned: "parties/docs/iso-legacy-onb/signed_legacy.pdf",
+    storageOrigin: "SYSTEM",
+    createdAt: ISODate("2026-01-01T10:00:00.000Z"),
+    updatedAt: ISODate("2026-01-01T10:00:00.000Z"),
+  },
+]);
+
+db = db.getSiblingDB("selcDocumentPnpg");
+
+db.documents.insertMany([
+  {
+    _id: "iso-pnpg-shared-contract",
+    tenantId: "PNPG",
+    type: "INSTITUTION",
+    onboardingId: "shared-onb",
+    rootOnboardingId: "shared-onb",
+    productId: "prod-pn-pg",
+    contractFilename: "signed_pnpg.pdf",
+    contractSigned: "parties/docs/shared-onb/signed_pnpg.pdf",
+    storageOrigin: "SYSTEM",
+    createdAt: ISODate("2026-01-01T10:00:00.000Z"),
+    updatedAt: ISODate("2026-01-01T10:00:00.000Z"),
+  },
+  {
+    _id: "iso-pnpg-only-contract",
+    tenantId: "PNPG",
+    type: "INSTITUTION",
+    onboardingId: "pnpg-only-onb",
+    rootOnboardingId: "pnpg-only-onb",
+    productId: "prod-pn-pg",
+    contractFilename: "signed_pnpg_only.pdf",
+    contractSigned: "parties/docs/pnpg-only-onb/signed_pnpg_only.pdf",
+    storageOrigin: "SYSTEM",
+    createdAt: ISODate("2026-01-01T10:00:00.000Z"),
+    updatedAt: ISODate("2026-01-01T10:00:00.000Z"),
+  },
+  {
+    _id: "iso-pnpg-stray-ar-contract",
+    tenantId: "AR",
+    type: "INSTITUTION",
+    onboardingId: "iso-stray-ar-onb",
+    rootOnboardingId: "iso-stray-ar-onb",
+    productId: "prod-io",
+    contractFilename: "signed_stray.pdf",
+    contractSigned: "parties/docs/iso-stray-ar-onb/signed_stray.pdf",
+    storageOrigin: "SYSTEM",
+    createdAt: ISODate("2026-01-01T10:00:00.000Z"),
+    updatedAt: ISODate("2026-01-01T10:00:00.000Z"),
+  },
+]);
