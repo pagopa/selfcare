@@ -124,7 +124,7 @@ sequenceDiagram
   `release_selfcare_user_sdk_pom.yml`, `release_selfcare_internal_events_sdk.yml`, `release_selfcare_cucumber_sdk.yml`,
   `release_health_sdk_spring.yml`; `release_onboarding_sdk.yml` is manual only.
 - Bump the version before publishing: `mvn versions:set -DnewVersion=<x.y.z> --projects :<lib> && mvn versions:commit` (see `AGENTS.md`).
-- Docker builds receive `REPO_USERNAME` / `REPO_PASSWORD` build args (GitHub token) to resolve these packages.
+- Docker builds receive repository credentials through the `repo_username` / `repo_password` build secrets (GitHub username and token) to resolve these packages.
 
 ## Secrets and variables (names only)
 
