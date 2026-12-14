@@ -339,7 +339,10 @@ class InstitutionConnectorImplTest {
         institution.setIdSeq(null);
         when(idSeqGenerator.isEnabled()).thenReturn(true);
         when(institutionRepository.exists(any(Query.class), eq(InstitutionEntity.class))).thenReturn(false);
-        when(idSeqGenerator.next(institution.getId())).thenReturn(Optional.of(43));
+        doAnswer(invocation -> {
+            invocation.<InstitutionEntity>getArgument(0).setIdSeq(43);
+            return null;
+        }).when(idSeqGenerator).assignNext(any(InstitutionEntity.class));
         when(entityWriter.replace(anyString(), any(InstitutionEntity.class), eq(InstitutionEntity.class), any()))
                 .thenAnswer(assignTenantAndReturn());
 
@@ -360,7 +363,7 @@ class InstitutionConnectorImplTest {
         Institution response = institutionConnectorImpl.save(institution);
 
         assertNull(response.getIdSeq());
-        verify(idSeqGenerator, never()).next(any());
+        verify(idSeqGenerator, never()).assignNext(any());
         verify(institutionRepository, never()).exists(any(Query.class), any());
     }
 
@@ -373,7 +376,7 @@ class InstitutionConnectorImplTest {
         Institution response = institutionConnectorImpl.save(dummyInstitution());
 
         assertEquals(42, response.getIdSeq());
-        verify(idSeqGenerator, never()).next(any());
+        verify(idSeqGenerator, never()).assignNext(any());
     }
 
     @Test
@@ -388,7 +391,7 @@ class InstitutionConnectorImplTest {
         Institution response = institutionConnectorImpl.save(institution);
 
         assertNull(response.getIdSeq());
-        verify(idSeqGenerator, never()).next(any());
+        verify(idSeqGenerator, never()).assignNext(any());
     }
 
     @Test

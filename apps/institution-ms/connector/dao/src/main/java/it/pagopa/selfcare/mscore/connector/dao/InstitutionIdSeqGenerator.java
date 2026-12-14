@@ -2,6 +2,7 @@ package it.pagopa.selfcare.mscore.connector.dao;
 
 import it.pagopa.selfcare.commons.tenant.TenantContext;
 import it.pagopa.selfcare.mscore.connector.dao.model.InstitutionCounterEntity;
+import it.pagopa.selfcare.mscore.connector.dao.model.InstitutionEntity;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
@@ -58,10 +59,10 @@ public class InstitutionIdSeqGenerator {
     }
 
     /**
-     * Atomically increments the tenant counter and returns the new value, to be assigned to the institution
-     * {@code institutionId}. The counter is never created here: until it is initialized, no idSeq is generated.
+     * Atomically increments the tenant counter and returns the new value.
+     * The counter is never created here: until it is initialized, no idSeq is generated.
      */
-    public Optional<Integer> next(String institutionId) {
+    public Optional<Integer> next() {
         Query query = ownershipPolicy.scope(Query.query(
                 Criteria.where(InstitutionCounterEntity.Fields.id.name()).is(ID_SEQ_COUNTER_ID)));
         Update update = new Update().inc(InstitutionCounterEntity.Fields.value.name(), 1);
@@ -70,11 +71,15 @@ public class InstitutionIdSeqGenerator {
                 update,
                 FindAndModifyOptions.options().upsert(false).returnNew(true),
                 InstitutionCounterEntity.class);
-        if (counter == null) {
-            log.warn("Institution counter {} not found for tenant {}: idSeq not assigned to institution {}",
-                    ID_SEQ_COUNTER_ID, tenantContext.tenantId().orElse(null), institutionId);
-            return Optional.empty();
-        }
-        return Optional.of(Math.toIntExact(counter.getValue()));
+        return Optional.ofNullable(counter).map(found -> Math.toIntExact(found.getValue()));
+    }
+
+    /**
+     * Assigns the next value of the tenant counter to the institution, or logs a warning if the counter is missing.
+     */
+    public void assignNext(InstitutionEntity institution) {
+        next().ifPresentOrElse(institution::setIdSeq, () -> log.warn(
+                "Institution counter {} not found for tenant {}: idSeq not assigned to institution {}",
+                ID_SEQ_COUNTER_ID, tenantContext.tenantId().orElse(null), institution.getId()));
     }
 }

@@ -2,6 +2,7 @@ package it.pagopa.selfcare.mscore.connector.dao;
 
 import it.pagopa.selfcare.commons.tenant.TenantContext;
 import it.pagopa.selfcare.mscore.connector.dao.model.InstitutionCounterEntity;
+import it.pagopa.selfcare.mscore.connector.dao.model.InstitutionEntity;
 import org.bson.Document;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +21,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -77,7 +79,7 @@ class InstitutionIdSeqGeneratorTest {
         when(mongoOperations.findAndModify(any(Query.class), any(Update.class),
                 any(FindAndModifyOptions.class), eq(InstitutionCounterEntity.class))).thenReturn(counter);
 
-        assertEquals(Optional.of(42), generator.next("institution-1"));
+        assertEquals(Optional.of(42), generator.next());
 
         verify(mongoOperations).findAndModify(queryCaptor.capture(), updateCaptor.capture(),
                 optionsCaptor.capture(), eq(InstitutionCounterEntity.class));
@@ -94,6 +96,22 @@ class InstitutionIdSeqGeneratorTest {
         when(mongoOperations.findAndModify(any(Query.class), any(Update.class),
                 any(FindAndModifyOptions.class), eq(InstitutionCounterEntity.class))).thenReturn(null);
 
-        assertEquals(Optional.empty(), generator.next("institution-1"));
+        assertEquals(Optional.empty(), generator.next());
+    }
+
+    @Test
+    void assignNextSetsTheIdSeqOnlyWhenTheCounterExists() {
+        InstitutionCounterEntity counter = new InstitutionCounterEntity();
+        counter.setValue(42L);
+        when(mongoOperations.findAndModify(any(Query.class), any(Update.class),
+                any(FindAndModifyOptions.class), eq(InstitutionCounterEntity.class))).thenReturn(counter, null);
+        InstitutionEntity numbered = new InstitutionEntity();
+        InstitutionEntity withoutCounter = new InstitutionEntity();
+
+        generator.assignNext(numbered);
+        generator.assignNext(withoutCounter);
+
+        assertEquals(42, numbered.getIdSeq());
+        assertNull(withoutCounter.getIdSeq());
     }
 }
