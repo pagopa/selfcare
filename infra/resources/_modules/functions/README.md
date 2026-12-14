@@ -25,6 +25,7 @@
 | Name | Type |
 | ---- | ---- |
 | [azurerm_key_vault_access_policy.fn_keyvault_access_policy](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/key_vault_access_policy) | resource |
+| [azurerm_key_vault_access_policy.fn_additional_keyvault_access_policy](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/key_vault_access_policy) | resource |
 | [azurerm_key_vault_secret.fn_primary_key](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/key_vault_secret) | resource |
 | [azurerm_private_endpoint.onboarding_fn](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/private_endpoint) | resource |
 | [azurerm_resource_group.fn_rg](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/resource_group) | resource |
@@ -39,12 +40,14 @@
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
+| <a name="input_additional_key_vault_ids"></a> [additional\_key\_vault\_ids](#input\_additional\_key\_vault\_ids) | Extra Key Vaults (map key => ID) the function system identity can read secrets from, e.g. one per tenant | `map(string)` | `{}` | no |
 | <a name="input_always_on"></a> [always\_on](#input\_always\_on) | Always on for the function app | `bool` | `false` | no |
 | <a name="input_app_settings"></a> [app\_settings](#input\_app\_settings) | Settings references to be set as app settings in the function app | `map(any)` | n/a | yes |
 | <a name="input_application_insights_connection_string"></a> [application\_insights\_connection\_string](#input\_application\_insights\_connection\_string) | Application Insights connection string for linking diagnostics | `string` | `null` | no |
 | <a name="input_application_insights_connection_string_secret_name"></a> [application\_insights\_connection\_string\_secret\_name](#input\_application\_insights\_connection\_string\_secret\_name) | Key Vault secret name for the Application Insights connection string | `string` | `"appinsights-connection-string"` | no |
 | <a name="input_application_insights_key"></a> [application\_insights\_key](#input\_application\_insights\_key) | Application Insights instrumentation key | `string` | `null` | no |
 | <a name="input_enable_function_app_public_network_access"></a> [enable\_function\_app\_public\_network\_access](#input\_enable\_function\_app\_public\_network\_access) | Temporarily keep public ingress enabled while verifying private endpoint access; set false for the final state | `bool` | `false` | no |
+| <a name="input_function_key_secret_name"></a> [function\_key\_secret\_name](#input\_function\_key\_secret\_name) | Name of the Key Vault secret that stores the function primary key; must be unique per Key Vault | `string` | `"fn-onboarding-primary-key"` | no |
 | <a name="input_functions_name"></a> [functions\_name](#input\_functions\_name) | Name of the onboarding function app | `string` | n/a | yes |
 | <a name="input_key_vault_id"></a> [key\_vault\_id](#input\_key\_vault\_id) | n/a | `string` | n/a | yes |
 | <a name="input_location"></a> [location](#input\_location) | n/a | `string` | `"westeurope"` | no |
@@ -54,6 +57,7 @@
 | <a name="input_replication_type"></a> [replication\_type](#input\_replication\_type) | Storage account replication type | `string` | `"LRS"` | no |
 | <a name="input_service_plan_sku"></a> [service\_plan\_sku](#input\_service\_plan\_sku) | SKU of the service plan for the function app | `string` | `"B2"` | no |
 | <a name="input_service_plan_worker_count"></a> [service\_plan\_worker\_count](#input\_service\_plan\_worker\_count) | Worker count | `number` | `1` | no |
+| <a name="input_storage_account_name"></a> [storage\_account\_name](#input\_storage\_account\_name) | Override of the Function storage account name (3-24 lowercase alphanumeric); defaults to the functions name without dashes plus 'sa' | `string` | `null` | no |
 | <a name="input_subnet_cidr"></a> [subnet\_cidr](#input\_subnet\_cidr) | Network address space. | `list(string)` | `[]` | no |
 | <a name="input_tags"></a> [tags](#input\_tags) | n/a | `map(any)` | n/a | yes |
 | <a name="input_tenant_id"></a> [tenant\_id](#input\_tenant\_id) | Azure tenant ID | `string` | n/a | yes |
