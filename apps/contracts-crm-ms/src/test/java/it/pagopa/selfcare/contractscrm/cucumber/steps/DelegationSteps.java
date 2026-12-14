@@ -12,11 +12,14 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.client.MappingBuilder;
 import com.github.tomakehurst.wiremock.client.WireMock;
+import com.mongodb.client.MongoClient;
 import io.cucumber.java.Before;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
@@ -26,8 +29,10 @@ import it.pagopa.selfcare.contractscrm.repository.ContractDelegationRepository;
 import it.pagopa.selfcare.contractscrm.testsupport.JwtTestResource;
 import jakarta.inject.Inject;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import org.bson.Document;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 public class DelegationSteps {
@@ -35,12 +40,16 @@ public class DelegationSteps {
   private static final String PRODUCT = "prod-pagopa";
   private static final String EVENT_HUB = "/sc-contractscrmdelegations/messages";
   private static final String WEBHOOK = "/webhooks/notify";
+  private static final Instant DELETED_AT = Instant.parse("2026-01-02T00:00:00Z");
 
   @Inject ContractDelegationRepository repository;
+  @Inject MongoClient mongoClient;
   @Inject ObjectMapper json;
+  @ConfigProperty(name = "quarkus.mongodb.database") String database;
   @ConfigProperty(name = "test.stub-port", defaultValue = "0") int stubPort;
   private WireMock stub;
   private Response response;
+  private String delegationIdBeforeDeletion;
 
   @Before
   public void resetScenario() {
@@ -80,10 +89,20 @@ public class DelegationSteps {
 
   @When("the webhook delivers {string} from {string} to {string}")
   public void deliver(String type, String from, String to) {
+    deliver(type, from, to, "ACTIVE", "2026-01-01T00:00:00Z");
+  }
+
+  @When("the webhook delivers a {string} event for {string} from {string} to {string}")
+  public void deliverDeletion(String status, String type, String from, String to) {
+    delegationIdBeforeDeletion = response.jsonPath().getString("id");
+    deliver(type, from, to, status, DELETED_AT.toString());
+  }
+
+  private void deliver(String type, String from, String to, String status, String updatedAt) {
     response = given().auth().oauth2(JwtTestResource.validToken()).contentType("application/json")
         .body(Map.of("topic", "SC-Delegations", "tenantId", "AR", "productId", PRODUCT,
             "payload", Map.of("productId", PRODUCT, "type", type, "from", from, "to", to,
-                "updatedAt", "2026-01-01T00:00:00Z")))
+                "status", status, "updatedAt", updatedAt)))
         .post("/v1/delegations/notify");
   }
 
@@ -106,6 +125,29 @@ public class DelegationSteps {
   public void noPublication() {
     stub.verifyThat(0, postRequestedFor(urlEqualTo(EVENT_HUB)));
     stub.verifyThat(0, postRequestedFor(urlEqualTo(WEBHOOK)));
+  }
+
+  @Then("MongoDB stores {string} as deleted without a destination and preserves {string} with contract {string}")
+  public void storedDeletion(String slot, String otherSlot, String otherContract) {
+    Document stored = mongoClient.getDatabase(database).getCollection("contractDelegations")
+        .find(new Document("_id", delegationIdBeforeDeletion)).first();
+    assertNotNull(stored, "Deletion must update the original MongoDB document");
+    assertEquals("contract-owner", stored.get("contract", Document.class).getString("id"));
+    Document deleted = stored.get(slot, Document.class);
+    assertNotNull(deleted, "Deletion must retain the slot's status and date");
+    assertFalse(deleted.containsKey("institutionId"));
+    assertFalse(deleted.containsKey("id"));
+    assertEquals("DELETED", deleted.getString("status"));
+    assertEquals(DELETED_AT, deleted.getDate("date").toInstant());
+    Document other = stored.get(otherSlot, Document.class);
+    assertEquals(otherContract, other.getString("id"));
+    assertEquals("ACTIVE", other.getString("status"));
+  }
+
+  @Then("no additional CRM notification was published")
+  public void noAdditionalPublication() {
+    stub.verifyThat(1, postRequestedFor(urlEqualTo(EVENT_HUB)));
+    stub.verifyThat(1, postRequestedFor(urlEqualTo(WEBHOOK)));
   }
 
   @Then("the complete delegation is published to Event Hub and the webhook")
