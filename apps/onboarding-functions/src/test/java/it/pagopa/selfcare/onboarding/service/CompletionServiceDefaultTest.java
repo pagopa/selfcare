@@ -1165,7 +1165,9 @@ public class CompletionServiceDefaultTest {
         Response response = new ServerResponse(null, 200, null);
         when(userControllerApi.createUserByUserId(any(), any())).thenReturn(response);
         when(productService.getProduct(any())).thenReturn(product);
-        completionServiceDefault.persistUsers(onboarding);
+        try (TenantContext.Scope ignored = TenantContext.open("AR")) {
+            completionServiceDefault.persistUsers(onboarding);
+        }
 
         Mockito.verify(userControllerApi, times(1))
                 .createUserByUserId(any(), any());
@@ -1180,7 +1182,9 @@ public class CompletionServiceDefaultTest {
         onboarding.setDelegationId("delegationId");
 
         when(productService.getProduct(any())).thenReturn(product);
-        completionServiceDefault.persistUsers(onboarding);
+        try (TenantContext.Scope ignored = TenantContext.open("AR")) {
+            completionServiceDefault.persistUsers(onboarding);
+        }
 
         Mockito.verifyNoInteractions(userControllerApi);
     }
@@ -1219,7 +1223,9 @@ public class CompletionServiceDefaultTest {
                 ArgumentCaptor.forClass(org.openapi.quarkus.user_json.model.AddUserRoleDto.class);
 
         // When
-        completionServiceDefault.persistUsers(onboarding);
+        try (TenantContext.Scope ignored = TenantContext.open("AR")) {
+            completionServiceDefault.persistUsers(onboarding);
+        }
 
         // Then
         verify(userControllerApi, times(1)).createUserByUserId(anyString(), captor.capture());
@@ -1248,7 +1254,9 @@ public class CompletionServiceDefaultTest {
                 ArgumentCaptor.forClass(org.openapi.quarkus.user_json.model.AddUserRoleDto.class);
 
         // When
-        completionServiceDefault.persistUsers(onboarding);
+        try (TenantContext.Scope ignored = TenantContext.open("AR")) {
+            completionServiceDefault.persistUsers(onboarding);
+        }
 
         // Then
         verify(userControllerApi, times(1)).createUserByUserId(anyString(), captor.capture());
@@ -1275,7 +1283,9 @@ public class CompletionServiceDefaultTest {
                 ArgumentCaptor.forClass(org.openapi.quarkus.user_json.model.AddUserRoleDto.class);
 
         // When
-        completionServiceDefault.persistUsers(onboarding);
+        try (TenantContext.Scope ignored = TenantContext.open("AR")) {
+            completionServiceDefault.persistUsers(onboarding);
+        }
 
         // Then
         verify(userControllerApi, times(1)).createUserByUserId(anyString(), captor.capture());
@@ -1303,7 +1313,9 @@ public class CompletionServiceDefaultTest {
                 ArgumentCaptor.forClass(org.openapi.quarkus.user_json.model.AddUserRoleDto.class);
 
         // When
-        completionServiceDefault.persistUsers(onboarding);
+        try (TenantContext.Scope ignored = TenantContext.open("AR")) {
+            completionServiceDefault.persistUsers(onboarding);
+        }
 
         // Then
         verify(userControllerApi, times(1)).createUserByUserId(anyString(), captor.capture());
