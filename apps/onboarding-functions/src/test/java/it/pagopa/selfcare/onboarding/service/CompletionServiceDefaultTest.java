@@ -61,6 +61,12 @@ import static org.mockito.Mockito.*;
 @QuarkusTest
 public class CompletionServiceDefaultTest {
 
+    private static final String INSTITUTION_ORIGIN_FIELD = "institution.origin";
+    private static final String INSTITUTION_ORIGIN_ID_FIELD = "institution.originId";
+    private static final String INSTITUTION_TAX_CODE_FIELD = "institution.taxCode";
+    private static final String INSTITUTION_SUBUNIT_CODE_FIELD = "institution.subunitCode";
+    private static final String INSTITUTION_TYPE_FIELD = "institution.institutionType";
+
     @Inject
     CompletionServiceImpl completionServiceDefault;
 
@@ -446,8 +452,9 @@ public class CompletionServiceDefaultTest {
 
         org.bson.Document query = queryCaptor.getValue();
         assertEquals(onboarding.getProductId(), query.getString("productId"));
-        assertEquals("IPA", query.getString("institution.origin"));
-        assertEquals("originId", query.getString("institution.originId"));
+        assertEquals("IPA", query.getString(INSTITUTION_ORIGIN_FIELD));
+        assertEquals("originId", query.getString(INSTITUTION_ORIGIN_ID_FIELD));
+        assertNull(query.getString(INSTITUTION_TYPE_FIELD));
         assertEquals(new org.bson.Document("$ne", "currentOnboardingId"), query.get("_id"));
 
         org.bson.Document statusQuery = query.get("status", org.bson.Document.class);
@@ -479,18 +486,38 @@ public class CompletionServiceDefaultTest {
         verify(mongoCollection, times(1)).updateMany(queryCaptor.capture(), updateCaptor.capture());
 
         org.bson.Document query = queryCaptor.getValue();
-        assertEquals("12345678901", query.getString("institution.taxCode"));
-        assertEquals("IPA", query.getString("institution.origin"));
-        assertEquals("originId", query.getString("institution.originId"));
+        assertEquals("12345678901", query.getString(INSTITUTION_TAX_CODE_FIELD));
+        assertEquals("IPA", query.getString(INSTITUTION_ORIGIN_FIELD));
+        assertEquals("originId", query.getString(INSTITUTION_ORIGIN_ID_FIELD));
         assertEquals(onboarding.getProductId(), query.getString("productId"));
         assertNotNull(query.get("_id"));
         assertNotNull(query.get("status"));
-        assertNull(query.getString("institution.subunitCode"));
+        assertNull(query.getString(INSTITUTION_SUBUNIT_CODE_FIELD));
+        assertNull(query.getString(INSTITUTION_TYPE_FIELD));
 
         org.bson.Document update = updateCaptor.getValue();
         org.bson.Document setDoc = update.get("$set", org.bson.Document.class);
         assertEquals("OVERRIDDEN", setDoc.getString("status"));
         assertNotNull(setDoc.get("updatedAt"));
+    }
+
+    @Test
+    void rejectOutdatedOnboardings_withInstitutionType() {
+        Onboarding onboarding = createOnboarding();
+        onboarding.setId("currentOnboardingId");
+        onboarding.getInstitution().setOrigin(Origin.IPA);
+        onboarding.getInstitution().setOriginId("originId");
+        onboarding.getInstitution().setInstitutionType(InstitutionType.TSP);
+
+        com.mongodb.client.MongoCollection mongoCollection = mock(com.mongodb.client.MongoCollection.class);
+        when(onboardingRepository.mongoCollection()).thenReturn(mongoCollection);
+
+        completionServiceDefault.rejectOutdatedOnboardings(onboarding);
+
+        ArgumentCaptor<org.bson.Document> queryCaptor = ArgumentCaptor.forClass(org.bson.Document.class);
+        verify(mongoCollection, times(1)).updateMany(queryCaptor.capture(), any(org.bson.Document.class));
+
+        assertEquals("TSP", queryCaptor.getValue().getString(INSTITUTION_TYPE_FIELD));
     }
 
     @Test
@@ -500,6 +527,7 @@ public class CompletionServiceDefaultTest {
         onboarding.getInstitution().setOrigin(Origin.IPA);
         onboarding.getInstitution().setOriginId("originId");
         onboarding.getInstitution().setSubunitCode("SUB001");
+        onboarding.getInstitution().setInstitutionType(InstitutionType.TSP);
 
         com.mongodb.client.MongoCollection mongoCollection = mock(com.mongodb.client.MongoCollection.class);
         when(onboardingRepository.mongoCollection()).thenReturn(mongoCollection);
@@ -513,11 +541,12 @@ public class CompletionServiceDefaultTest {
         verify(mongoCollection, times(1)).updateMany(queryCaptor.capture(), any(org.bson.Document.class));
 
         org.bson.Document query = queryCaptor.getValue();
-        assertEquals("12345678901", query.getString("institution.taxCode"));
-        assertEquals("IPA", query.getString("institution.origin"));
-        assertEquals("originId", query.getString("institution.originId"));
+        assertEquals("12345678901", query.getString(INSTITUTION_TAX_CODE_FIELD));
+        assertEquals("IPA", query.getString(INSTITUTION_ORIGIN_FIELD));
+        assertEquals("originId", query.getString(INSTITUTION_ORIGIN_ID_FIELD));
         assertEquals(onboarding.getProductId(), query.getString("productId"));
-        assertEquals("SUB001", query.getString("institution.subunitCode"));
+        assertEquals("SUB001", query.getString(INSTITUTION_SUBUNIT_CODE_FIELD));
+        assertEquals("TSP", query.getString(INSTITUTION_TYPE_FIELD));
     }
 
     @Test
@@ -526,6 +555,7 @@ public class CompletionServiceDefaultTest {
         onboarding.setId("updateId");
         onboarding.setReferenceOnboardingId("adhesionId");
         onboarding.setWorkflowType(WorkflowType.CONTRACT_UPDATE);
+        onboarding.getInstitution().setInstitutionType(InstitutionType.TSP);
 
         com.mongodb.client.MongoCollection mongoCollection = mock(com.mongodb.client.MongoCollection.class);
         when(onboardingRepository.mongoCollection()).thenReturn(mongoCollection);
@@ -540,7 +570,8 @@ public class CompletionServiceDefaultTest {
         assertEquals("CONTRACT_UPDATE", query.getString("workflowType"));
         assertEquals(new org.bson.Document("$ne", "updateId"), query.get("_id"));
         assertEquals(new org.bson.Document("$in", List.of("REQUEST", "PENDING")), query.get("status"));
-        assertNull(query.get("institution.taxCode"));
+        assertEquals("TSP", query.getString(INSTITUTION_TYPE_FIELD));
+        assertNull(query.get(INSTITUTION_TAX_CODE_FIELD));
         assertEquals("OVERRIDDEN", updateCaptor.getValue().get("$set", org.bson.Document.class).getString("status"));
     }
 

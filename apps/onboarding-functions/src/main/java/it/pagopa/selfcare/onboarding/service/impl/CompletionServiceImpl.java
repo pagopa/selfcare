@@ -365,6 +365,9 @@ public class CompletionServiceImpl implements CompletionService {
                 .append(STATUS, new Document("$in", List.of(
                         OnboardingStatus.PENDING.name(),
                         OnboardingStatus.TOBEVALIDATED.name())));
+        if (Objects.nonNull(onboarding.getInstitution().getInstitutionType())) {
+            query.append("institution.institutionType", onboarding.getInstitution().getInstitutionType().name());
+        }
 
         onboardingRepository.mongoCollection().updateMany(query, update);
     }
@@ -383,6 +386,9 @@ public class CompletionServiceImpl implements CompletionService {
                     .append("_id", new Document("$ne", onboarding.getId()))
                     .append(STATUS, new Document("$in", List.of(
                             OnboardingStatus.REQUEST.name(), OnboardingStatus.PENDING.name())));
+            if (Objects.nonNull(onboarding.getInstitution().getInstitutionType())) {
+                contractUpdateQuery.append("institution.institutionType", onboarding.getInstitution().getInstitutionType().name());
+            }
             onboardingRepository.mongoCollection().updateMany(contractUpdateQuery, update);
             return;
         }
@@ -404,6 +410,9 @@ public class CompletionServiceImpl implements CompletionService {
 
         if (StringUtils.isNotBlank(institution.getSubunitCode())) {
             query.append("institution.subunitCode", institution.getSubunitCode());
+        }
+        if (Objects.nonNull(institution.getInstitutionType())) {
+            query.append("institution.institutionType", institution.getInstitutionType().name());
         }
 
         onboardingRepository.mongoCollection().updateMany(query, update);
