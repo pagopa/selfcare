@@ -220,6 +220,12 @@ locals {
       "MAIL_ONBOARDING_URL_AR"                                = "https://selfcare.pagopa.it/onboarding/"
       "MAIL_ONBOARDING_URL_PNPG"                              = "https://imprese.notifichedigitali.it/onboarding/"
 
+      # behaviour flags per tenant (TenantBehaviourSettings): PNPG forces the institution persist and never publishes notifications
+      "FORCE_INSTITUTION_PERSIST_AR"   = "false"
+      "FORCE_INSTITUTION_PERSIST_PNPG" = "true"
+      "NOTIFICATIONS_ENABLED_AR"       = "true"
+      "NOTIFICATIONS_ENABLED_PNPG"     = "false"
+
       # parallel-run isolation from the legacy AR/PNPG instances (see docs/apps/onboarding-functions.md):
       # own Durable Task hub (host.json default is shared by the legacy apps) and no timers
       "AzureFunctionsJobHost__extensions__durableTask__hubName" = "SharedOnboardingHub"
