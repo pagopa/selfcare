@@ -31,7 +31,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.bson.Document;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
+import it.pagopa.selfcare.onboarding.config.TenantBehaviourSettings;
 import it.pagopa.selfcare.onboarding.config.TenantMailSettings;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.openapi.quarkus.core_json.api.DelegationApi;
@@ -81,7 +81,7 @@ public class CompletionServiceImpl implements CompletionService {
     private final OnboardingMapper onboardingMapper;
     private final OnboardingService onboardingService;
     private final TenantMailSettings mailSettings;
-    private final boolean forceInstitutionCreation;
+    private final TenantBehaviourSettings behaviourSettings;
     @RestClient
     @Inject
     InstitutionApi institutionApi;
@@ -123,7 +123,7 @@ public class CompletionServiceImpl implements CompletionService {
                                  InstitutionMapper institutionMapper,
                                  OnboardingRepository onboardingRepository, ObjectMapper objectMapper, OnboardingService onboardingService,
                                  TenantMailSettings mailSettings,
-                                 @ConfigProperty(name = "onboarding-functions.force-institution-persist") boolean forceInstitutionCreation) {
+                                 TenantBehaviourSettings behaviourSettings) {
         this.institutionMapper = institutionMapper;
         this.onboardingRepository = onboardingRepository;
         this.objectMapper = objectMapper;
@@ -134,7 +134,7 @@ public class CompletionServiceImpl implements CompletionService {
         this.productMapper = productMapper;
         this.onboardingService = onboardingService;
         this.mailSettings = mailSettings;
-        this.forceInstitutionCreation = forceInstitutionCreation;
+        this.behaviourSettings = behaviourSettings;
     }
 
     private static DelegationRequest getDelegationRequest(Onboarding onboarding) {
@@ -170,7 +170,7 @@ public class CompletionServiceImpl implements CompletionService {
     }
 
     public InstitutionResponse createOrRetrieveInstitution(Onboarding onboarding) {
-        if (forceInstitutionCreation) {
+        if (behaviourSettings.current().forceInstitutionPersist()) {
             //When onboarding a pg institution this condition ensures that the institution's information are persisted correctly
             return createInstitution(onboarding.getInstitution());
         }
