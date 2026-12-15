@@ -7,8 +7,8 @@ import io.jsonwebtoken.Claims;
  * JWT. {@code clientId}, {@code subscriptionId} and {@code productId} identify the entry channel
  * (e.g. frontend session or APIM subscription) and are {@code null} when the issuer does not set
  * them. {@code tenant} is the verified tenant of the caller (the Personal Data Vault that owns
- * {@code userId}); {@code tenantSource} tells whether it comes from the {@code tenant_id} claim or
- * from the configured default for tokens without it.
+ * {@code userId}); {@code tenantSource} tells whether it comes from the {@code tenant_id} claim or,
+ * for tokens without it, from the {@code X-Tenant-Id} header whose tenant key verified the token.
  */
 public record CallerIdentity(
     String userId,
@@ -24,7 +24,7 @@ public record CallerIdentity(
   static final String SUBSCRIPTION_ID_CLAIM = "subscription_id";
   static final String PRODUCT_ID_CLAIM = "product_id";
   public static final String TENANT_SOURCE_CLAIM = "claim";
-  public static final String TENANT_SOURCE_DEFAULT = "default";
+  public static final String TENANT_SOURCE_HEADER = "header";
 
   static CallerIdentity fromClaims(Claims claims, String tenant, String tenantSource) {
     return new CallerIdentity(

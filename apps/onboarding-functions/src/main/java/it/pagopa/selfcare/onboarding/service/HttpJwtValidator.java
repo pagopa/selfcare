@@ -78,13 +78,13 @@ public class HttpJwtValidator {
         }
       }
       JwtTenantClaimResolver.Resolution tokenTenant =
-          tenantClaimResolver().resolve(claims.get(JwtTenantClaimResolver.TENANT_CLAIM));
+          tenantClaimResolver(headerTenant).resolve(claims.get(JwtTenantClaimResolver.TENANT_CLAIM));
       return HttpAuthorization.authorized(
           CallerIdentity.fromClaims(
               claims, tokenTenant.tenantId(),
               tokenTenant.source() == JwtTenantClaimResolver.Source.CLAIM
                   ? CallerIdentity.TENANT_SOURCE_CLAIM
-                  : CallerIdentity.TENANT_SOURCE_DEFAULT));
+                  : CallerIdentity.TENANT_SOURCE_HEADER));
     } catch (JwtException | InvalidTenantClaimException | IllegalArgumentException exception) {
       context.getLogger().warning(() -> "Rejected request with invalid JWT: " + exception.getMessage());
       return HttpAuthorization.rejected(
@@ -117,7 +117,7 @@ public class HttpJwtValidator {
     }
 
     JwtTenantClaimResolver.Resolution tokenTenant =
-        tenantClaimResolver().resolve(claims.get(JwtTenantClaimResolver.TENANT_CLAIM));
+        tenantClaimResolver(headerTenant).resolve(claims.get(JwtTenantClaimResolver.TENANT_CLAIM));
     if (!tokenTenant.tenantId().equals(headerTenant)) {
       throw new JwtException("Tenant claim does not match tenant header");
     }
@@ -157,12 +157,13 @@ public class HttpJwtValidator {
   }
 
   /**
-   * Built per request, like the issuer set, so that a misconfigured default tenant (not in {@code
-   * tenant.supported-tenants}) rejects the request with 401 instead of failing the bean creation.
+   * Tokens without the {@code tenant_id} claim (PNPG SPID hub, AR backstage) are attributed to the
+   * {@code X-Tenant-Id} tenant: this is safe because the signature has already been verified with
+   * the public key of that tenant, so a token issued for another tenant (different key) is rejected.
    */
-  private JwtTenantClaimResolver tenantClaimResolver() {
+  private JwtTenantClaimResolver tenantClaimResolver(String headerTenant) {
     return JwtTenantClaimResolver.of(
-        config.defaultTenant().orElse(null),
+        headerTenant,
         tenantRegistry.supportedTenantIds(),
         config.tenantClaimRequired());
   }

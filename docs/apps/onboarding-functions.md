@@ -76,7 +76,7 @@ Base path `/api/<FunctionName>` on the Function App. Specs in `apps/onboarding-f
 
 ## Data and messaging
 
-- MongoDB database `selcOnboarding` (`MONGODB_CONNECTION_URI`): onboardings and tokens shared with onboarding-ms.
+- MongoDB database `selcOnboarding` of the execution tenant: onboardings and tokens shared with onboarding-ms. The Mongo client and database are resolved per tenant from `TENANT_REGISTRY_JSON` `mongo` (`MONGODB_CONNECTION_STRING_<T>`, `config/TenantMongoClientProducer` + `TenantMongoDatabaseResolver`); Panache access outside a tenant scope fails. `MONGODB_CONNECTION_URI` is still required by the Quarkus extension but not used.
 - Contract storage per tenant (`storages.contracts` of the tenant registry, `storage/ContractBlobClientProvider`); tenant filter on queries per `SELFCARE_TENANT_STRICT_DATA_ISOLATION` (`context/TenantDataIsolation`); product configuration from the product storage account.
 - Notifications: Event Hub REST (`EVENT_HUB_BASE_PATH`, `{hubName}/messages`) to consumers `standard` (`STANDARD_TOPIC_NAME`, default `SC-Contracts`), `sap` (`SC-Contracts-SAP`, filtered by `SAP_ALLOWED_INSTITUTION_TYPE`/`SAP_ALLOWED_ORIGINS`) and `fd` (`Selfcare-FD`); plus `POST webhooks/notify` on the webhook service (`WEBHOOK_BASE_PATH`).
 - E-mail via SMTP (Quarkus mailer) with JSON templates under `contracts/template/mail/` (`MAIL_TEMPLATE_*`).
@@ -96,10 +96,10 @@ From `apps/onboarding-functions/src/main/resources/application.properties`, `app
 
 | Group | Variables |
 |---|---|
-| Tenant / JWT | `TENANT_REGISTRY_JSON` (`selfcare-sdk-tenant`: JWT key, session audience, contracts storage, validated at startup), `TENANT_SUPPORTED_TENANTS`, `SELFCARE_TENANT_STRICT_DATA_ISOLATION`, `JWT_PUBLIC_KEY_<T>` (referenced by the registry), `JWT_ALLOWED_ISSUERS`, `JWT_DEFAULT_TENANT`, `JWT_TENANT_CLAIM_REQUIRED` |
+| Tenant / JWT | `TENANT_REGISTRY_JSON` (`selfcare-sdk-tenant`: Mongo, JWT key, session audience, contracts storage, validated at startup), `TENANT_SUPPORTED_TENANTS`, `SELFCARE_TENANT_STRICT_DATA_ISOLATION`, `JWT_PUBLIC_KEY_<T>` (referenced by the registry), `JWT_ALLOWED_ISSUERS`, `JWT_TENANT_CLAIM_REQUIRED` |
 | Service-token validation | audience from `TENANT_REGISTRY_JSON` `jwt.session.audience`, `SERVICE_TOKEN_ENFORCE` (default `false`), `JWT_LEGACY_SERVICE_TOKEN_ENABLED` (default `true`); function allowlist: `onboarding-functions.jwt.validation.service-allowed-operations` |
-| Outbound service tokens | `M2M_TOKEN_ENDPOINT` (M2M proxy of the tenant, from the `m2m_proxy_endpoint` output of the auth stack), `M2M_ALLOW_INSECURE_HTTP=true`; tokens from Auth via `selfcare-sdk-m2m`, no local signing key |
-| Mongo / clients | `MONGODB_CONNECTION_URI`, `MS_CORE_URL`, `MS_USER_URL`, `MS_DOCUMENT_URL`, `MS_PRODUCT_URL`, `MS_PARTY_REGISTRY_URL`, `USER_REGISTRY_URL`, `USER_REGISTRY_API_KEY` |
+| Outbound service tokens | `M2M_TOKEN_ENDPOINT_<T>` (M2M proxy of each tenant, from the `m2m_proxy_endpoint` output of its auth stack; mandatory for every tenant when several are supported, `client/auth/TenantMachineTokenClients`). The single `M2M_TOKEN_ENDPOINT` is accepted only by single-tenant stacks, `M2M_ALLOW_INSECURE_HTTP=true`; tokens from Auth via `selfcare-sdk-m2m`, no local signing key |
+| Mongo / clients | `MONGODB_CONNECTION_STRING_<T>` (referenced by the registry), `MONGODB_CONNECTION_URI`, `MS_CORE_URL`, `MS_USER_URL`, `MS_DOCUMENT_URL`, `MS_PRODUCT_URL`, `MS_PARTY_REGISTRY_URL`, `USER_REGISTRY_URL`, `USER_REGISTRY_API_KEY` |
 | Storage | `BLOB_STORAGE_ACCOUNT_NAME_PRODUCT`, `BLOB_STORAGE_MANAGED_IDENTITY_CLIENT_ID_PRODUCT`, `STORAGE_CONTAINER_PRODUCT`, `BLOB_STORAGE_MANAGED_IDENTITY_CLIENT_ID_CONTRACT_<T>` (referenced by the registry contracts storage) |
 | Notifications | `EVENT_HUB_BASE_PATH`, `STANDARD_TOPIC_NAME`, `SAP_TOPIC_NAME`, `FD_TOPIC_NAME`, `*_SHARED_ACCESS_KEY_NAME`, `EVENTHUB_SC_CONTRACTS_*_WO_KEY_LC`, `STANDARD_NOTIFICATION_RELATED_DOCUMENTS_ENABLED`, `MINUTES_THRESHOLD_FOR_UPDATE_NOTIFICATION`, `WEBHOOK_BASE_PATH` |
 | Mail | `MAIL_SERVER_HOST`, `MAIL_SERVER_PORT`, `MAIL_SERVER_USERNAME`, `MAIL_SERVER_PASSWORD`, `MAIL_SERVER_SSL`, `MAIL_SENDER_ADDRESS`, `MAIL_DESTINATION_TEST*`, `MAIL_TEMPLATE_*`, `MAIL_*_LINK`, `SELFCARE_URL`, `EMAIL_SERVICE_AVAILABLE` |
@@ -108,7 +108,7 @@ From `apps/onboarding-functions/src/main/resources/application.properties`, `app
 
 ## Multitenancy
 
-- Every HTTP call must carry `X-Tenant-Id` (case-insensitive lookup, `context/TenantContext`) that is in `TENANT_SUPPORTED_TENANTS`; the JWT `tenant_id` claim must match it (or `JWT_DEFAULT_TENANT` is assumed when the claim is absent and not required). The claim rules (normalization, supported tenants, default tenant) are the shared `JwtTenantClaimResolver` of [selfcare-sdk-tenant](../libs/selfcare-sdk-tenant.md), the same used by `selfcare-sdk-security`.
+- Every HTTP call must carry `X-Tenant-Id` (case-insensitive lookup, `context/TenantContext`) that is in `TENANT_SUPPORTED_TENANTS`; the JWT `tenant_id` claim must match it. A token without the claim (PNPG SPID hub, AR backstage) is attributed to the `X-Tenant-Id` tenant, whose key verified the signature, unless `JWT_TENANT_CLAIM_REQUIRED=true`; service tokens always need the claim. The startup logs a warning when several tenants share the same JWT key. The claim rules (normalization, supported tenants, fallback tenant) are the shared `JwtTenantClaimResolver` of [selfcare-sdk-tenant](../libs/selfcare-sdk-tenant.md), the same used by `selfcare-sdk-security`.
 - The tenant is passed as orchestration input and reopened in the orchestrator (`TenantContext.open`); a mismatch with the onboarding's `tenantId` fails the orchestration ("Conflicting tenant context").
 - Contract storage is selected per tenant; each stack sets `TENANT_SUPPORTED_TENANTS` to its own tenant and loads only its tenant public key.
 - `SELFCARE_TENANT_STRICT_DATA_ISOLATION` defaults to `false` (documents without `tenantId` are attributed to the current tenant), unlike onboarding-ms which is always strict on the same `onboardings` collection. Enable it only after `backfill_tenant_id.py --verify` (Step 1) is clean on `onboardings`/`tokens` and no pre-migration Durable orchestration is in flight. The AR backfill was verified clean on DEV, UAT and PROD on 2026-11-12 (SELC-9711); PNPG had no untagged documents.
@@ -128,7 +128,7 @@ mvn test -q -Dtest=it.pagopa.selfcare.onboarding.steps.OnboardingFunctionStep \
   -Dsurefire.parallel=none -Dsurefire.threadCount=1 -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
-- Cucumber runner `it.pagopa.selfcare.onboarding.steps.OnboardingFunctionStep`, feature `onboarding-fn.feature`; the compose stack starts Mongo, Azurite, MockServer, user-ms, institution-ms, document-ms and the function host (port 8090). Test-image config overrides live in `src/test/resources/fn/`; CI downloads `products.json` into `src/test/resources/blobStorageInit/` (`integration_tests_onboarding_functions.yml`).
+- Cucumber runner `it.pagopa.selfcare.onboarding.steps.OnboardingFunctionStep`, feature `onboarding-fn.feature` (`@tenant-isolation` scenarios check that a PNPG onboarding is written to the PNPG database `selcOnboardingPnpg` only and uses the PNPG M2M endpoint); the compose stack starts Mongo, Azurite, MockServer, user-ms, institution-ms, document-ms and the function host (port 8090). Test-image config overrides live in `src/test/resources/fn/`; CI downloads `products.json` into `src/test/resources/blobStorageInit/` (`integration_tests_onboarding_functions.yml`).
 - See [testing](../testing.md).
 
 ## Deployment
@@ -141,11 +141,11 @@ mvn test -q -Dtest=it.pagopa.selfcare.onboarding.steps.OnboardingFunctionStep \
 ### Shared AR+PNPG function (parallel-run, SELC-9897)
 
 - Stacks `infra/resources/onboarding-functions/{dev,uat,prod}-shared` create a **new** Function App `selc-<e>-onboarding-shared-fn` (own RG, subnet `10.1.163.0/24`, private endpoint, storage account `selc<e>onboardingsharedst` — explicit override, the derived name would exceed 24 chars — and plan) in the AR environment (AR VNet/CAE, NAT, Key Vault). Own state key `...onboarding-functions.<env>-shared.tfstate`; the legacy `*-ar` / `*-pnpg` stacks are untouched and remain the only owner of their resources (the shared prod stack does not manage the NAT association, owned by `prod-ar`).
-- Per-tenant config in `TENANT_REGISTRY_JSON`: AR (documents storage) and PNPG (checkout storage, PNPG managed identity), `JWT_PUBLIC_KEY` (AR KV) and `JWT_PUBLIC_KEY_PNPG` (PNPG KV), `TENANT_SUPPORTED_TENANTS=AR,PNPG`, `JWT_TENANT_CLAIM_REQUIRED=true`. The function key secret is `fn-onboarding-shared-primary-key` (distinct from legacy); the module grants access also to the PNPG Key Vault (`additional_key_vault_ids`).
+- Per-tenant config in `TENANT_REGISTRY_JSON`: AR (documents storage) and PNPG (checkout storage, PNPG managed identity), `JWT_PUBLIC_KEY` (AR KV) and `JWT_PUBLIC_KEY_PNPG` (PNPG KV), `TENANT_SUPPORTED_TENANTS=AR,PNPG`, Mongo per tenant (`MONGODB_CONNECTION_STRING_AR` from the AR KV, `_PNPG` from the PNPG KV), `M2M_TOKEN_ENDPOINT_AR`/`_PNPG` from the auth `dev-ar`/`dev-pnpg` states (same per env). The function key secret is `fn-onboarding-shared-primary-key` (distinct from legacy); the module grants access also to the PNPG Key Vault (`additional_key_vault_ids`).
 - No double processing: the code has only HTTP triggers (no external queues) and two timers. The new app has its own storage account (separate Durable queues/tables), its own task hub (`SharedOnboardingHub`, via `AzureFunctionsJobHost__extensions__durableTask__hubName`, since `host.json` hardcodes `JavaTestHub`), and the timers are disabled while `parallel_run_disable_timers = true` (default). No traffic (APIM, onboarding-cdc, ms) is routed to it: the cutover is out of scope.
 - Promotion: DEV → UAT → PROD through `pr_onboarding_infra_functions.yml` and `release_functions.yml` with `target=shared` (infra apply, then code deploy to `selc-<e>-onboarding-shared-fn`, same `<env>-cd` GitHub environments/approvals as AR and PNPG); `trigger_release_onboarding.yml` triggers it together with AR and PNPG.
 - Rollback: legacy functions are never modified, so rollback is removing the new app: `terraform destroy` on the `<env>-shared` stack (or remove the directory and apply), then delete the secret `fn-onboarding-shared-primary-key` if kept. Do this before any traffic cutover; after a cutover, first route traffic back to the legacy URLs.
-- Limit: single-valued settings (Mongo URI, MS URLs, M2M token endpoint, product storage, Event Hub) are taken from AR; per-tenant routing of these for PNPG is an application-level follow-up.
+- Limit: remaining single-valued settings (MS URLs, product storage, Event Hub) are taken from AR; their per-tenant routing is SELC-9921. Mongo, M2M and the JWT tenant are routed per tenant (SELC-9920).
 
 ## References
 
