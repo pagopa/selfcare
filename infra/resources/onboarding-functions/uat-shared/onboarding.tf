@@ -38,6 +38,8 @@ locals {
       "MONGODB_CONNECTION_STRING_AR"                    = "@Microsoft.KeyVault(SecretUri=https://selc-u-kv.vault.azure.net/secrets/mongodb-connection-string/)",
       "MONGODB_CONNECTION_STRING_PNPG"                  = "@Microsoft.KeyVault(SecretUri=https://selc-u-pnpg-kv.vault.azure.net/secrets/mongodb-connection-string/)",
       "USER_REGISTRY_API_KEY"                           = "@Microsoft.KeyVault(SecretUri=https://selc-u-kv.vault.azure.net/secrets/user-registry-api-key/)",
+      "USER_REGISTRY_API_KEY_AR"                        = "@Microsoft.KeyVault(SecretUri=https://selc-u-kv.vault.azure.net/secrets/user-registry-api-key/)",
+      "USER_REGISTRY_API_KEY_PNPG"                      = "@Microsoft.KeyVault(SecretUri=https://selc-u-pnpg-kv.vault.azure.net/secrets/user-registry-api-key/)",
       "BLOB_STORAGE_ACCOUNT_NAME_PRODUCT"               = data.azurerm_storage_account.product_storage.name,
       "BLOB_STORAGE_MANAGED_IDENTITY_CLIENT_ID_PRODUCT" = data.azurerm_user_assigned_identity.product_storage_blob_identity.client_id,
       "STORAGE_CONTAINER_PRODUCT"                       = "selc-u-product",
@@ -61,6 +63,7 @@ locals {
               audience = tenant.jwt_audience
             }
           }
+          userRegistry = module.local.config.tenant_credential_resources[tenant_id].userRegistry
           storages = {
             contracts = {
               account    = local.contract_storages[tenant_id].account
@@ -108,11 +111,22 @@ locals {
       "MAIL_CONTRACT_UPDATE_CONFIRMATION_LINK"             = "https://uat.selfcare.pagopa.it/onboarding/confirm?contract-update=true&jwt=",
       "MAIL_ONBOARDING_REJECTION_LINK"                     = "https://uat.selfcare.pagopa.it/onboarding/cancel?jwt=",
       "MAIL_ONBOARDING_URL"                                = "https://uat.selfcare.pagopa.it/onboarding/",
+      # per-tenant URLs required with several tenants; PNPG keeps the current targets (parallel run, removed by SELC-9925)
       "MS_CORE_URL"                                        = "https://selc-${module.local.config.env_short}-institution-ms-ca.${module.local.config.private_dns_name_domain}",
+      "MS_CORE_URL_AR"                                     = "https://selc-${module.local.config.env_short}-institution-ms-ca.${module.local.config.private_dns_name_domain}",
+      "MS_CORE_URL_PNPG"                                   = "https://selc-${module.local.config.env_short}-institution-ms-ca.${module.local.config.private_dns_name_domain}",
       "MS_USER_URL"                                        = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}",
+      "MS_USER_URL_AR"                                     = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}",
+      "MS_USER_URL_PNPG"                                   = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}",
       "MS_DOCUMENT_URL"                                    = "https://selc-${module.local.config.env_short}-document-ms-ca.${module.local.config.private_dns_name_domain}",
+      "MS_DOCUMENT_URL_AR"                                 = "https://selc-${module.local.config.env_short}-document-ms-ca.${module.local.config.private_dns_name_domain}",
+      "MS_DOCUMENT_URL_PNPG"                               = "https://selc-${module.local.config.env_short}-document-ms-ca.${module.local.config.private_dns_name_domain}",
       "MS_PRODUCT_URL"                                     = "https://selc-${module.local.config.env_short}-product-ms-ca.${module.local.config.private_dns_name_domain}",
+      "MS_PRODUCT_URL_AR"                                  = "https://selc-${module.local.config.env_short}-product-ms-ca.${module.local.config.private_dns_name_domain}",
+      "MS_PRODUCT_URL_PNPG"                                = "https://selc-${module.local.config.env_short}-product-ms-ca.${module.local.config.private_dns_name_domain}",
       "MS_PARTY_REGISTRY_URL"                              = "https://selc-${module.local.config.env_short}-party-reg-proxy-ca.${module.local.config.private_dns_name_domain}",
+      "MS_PARTY_REGISTRY_URL_AR"                           = "https://selc-${module.local.config.env_short}-party-reg-proxy-ca.${module.local.config.private_dns_name_domain}",
+      "MS_PARTY_REGISTRY_URL_PNPG"                         = "https://selc-${module.local.config.env_short}-party-reg-proxy-ca.${module.local.config.private_dns_name_domain}",
       "USER_MS_SEND_MAIL"                                  = "false",
       "EVENT_HUB_BASE_PATH"                                = "https://selc-u-eventhub-ns.servicebus.windows.net",
       "STANDARD_SHARED_ACCESS_KEY_NAME"                    = "selfcare-wo"
