@@ -29,7 +29,7 @@ module "local" {
 locals {
   onboarding_functions = {
     name                      = "selc-${module.local.config.env_short}-onboarding-shared-fn"
-    subnet_cidr               = ["10.1.146.0/24"]
+    subnet_cidr               = ["10.1.163.0/24"]
     always_on                 = true
     service_plan_sku          = "P1v3"
     service_plan_worker_count = 1
