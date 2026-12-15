@@ -59,6 +59,19 @@ class TenantRegistryStartupValidatorTest {
     assertThrows(IllegalStateException.class, () -> TenantRegistryStartupValidator.validate(arOnly));
   }
 
+  @Test
+  void failsWhenASupportedTenantHasNoUserRegistryKey() {
+    TenantRegistry noPnpgKey = mock(TenantRegistry.class);
+    when(noPnpgKey.supportedTenantIds()).thenReturn(Set.of("AR", "PNPG"));
+    when(noPnpgKey.jwtSessionAudience("AR")).thenReturn(Optional.of("api.dev.selfcare.pagopa.it"));
+    when(noPnpgKey.jwtSessionAudience("PNPG")).thenReturn(Optional.of("pnpg.dev.selfcare.pagopa.it"));
+    when(noPnpgKey.userRegistryApiKey("PNPG"))
+        .thenThrow(new IllegalStateException("UserRegistry is not configured for tenant PNPG"));
+
+    assertThrows(
+        IllegalStateException.class, () -> TenantRegistryStartupValidator.validate(noPnpgKey));
+  }
+
   private static boolean observesStartupWithRegistry(Method method) {
     Parameter[] parameters = method.getParameters();
     boolean observesStartup =
