@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.quarkus.test.junit.QuarkusTest;
 import it.pagopa.selfcare.m2m.MachineTokenClient;
 import it.pagopa.selfcare.tenant.TenantRegistry;
 import java.util.Map;
@@ -14,6 +15,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 
+@QuarkusTest
 class TenantMachineTokenClientsTest {
 
   private final MachineTokenClient defaultClient = mock(MachineTokenClient.class);
