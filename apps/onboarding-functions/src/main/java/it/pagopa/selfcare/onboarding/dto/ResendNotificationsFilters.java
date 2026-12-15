@@ -12,6 +12,7 @@ public class ResendNotificationsFilters {
     private String to;
     private Integer page;
     private String notificationEventTraceId;
+    private String tenantId;
 
     public ResendNotificationsFilters() {
     }
@@ -26,6 +27,7 @@ public class ResendNotificationsFilters {
         this.to = builder.to;
         this.page = builder.page;
         this.notificationEventTraceId = builder.notificationEventTraceId;
+        this.tenantId = builder.tenantId;
     }
 
     public static Builder builder() {
@@ -42,6 +44,7 @@ public class ResendNotificationsFilters {
         private String to;
         private Integer page;
         private String notificationEventTraceId;
+    private String tenantId;
 
         public Builder productId(String productId) {
             this.productId = productId;
@@ -85,6 +88,11 @@ public class ResendNotificationsFilters {
 
         public Builder notificationEventTraceId(String notificationEventTraceId) {
             this.notificationEventTraceId = notificationEventTraceId;
+            return this;
+        }
+
+        public Builder tenantId(String tenantId) {
+            this.tenantId = tenantId;
             return this;
         }
 
@@ -165,6 +173,14 @@ public class ResendNotificationsFilters {
         this.notificationEventTraceId = notificationEventTraceId;
     }
 
+    public String getTenantId() {
+        return tenantId;
+    }
+
+    public void setTenantId(String tenantId) {
+        this.tenantId = tenantId;
+    }
+
     @Override
     public String toString() {
         return "ResendNotificationsFilters{" +
@@ -177,6 +193,7 @@ public class ResendNotificationsFilters {
                 ", to='" + to + '\'' +
                 ", page='" + page + '\'' +
                 ", notificationEventTraceId='" + notificationEventTraceId + '\'' +
+                ", tenantId='" + tenantId + '\'' +
                 '}';
     }
 }

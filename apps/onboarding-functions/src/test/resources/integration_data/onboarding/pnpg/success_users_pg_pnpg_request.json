@@ -1,0 +1,31 @@
+{
+  "id": "7d3b1e4c-2f6a-4c1e-9b8d-5a0e6f7c9d21",
+  "createdAt": "2024-10-18T12:24:50.050Z",
+  "institution": {
+    "address": "sede leg",
+    "city": "Milano",
+    "country": "IT",
+    "county": "MI",
+    "description": "Techpartner 23-02",
+    "digitalAddress": "pec@pectest.com",
+    "geographicTaxonomies": [],
+    "id": "3e9a7c15-8b2d-4f6e-a1c0-9d4b2e7f5a63",
+    "imported": false,
+    "institutionType": "PT",
+    "origin": "INFOCAMERE",
+    "taxCode": "11223345665",
+    "zipCode": "11223"
+  },
+  "productId": "prod-io",
+  "status": "PENDING",
+  "users": [
+    {
+      "id": "ec7ca4d5-c537-462a-8c06-e102e0c21c44",
+      "role": "MANAGER",
+      "userMailUuid": "ID_MAIL#49e16aa5-bc28-40c7-9844-6886e4647e21",
+      "productRole": "referente amministrativo"
+    }
+  ],
+  "workflowType": "USERS_PG",
+  "tenantId": "PNPG"
+}

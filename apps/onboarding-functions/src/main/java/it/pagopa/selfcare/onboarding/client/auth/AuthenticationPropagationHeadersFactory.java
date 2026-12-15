@@ -1,6 +1,5 @@
 package it.pagopa.selfcare.onboarding.client.auth;
 
-import it.pagopa.selfcare.m2m.MachineTokenClient;
 import it.pagopa.selfcare.onboarding.context.TenantContext;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -26,11 +25,11 @@ public class AuthenticationPropagationHeadersFactory implements ClientHeadersFac
       LoggerFactory.getLogger(AuthenticationPropagationHeadersFactory.class);
   private static final long TOKEN_TIMEOUT_SECONDS = 15;
 
-  private final MachineTokenClient machineTokenClient;
+  private final TenantMachineTokenClients machineTokenClients;
 
   @Inject
-  public AuthenticationPropagationHeadersFactory(MachineTokenClient machineTokenClient) {
-    this.machineTokenClient = machineTokenClient;
+  public AuthenticationPropagationHeadersFactory(TenantMachineTokenClients machineTokenClients) {
+    this.machineTokenClients = machineTokenClients;
   }
 
   @Override
@@ -50,7 +49,7 @@ public class AuthenticationPropagationHeadersFactory implements ClientHeadersFac
 
   private String serviceToken(String tenant) {
     try {
-      return machineTokenClient
+      return machineTokenClients
           .token(tenant)
           .toCompletableFuture()
           .get(TOKEN_TIMEOUT_SECONDS, TimeUnit.SECONDS);

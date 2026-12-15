@@ -35,6 +35,8 @@ locals {
       "JAVA_OPTS"                                       = "-XX:-UseBASE64Intrinsics",
       "USER_REGISTRY_URL"                               = "https://api.uat.pdv.pagopa.it/user-registry/v1",
       "MONGODB_CONNECTION_URI"                          = "@Microsoft.KeyVault(SecretUri=https://selc-u-kv.vault.azure.net/secrets/mongodb-connection-string/)",
+      "MONGODB_CONNECTION_STRING_AR"                    = "@Microsoft.KeyVault(SecretUri=https://selc-u-kv.vault.azure.net/secrets/mongodb-connection-string/)",
+      "MONGODB_CONNECTION_STRING_PNPG"                  = "@Microsoft.KeyVault(SecretUri=https://selc-u-pnpg-kv.vault.azure.net/secrets/mongodb-connection-string/)",
       "USER_REGISTRY_API_KEY"                           = "@Microsoft.KeyVault(SecretUri=https://selc-u-kv.vault.azure.net/secrets/user-registry-api-key/)",
       "BLOB_STORAGE_ACCOUNT_NAME_PRODUCT"               = data.azurerm_storage_account.product_storage.name,
       "BLOB_STORAGE_MANAGED_IDENTITY_CLIENT_ID_PRODUCT" = data.azurerm_user_assigned_identity.product_storage_blob_identity.client_id,
@@ -44,10 +46,15 @@ locals {
       "BLOB_STORAGE_MANAGED_IDENTITY_CLIENT_ID_CONTRACT_AR"   = data.azurerm_user_assigned_identity.documents_storage_blob_identity.client_id,
       "BLOB_STORAGE_MANAGED_IDENTITY_CLIENT_ID_CONTRACT_PNPG" = data.azurerm_user_assigned_identity.pnpg_documents_storage_blob_identity.client_id,
 
-      # tenant registry consumed by selfcare-sdk-tenant (SELC-9668): JWT key/audience and contracts storage
+      # tenant registry consumed by selfcare-sdk-tenant (SELC-9668): Mongo, JWT key/audience and contracts storage
       "TENANT_REGISTRY_JSON" = jsonencode({
         for tenant_id, tenant in module.local.config.tenant_registry :
         tenant_id => {
+          mongo = {
+            account                = "cosmos-${lower(tenant_id)}"
+            database               = "selcOnboarding"
+            connectionStringEnvVar = "MONGODB_CONNECTION_STRING_${tenant_id}"
+          }
           jwt = {
             publicKeyEnvVar = "JWT_PUBLIC_KEY_${tenant_id}"
             session = {
@@ -140,8 +147,9 @@ locals {
       "ARUBA_SIGN_SERVICE_REQUEST_TIMEOUT_MS"          = "60000"
       "ARUBA_SIGN_SERVICE_CONNECT_TIMEOUT_MS"          = "60000",
       "EMAIL_SERVICE_AVAILABLE"                        = "true",
-      # service tokens issued by Auth through the M2M proxy of the tenant
-      "M2M_TOKEN_ENDPOINT"      = data.terraform_remote_state.auth.outputs.m2m_proxy_endpoint
+      # service tokens issued by Auth through the M2M proxy of each tenant
+      "M2M_TOKEN_ENDPOINT_AR"   = data.terraform_remote_state.auth.outputs.m2m_proxy_endpoint
+      "M2M_TOKEN_ENDPOINT_PNPG" = data.terraform_remote_state.auth_pnpg.outputs.m2m_proxy_endpoint
       "M2M_ALLOW_INSECURE_HTTP" = "true"
       "JWT_PUBLIC_KEY_AR"       = "@Microsoft.KeyVault(SecretUri=https://selc-u-kv.vault.azure.net/secrets/jwt-public-key/)"
       "JWT_PUBLIC_KEY_PNPG"     = "@Microsoft.KeyVault(SecretUri=https://selc-u-pnpg-kv.vault.azure.net/secrets/jwt-public-key/)"
@@ -154,8 +162,8 @@ locals {
       "NAMIRIAL_SIGN_SERVICE_IDENTITY_PASSWORD" = "@Microsoft.KeyVault(SecretUri=https://selc-u-kv.vault.azure.net/secrets/namirial-sign-service-psw/)",
 
       "TENANT_SUPPORTED_TENANTS" = "AR,PNPG"
-      # shared instance: the tenant must always be explicit, no default tenant for tokens without tenant_id
-      "JWT_TENANT_CLAIM_REQUIRED" = "true"
+      # tokens without tenant_id (PNPG SPID hub, AR backstage) are attributed to the X-Tenant-Id tenant,
+      # whose key verified the signature
 
       # parallel-run isolation from the legacy AR/PNPG instances (see docs/apps/onboarding-functions.md):
       # own Durable Task hub (host.json default is shared by the legacy apps) and no timers
@@ -176,6 +184,17 @@ data "terraform_remote_state" "auth" {
     storage_account_name = "selcustinfraterraform"
     container_name       = "azurermstate"
     key                  = "selc.infra.resources.auth.uat-ar.tfstate"
+    use_azuread_auth     = true
+  }
+}
+
+data "terraform_remote_state" "auth_pnpg" {
+  backend = "azurerm"
+  config = {
+    resource_group_name  = "io-infra-rg"
+    storage_account_name = "selcustinfraterraform"
+    container_name       = "azurermstate"
+    key                  = "selc.infra.resources.auth.uat-pnpg.tfstate"
     use_azuread_auth     = true
   }
 }

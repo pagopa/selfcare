@@ -358,12 +358,29 @@ Feature: Onboarding collection
     Then the response should have status code 400
     And the onboarding status should not change
 
-  Scenario: Accept StartOnboardingOrchestration with a token without tenant_id claim attributed to the default tenant
+  Scenario: Accept StartOnboardingOrchestration with a token without tenant_id claim attributed to the header tenant
     Given Preparing the invocation of "StartOnboardingOrchestration" HTTP call with onboardingId "89ad7142-24bb-48ad-8504-9c9231137e85"
     And the request token has no tenant_id claim
     When I send a GET request with given onboardingId
     Then the response should have status code 202
     And the answer should contain "id,purgeHistoryDeleteUri,restartPostUri"
+
+  @tenant-isolation
+  Scenario: Accept a PNPG token without tenant_id claim attributed to the header tenant
+    Given Preparing the invocation of "webhookTest" HTTP call for tenant "PNPG"
+    And the request token has no tenant_id claim
+    When I send a POST request with a valid JSON body
+    Then the response should have status code 200
+
+  @tenant-isolation
+  Scenario: Route a PNPG onboarding to the PNPG Mongo database and M2M proxy
+    Given Preparing the invocation of "StartOnboardingOrchestration" HTTP call with onboardingId "7d3b1e4c-2f6a-4c1e-9b8d-5a0e6f7c9d21" for tenant "PNPG"
+    When I send a GET request with given onboardingId
+    Then the response should have status code 202
+    And the answer should contain "id,purgeHistoryDeleteUri,restartPostUri"
+    And there is a document for onboarding with status "COMPLETED"
+    And the onboarding is not present in the "AR" database
+    And the service token for tenant "PNPG" has been requested to its M2M proxy
 
   @tenant-isolation
   Scenario: Accept an authenticated HTTP function request for PNPG
