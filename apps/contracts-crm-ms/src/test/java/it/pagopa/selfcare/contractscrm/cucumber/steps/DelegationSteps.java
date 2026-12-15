@@ -68,7 +68,13 @@ public class DelegationSteps {
   public void activeContracts(String owner, String member, String recipient) {
     for (String institution : List.of(owner, member, recipient)) {
       stub.register(onboarding(institution).willReturn(okJson("""
-          {"items":[{"institution":{"paymentServiceProvider":{"contractId":"contract-%s"}}}]}
+          {"items":[{
+            "createdAt":"2026-02-25T09:15:24.059",
+            "updatedAt":"2026-02-25T09:16:00",
+            "expiringDate":"2027-02-25T10:15:24+01:00",
+            "activatedAt":"2026-02-25T10:17:24.059+01:00",
+            "institution":{"paymentServiceProvider":{"contractId":"contract-%s"}}
+          }]}
           """.formatted(institution))));
     }
   }
@@ -154,6 +160,9 @@ public class DelegationSteps {
   public void published() throws Exception {
     JsonNode expected = json.readTree(response.asString());
     assertEquals("contract-owner", expected.at("/contract/id").asText());
+    assertEquals(
+        Instant.parse("2026-02-25T09:17:24.059Z"),
+        Instant.parse(expected.at("/contract/date").asText()));
     assertEquals("contract-member", expected.at("/membership/id").asText());
     assertEquals("contract-recipient", expected.at("/recipient/id").asText());
     var events = stub.find(postRequestedFor(urlEqualTo(EVENT_HUB)));
