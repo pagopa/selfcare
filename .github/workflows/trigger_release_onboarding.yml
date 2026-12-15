@@ -56,6 +56,14 @@ jobs:
           gh workflow run release_functions.yml \
             --ref "$INPUT_BRANCH" -f env="$INPUT_ENV" -f target=pnpg -f app=onboarding-functions
 
+      - name: Trigger Shared Functions Release
+        env:
+          INPUT_BRANCH: ${{ inputs.branch }}
+          INPUT_ENV: ${{ inputs.env }}
+        run: |
+          gh workflow run release_functions.yml \
+            --ref "$INPUT_BRANCH" -f env="$INPUT_ENV" -f target=shared -f app=onboarding-functions
+
   release_onboarding_ms_ar:
     name: Release Onboarding MS (AR)
     needs: release

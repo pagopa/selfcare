@@ -50,7 +50,7 @@ module "selc_onboarding_fn" {
 
   system_identity_enabled                   = true
   user_identity_ids                         = var.user_assigned_identity_ids
-  storage_account_name                      = replace("${var.functions_name}-sa", "-", "")
+  storage_account_name                      = coalesce(var.storage_account_name, replace("${var.functions_name}-sa", "-", ""))
   export_keys                               = true
   app_service_plan_type                     = local.app_service_plan_info.type
   app_service_plan_info                     = local.app_service_plan_info
@@ -96,8 +96,20 @@ resource "azurerm_key_vault_access_policy" "fn_keyvault_access_policy" {
   ]
 }
 
+resource "azurerm_key_vault_access_policy" "fn_additional_keyvault_access_policy" {
+  for_each = var.additional_key_vault_ids
+
+  key_vault_id = each.value
+  tenant_id    = var.tenant_id
+  object_id    = module.selc_onboarding_fn.system_identity_principal
+
+  secret_permissions = [
+    "Get",
+  ]
+}
+
 resource "azurerm_key_vault_secret" "fn_primary_key" {
-  name         = "fn-onboarding-primary-key"
+  name         = var.function_key_secret_name
   value        = module.selc_onboarding_fn.primary_key
   content_type = "text/plain"
   key_vault_id = var.key_vault_id
