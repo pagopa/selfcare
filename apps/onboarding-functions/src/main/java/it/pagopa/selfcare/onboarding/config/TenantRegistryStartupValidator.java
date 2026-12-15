@@ -16,7 +16,7 @@ import org.slf4j.LoggerFactory;
  * registry or a tenant without {@code jwt.session.audience} would surface only on the first
  * request or orchestration. Injecting the per-tenant Mongo clients and M2M clients creates them
  * eagerly, so a tenant without its Mongo connection string or (with several tenants) its M2M
- * endpoint, its downstream service URLs, its user registry (PDV) API key or its mail settings also
+ * endpoint, its downstream service URLs, its user registry (PDV) API key, its mail settings or its behaviour flags also
  * fails the startup.
  */
 @ApplicationScoped
@@ -30,11 +30,13 @@ public class TenantRegistryStartupValidator {
       TenantMongoClientProducer mongoClients,
       TenantMachineTokenClients machineTokenClients,
       TenantServiceEndpoints serviceEndpoints,
-      TenantMailSettings mailSettings) {
+      TenantMailSettings mailSettings,
+      TenantBehaviourSettings behaviourSettings) {
     validate(tenantRegistry);
     log.info("M2M clients configured for tenants {}", machineTokenClients.configuredTenants());
     log.info("Downstream services routed per tenant: {}", serviceEndpoints.routingEnabled());
     log.info("Mail settings per tenant: {}", mailSettings.tenantSpecific());
+    log.info("Behaviour flags per tenant: {}", behaviourSettings.tenantSpecific());
   }
 
   static void validate(TenantRegistry tenantRegistry) {
