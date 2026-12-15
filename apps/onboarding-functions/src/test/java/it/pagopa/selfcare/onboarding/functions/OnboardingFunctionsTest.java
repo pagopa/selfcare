@@ -22,6 +22,7 @@ import com.microsoft.durabletask.implementation.protobuf.OrchestratorService.Orc
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import it.pagopa.selfcare.onboarding.HttpResponseMessageMock;
+import it.pagopa.selfcare.onboarding.common.InstitutionType;
 import it.pagopa.selfcare.onboarding.common.OnboardingStatus;
 import it.pagopa.selfcare.onboarding.common.WorkflowType;
 import it.pagopa.selfcare.onboarding.context.TenantContext;
@@ -1151,12 +1152,14 @@ class OnboardingFunctionsTest {
   }
 
   @Test
-  void onboardingOrchestratorConfirmation() {
+  void onboardingOrchestratorTspConfirmationSendsCompletionEmail() {
     Onboarding onboarding = new Onboarding();
     onboarding.setId("onboardingId");
     onboarding.setStatus(OnboardingStatus.PENDING);
     onboarding.setWorkflowType(WorkflowType.CONFIRMATION);
-    onboarding.setInstitution(new Institution());
+    Institution institution = new Institution();
+    institution.setInstitutionType(InstitutionType.TSP);
+    onboarding.setInstitution(institution);
 
     TaskOrchestrationContext orchestrationContext = mockTaskOrchestrationContext(onboarding);
 
@@ -1175,6 +1178,29 @@ class OnboardingFunctionsTest {
 
     verify(service, times(1))
             .updateOnboardingStatus(onboarding.getId(), OnboardingStatus.COMPLETED);
+  }
+
+  @Test
+  void onboardingOrchestratorTspConfirmationRequestDoesNotSendEmail() {
+    Onboarding onboarding = new Onboarding();
+    onboarding.setId("onboardingId");
+    onboarding.setStatus(OnboardingStatus.REQUEST);
+    onboarding.setWorkflowType(WorkflowType.CONFIRMATION);
+    Institution institution = new Institution();
+    institution.setInstitutionType(InstitutionType.TSP);
+    onboarding.setInstitution(institution);
+
+    TaskOrchestrationContext orchestrationContext = mockTaskOrchestrationContext(onboarding);
+
+    function.onboardingsOrchestrator(orchestrationContext, executionContext);
+
+    ArgumentCaptor<String> captorActivity = ArgumentCaptor.forClass(String.class);
+    verify(orchestrationContext, times(3))
+        .callActivity(captorActivity.capture(), any(), any(), any());
+    assertEquals(GET_ONBOARDING_ACTIVITY, captorActivity.getAllValues().get(0));
+    assertEquals(BUILD_CONTRACT_ACTIVITY_NAME, captorActivity.getAllValues().get(1));
+    assertEquals(SAVE_TOKEN_WITH_CONTRACT_ACTIVITY_NAME, captorActivity.getAllValues().get(2));
+    verify(service).updateOnboardingStatus(onboarding.getId(), OnboardingStatus.PENDING);
   }
 
   @Test
@@ -2081,7 +2107,7 @@ class OnboardingFunctionsTest {
 
     ArgumentCaptor<String> captorActivity = ArgumentCaptor.forClass(String.class);
     verify(orchestrationContext, times(7))
-            .callActivity(captorActivity.capture(), any(), any(), any());
+        .callActivity(captorActivity.capture(), any(), any(), any());
     assertEquals(GET_ONBOARDING_ACTIVITY, captorActivity.getAllValues().get(0));
     assertEquals(CREATE_INSTITUTION_ACTIVITY, captorActivity.getAllValues().get(1));
     assertEquals(CREATE_ONBOARDING_ACTIVITY, captorActivity.getAllValues().get(2));
@@ -2091,7 +2117,7 @@ class OnboardingFunctionsTest {
     assertEquals(OVERRIDE_PENDING_ONBOARDINGS, captorActivity.getAllValues().get(6));
 
     verify(service, times(1))
-            .updateOnboardingStatus(onboarding.getId(), OnboardingStatus.COMPLETED);
+        .updateOnboardingStatus(onboarding.getId(), OnboardingStatus.COMPLETED);
   }
 
   @Test
