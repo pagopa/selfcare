@@ -2322,12 +2322,36 @@ class OnboardingFunctionsTest {
             .when(req)
             .createResponseBuilder(any(HttpStatus.class));
 
+    doReturn(Map.of("X-Tenant-Id", "PNPG")).when(req).getHeaders();
     when(executionContext.getLogger()).thenReturn(Logger.getGlobal());
-    doNothing().when(completionService).sendTestEmail(executionContext);
+    List<String> tenants = new ArrayList<>();
+    doAnswer(invocation -> tenants.add(TenantContext.requiredTenant()))
+            .when(completionService).sendTestEmail(executionContext);
 
-    function.sendTestEmail(req, executionContext);
+    HttpResponseMessage response = function.sendTestEmail(req, executionContext);
 
-    verify(completionService, times(1)).sendTestEmail(executionContext);
+    assertEquals(HttpStatus.OK.value(), response.getStatusCode());
+    assertEquals(List.of("PNPG"), tenants);
+    assertNull(TenantContext.currentTenant());
+  }
+
+  @Test
+  void sendTestEmailRejectsAnUnknownTenant() {
+    @SuppressWarnings("unchecked")
+    final HttpRequestMessage<Optional<String>> req = mock(HttpRequestMessage.class);
+    doAnswer(
+            (Answer<HttpResponseMessage.Builder>)
+                    invocation -> new HttpResponseMessageMock.HttpResponseMessageBuilderMock()
+                            .status((HttpStatus) invocation.getArguments()[0]))
+            .when(req)
+            .createResponseBuilder(any(HttpStatus.class));
+    doReturn(Map.of("X-Tenant-Id", "UNKNOWN")).when(req).getHeaders();
+    when(executionContext.getLogger()).thenReturn(Logger.getGlobal());
+
+    HttpResponseMessage response = function.sendTestEmail(req, executionContext);
+
+    assertEquals(HttpStatus.BAD_REQUEST.value(), response.getStatusCode());
+    verify(completionService, never()).sendTestEmail(any());
   }
 
   @Test

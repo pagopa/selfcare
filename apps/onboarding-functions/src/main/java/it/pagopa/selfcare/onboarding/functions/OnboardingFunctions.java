@@ -1170,7 +1170,18 @@ public class OnboardingFunctions {
     if (authorization.isRejected()) {
       return authorization.rejection();
     }
-    completionService.sendTestEmail(context);
+    TenantContext.Scope tenantScope;
+    try {
+      tenantScope = TenantContext.open(request, context);
+    } catch (IllegalArgumentException exception) {
+      return request
+          .createResponseBuilder(HttpStatus.BAD_REQUEST)
+          .body("Invalid tenant context")
+          .build();
+    }
+    try (TenantContext.Scope ignored = tenantScope) {
+      completionService.sendTestEmail(context);
+    }
     return request.createResponseBuilder(HttpStatus.OK).build();
   }
 
