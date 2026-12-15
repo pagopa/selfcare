@@ -51,7 +51,8 @@ class TenantRoutingFilterTest {
   void failsWithoutTenant() {
     when(endpoints.routingEnabled()).thenReturn(true);
 
-    assertThrows(IllegalArgumentException.class, () -> filter().filter(request));
+    TenantRoutingFilter filter = filter();
+    assertThrows(IllegalArgumentException.class, () -> filter.filter(request));
     verify(request, never()).setUri(any());
   }
 

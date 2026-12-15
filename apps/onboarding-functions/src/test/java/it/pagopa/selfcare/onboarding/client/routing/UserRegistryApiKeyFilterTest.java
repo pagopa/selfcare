@@ -51,7 +51,8 @@ class UserRegistryApiKeyFilterTest {
   void failsWithoutExecutionTenant() {
     when(registry.supportedTenantIds()).thenReturn(Set.of("AR", "PNPG"));
 
-    assertThrows(IllegalArgumentException.class, () -> filter().filter(request));
+    UserRegistryApiKeyFilter filter = filter();
+    assertThrows(IllegalArgumentException.class, () -> filter.filter(request));
   }
 
   @Test

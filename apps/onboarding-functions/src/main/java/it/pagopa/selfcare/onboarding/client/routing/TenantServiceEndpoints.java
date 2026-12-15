@@ -5,6 +5,7 @@ import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.net.URI;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -58,8 +59,8 @@ public class TenantServiceEndpoints {
       LOGGER.info("Single tenant {}: downstream services use their static URLs", tenants);
       return;
     }
-    Map<TenantService, String> statics = new HashMap<>();
-    Map<TenantService, Map<String, String>> routes = new HashMap<>();
+    Map<TenantService, String> statics = new EnumMap<>(TenantService.class);
+    Map<TenantService, Map<String, String>> routes = new EnumMap<>(TenantService.class);
     for (TenantService service : TenantService.values()) {
       statics.put(service, trimTrailingSlash(required(service.staticUrlProperty(), service, null)));
       Map<String, String> serviceRoutes = new HashMap<>();

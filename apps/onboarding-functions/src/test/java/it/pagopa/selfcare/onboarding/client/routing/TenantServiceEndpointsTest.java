@@ -63,14 +63,14 @@ class TenantServiceEndpointsTest {
     TenantServiceEndpoints endpoints = endpoints(Set.of("AR", "PNPG"), allUrls());
     endpoints.initialize();
 
+    URI otherHost = URI.create("http://core-static-other/x");
+    URI foreignHost = URI.create("http://evil/x");
     assertThrows(
         IllegalStateException.class,
-        () ->
-            endpoints.route(
-                TenantService.INSTITUTION_MS, "AR", URI.create("http://core-static-other/x")));
+        () -> endpoints.route(TenantService.INSTITUTION_MS, "AR", otherHost));
     assertThrows(
         IllegalStateException.class,
-        () -> endpoints.route(TenantService.INSTITUTION_MS, "AR", URI.create("http://evil/x")));
+        () -> endpoints.route(TenantService.INSTITUTION_MS, "AR", foreignHost));
   }
 
   @Test
@@ -78,11 +78,10 @@ class TenantServiceEndpointsTest {
     TenantServiceEndpoints endpoints = endpoints(Set.of("AR", "PNPG"), allUrls());
     endpoints.initialize();
 
+    URI uri = URI.create("http://core-static/x");
     assertThrows(
         IllegalStateException.class,
-        () ->
-            endpoints.route(
-                TenantService.INSTITUTION_MS, "XX", URI.create("http://core-static/x")));
+        () -> endpoints.route(TenantService.INSTITUTION_MS, "XX", uri));
   }
 
   private static Map<String, String> allUrls() {
