@@ -2,6 +2,7 @@ package it.pagopa.selfcare.onboarding.config;
 
 import io.quarkus.runtime.StartupEvent;
 import it.pagopa.selfcare.onboarding.client.auth.TenantMachineTokenClients;
+import it.pagopa.selfcare.onboarding.client.routing.TenantServiceEndpoints;
 import it.pagopa.selfcare.tenant.TenantRegistry;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
@@ -15,7 +16,7 @@ import org.slf4j.LoggerFactory;
  * registry or a tenant without {@code jwt.session.audience} would surface only on the first
  * request or orchestration. Injecting the per-tenant Mongo clients and M2M clients creates them
  * eagerly, so a tenant without its Mongo connection string or (with several tenants) its M2M
- * endpoint also fails the startup.
+ * endpoint, its downstream service URLs or its user registry (PDV) API key also fails the startup.
  */
 @ApplicationScoped
 public class TenantRegistryStartupValidator {
@@ -26,9 +27,11 @@ public class TenantRegistryStartupValidator {
       @Observes StartupEvent event,
       TenantRegistry tenantRegistry,
       TenantMongoClientProducer mongoClients,
-      TenantMachineTokenClients machineTokenClients) {
+      TenantMachineTokenClients machineTokenClients,
+      TenantServiceEndpoints serviceEndpoints) {
     validate(tenantRegistry);
     log.info("M2M clients configured for tenants {}", machineTokenClients.configuredTenants());
+    log.info("Downstream services routed per tenant: {}", serviceEndpoints.routingEnabled());
   }
 
   static void validate(TenantRegistry tenantRegistry) {
@@ -50,6 +53,9 @@ public class TenantRegistryStartupValidator {
       log.warn(
           "Several tenants share the same JWT public key: tokens without the tenant_id claim cannot"
               + " be told apart and are attributed to the X-Tenant-Id tenant");
+    }
+    if (tenantRegistry.supportedTenantIds().size() > 1) {
+      tenantRegistry.supportedTenantIds().forEach(tenantRegistry::userRegistryApiKey);
     }
   }
 
