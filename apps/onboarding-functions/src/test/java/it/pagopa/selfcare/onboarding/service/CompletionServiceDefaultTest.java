@@ -501,7 +501,7 @@ public class CompletionServiceDefaultTest {
         onboarding.setId("currentOnboardingId");
         onboarding.getInstitution().setOrigin(Origin.IPA);
         onboarding.getInstitution().setOriginId("originId");
-        onboarding.getInstitution().setInstitutionType(InstitutionType.PSP);
+        onboarding.getInstitution().setInstitutionType(InstitutionType.TSP);
 
         com.mongodb.client.MongoCollection mongoCollection = mock(com.mongodb.client.MongoCollection.class);
         when(onboardingRepository.mongoCollection()).thenReturn(mongoCollection);
@@ -511,7 +511,7 @@ public class CompletionServiceDefaultTest {
         ArgumentCaptor<org.bson.Document> queryCaptor = ArgumentCaptor.forClass(org.bson.Document.class);
         verify(mongoCollection, times(1)).updateMany(queryCaptor.capture(), any(org.bson.Document.class));
 
-        assertEquals("PSP", queryCaptor.getValue().getString("institution.institutionType"));
+        assertEquals("TSP", queryCaptor.getValue().getString("institution.institutionType"));
     }
 
     @Test
@@ -521,7 +521,7 @@ public class CompletionServiceDefaultTest {
         onboarding.getInstitution().setOrigin(Origin.IPA);
         onboarding.getInstitution().setOriginId("originId");
         onboarding.getInstitution().setSubunitCode("SUB001");
-        onboarding.getInstitution().setInstitutionType(InstitutionType.PSP);
+        onboarding.getInstitution().setInstitutionType(InstitutionType.TSP);
 
         com.mongodb.client.MongoCollection mongoCollection = mock(com.mongodb.client.MongoCollection.class);
         when(onboardingRepository.mongoCollection()).thenReturn(mongoCollection);
@@ -540,7 +540,7 @@ public class CompletionServiceDefaultTest {
         assertEquals("originId", query.getString("institution.originId"));
         assertEquals(onboarding.getProductId(), query.getString("productId"));
         assertEquals("SUB001", query.getString("institution.subunitCode"));
-        assertEquals("PSP", query.getString("institution.institutionType"));
+        assertEquals("TSP", query.getString("institution.institutionType"));
     }
 
     @Test
@@ -549,7 +549,7 @@ public class CompletionServiceDefaultTest {
         onboarding.setId("updateId");
         onboarding.setReferenceOnboardingId("adhesionId");
         onboarding.setWorkflowType(WorkflowType.CONTRACT_UPDATE);
-        onboarding.getInstitution().setInstitutionType(InstitutionType.PSP);
+        onboarding.getInstitution().setInstitutionType(InstitutionType.TSP);
 
         com.mongodb.client.MongoCollection mongoCollection = mock(com.mongodb.client.MongoCollection.class);
         when(onboardingRepository.mongoCollection()).thenReturn(mongoCollection);
@@ -564,7 +564,7 @@ public class CompletionServiceDefaultTest {
         assertEquals("CONTRACT_UPDATE", query.getString("workflowType"));
         assertEquals(new org.bson.Document("$ne", "updateId"), query.get("_id"));
         assertEquals(new org.bson.Document("$in", List.of("REQUEST", "PENDING")), query.get("status"));
-        assertEquals("PSP", query.getString("institution.institutionType"));
+        assertEquals("TSP", query.getString("institution.institutionType"));
         assertNull(query.get("institution.taxCode"));
         assertEquals("OVERRIDDEN", updateCaptor.getValue().get("$set", org.bson.Document.class).getString("status"));
     }
