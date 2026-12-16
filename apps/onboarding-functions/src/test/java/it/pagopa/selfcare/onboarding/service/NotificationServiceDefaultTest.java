@@ -11,6 +11,7 @@ import it.pagopa.selfcare.onboarding.common.OnboardingStatus;
 import it.pagopa.selfcare.onboarding.common.WorkflowType;
 import it.pagopa.selfcare.onboarding.config.MailTemplatePathConfig;
 import it.pagopa.selfcare.onboarding.config.MailTemplatePlaceholdersConfig;
+import it.pagopa.selfcare.onboarding.config.TenantMailSettings;
 import it.pagopa.selfcare.onboarding.dto.SendMailInput;
 import it.pagopa.selfcare.onboarding.entity.*;
 import it.pagopa.selfcare.onboarding.service.impl.NotificationServiceImpl;
@@ -59,8 +60,11 @@ class NotificationServiceDefaultTest {
         mailer = mock(Mailer.class);
         azureBlobClient = mock(AzureBlobClient.class);
         when(contractBlobClientProvider.forCurrentTenant()).thenReturn(azureBlobClient);
-        this.notificationService = new NotificationServiceImpl(templatePlaceholdersConfig, templatePathConfig,
-                contractBlobClientProvider, objectMapper, mailer, contractService, notificationAdminMail, "senderMail", false, "destinationMailTestAddress", true);
+        TenantMailSettings mailSettings = mock(TenantMailSettings.class);
+        when(mailSettings.current()).thenReturn(new TenantMailSettings.MailSettings(
+                mailer, "senderMail", notificationAdminMail, true, false, false, templatePathConfig, templatePlaceholdersConfig));
+        this.notificationService = new NotificationServiceImpl(mailSettings,
+                contractBlobClientProvider, objectMapper, contractService, false, "destinationMailTestAddress");
     }
 
     @Test

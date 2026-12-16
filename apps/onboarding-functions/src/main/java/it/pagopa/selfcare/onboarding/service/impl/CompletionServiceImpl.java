@@ -31,7 +31,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.bson.Document;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
+import it.pagopa.selfcare.onboarding.config.TenantBehaviourSettings;
+import it.pagopa.selfcare.onboarding.config.TenantMailSettings;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.openapi.quarkus.core_json.api.DelegationApi;
 import org.openapi.quarkus.core_json.api.InstitutionApi;
@@ -79,8 +80,8 @@ public class CompletionServiceImpl implements CompletionService {
     private final ProductService productService;
     private final OnboardingMapper onboardingMapper;
     private final OnboardingService onboardingService;
-    private final boolean hasToSendEmail;
-    private final boolean forceInstitutionCreation;
+    private final TenantMailSettings mailSettings;
+    private final TenantBehaviourSettings behaviourSettings;
     @RestClient
     @Inject
     InstitutionApi institutionApi;
@@ -121,8 +122,8 @@ public class CompletionServiceImpl implements CompletionService {
                                  ProductMapper productMapper,
                                  InstitutionMapper institutionMapper,
                                  OnboardingRepository onboardingRepository, ObjectMapper objectMapper, OnboardingService onboardingService,
-                                 @ConfigProperty(name = "onboarding-functions.persist-users.send-mail") boolean hasToSendEmail,
-                                 @ConfigProperty(name = "onboarding-functions.force-institution-persist") boolean forceInstitutionCreation) {
+                                 TenantMailSettings mailSettings,
+                                 TenantBehaviourSettings behaviourSettings) {
         this.institutionMapper = institutionMapper;
         this.onboardingRepository = onboardingRepository;
         this.objectMapper = objectMapper;
@@ -132,8 +133,8 @@ public class CompletionServiceImpl implements CompletionService {
         this.userMapper = userMapper;
         this.productMapper = productMapper;
         this.onboardingService = onboardingService;
-        this.hasToSendEmail = hasToSendEmail;
-        this.forceInstitutionCreation = forceInstitutionCreation;
+        this.mailSettings = mailSettings;
+        this.behaviourSettings = behaviourSettings;
     }
 
     private static DelegationRequest getDelegationRequest(Onboarding onboarding) {
@@ -169,7 +170,7 @@ public class CompletionServiceImpl implements CompletionService {
     }
 
     public InstitutionResponse createOrRetrieveInstitution(Onboarding onboarding) {
-        if (forceInstitutionCreation) {
+        if (behaviourSettings.current().forceInstitutionPersist()) {
             //When onboarding a pg institution this condition ensures that the institution's information are persisted correctly
             return createInstitution(onboarding.getInstitution());
         }
@@ -265,7 +266,7 @@ public class CompletionServiceImpl implements CompletionService {
             if (!Boolean.TRUE.equals(roleMapping != null ? roleMapping.getSkipUserCreation() : null)) {
 
                 AddUserRoleDto userRoleDto = userMapper.toUserRole(onboarding);
-                userRoleDto.hasToSendEmail(hasToSendEmail);
+                userRoleDto.hasToSendEmail(mailSettings.current().persistUsersSendMail());
                 userRoleDto.setUserMailUuid(user.getUserMailUuid());
                 userRoleDto.setProduct(productMapper.toProduct(onboarding, user));
                 userRoleDto.getProduct().setTokenId(onboarding.getId());

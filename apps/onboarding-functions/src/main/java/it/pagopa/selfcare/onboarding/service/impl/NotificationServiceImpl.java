@@ -3,10 +3,10 @@ package it.pagopa.selfcare.onboarding.service.impl;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.microsoft.azure.functions.ExecutionContext;
 import io.quarkus.mailer.Mail;
-import io.quarkus.mailer.Mailer;
 import it.pagopa.selfcare.onboarding.common.OnboardingStatus;
 import it.pagopa.selfcare.onboarding.config.MailTemplatePathConfig;
 import it.pagopa.selfcare.onboarding.config.MailTemplatePlaceholdersConfig;
+import it.pagopa.selfcare.onboarding.config.TenantMailSettings;
 import it.pagopa.selfcare.onboarding.storage.ContractBlobClientProvider;
 import it.pagopa.selfcare.onboarding.dto.FileMailData;
 import it.pagopa.selfcare.onboarding.dto.NotificationMailRequest;
@@ -41,42 +41,36 @@ public class NotificationServiceImpl implements NotificationService {
 
     public static final String FORMAT_STRING_MSG = "%s: %s";
     public static final String PAGOPA_LOGO_FILENAME = "pagopa-logo.png";
-    private final MailTemplatePlaceholdersConfig templatePlaceholdersConfig;
-    private final MailTemplatePathConfig templatePathConfig;
+    private final TenantMailSettings mailSettings;
     private final ContractBlobClientProvider contractBlobClientProvider;
     private final ObjectMapper objectMapper;
     private final ContractService contractService;
-    private final String senderMail;
     private final boolean destinationMailTest;
     private final String destinationMailTestAddress;
-    private final String notificationAdminMail;
-    private final Mailer mailer;
 
-    private final boolean isEmailServiceAvailable;
-
-    public NotificationServiceImpl(MailTemplatePlaceholdersConfig templatePlaceholdersConfig, MailTemplatePathConfig templatePathConfig,
-                                      ContractBlobClientProvider contractBlobClientProvider, ObjectMapper objectMapper, Mailer mailer, ContractService contractService,
-                                      @ConfigProperty(name = "onboarding-functions.notification-admin-email") String notificationAdminMail,
-                                      @ConfigProperty(name = "onboarding-functions.sender-mail") String senderMail,
+    public NotificationServiceImpl(TenantMailSettings mailSettings,
+                                      ContractBlobClientProvider contractBlobClientProvider, ObjectMapper objectMapper, ContractService contractService,
                                       @ConfigProperty(name = "onboarding-functions.destination-mail-test") Boolean destinationMailTest,
-                                      @ConfigProperty(name = "onboarding-functions.destination-mail-test-address") String destinationMailTestAddress,
-                                      @ConfigProperty(name = "onboarding-functions.email.service.available") boolean isEmailServiceAvailable) {
-        this.templatePlaceholdersConfig = templatePlaceholdersConfig;
-        this.templatePathConfig = templatePathConfig;
+                                      @ConfigProperty(name = "onboarding-functions.destination-mail-test-address") String destinationMailTestAddress) {
+        this.mailSettings = mailSettings;
         this.contractBlobClientProvider = contractBlobClientProvider;
         this.objectMapper = objectMapper;
         this.contractService = contractService;
-        this.senderMail = senderMail;
         this.destinationMailTest = destinationMailTest;
         this.destinationMailTestAddress = destinationMailTestAddress;
-        this.notificationAdminMail = notificationAdminMail;
-        this.mailer = mailer;
-        this.isEmailServiceAvailable = isEmailServiceAvailable;
+    }
+
+    private MailTemplatePlaceholdersConfig placeholders() {
+        return mailSettings.current().templatePlaceholders();
+    }
+
+    private MailTemplatePathConfig paths() {
+        return mailSettings.current().templatePaths();
     }
 
     @Override
     public String rejectOnboardingUrl() {
-        return templatePlaceholdersConfig.rejectOnboardingUrlValue();
+        return placeholders().rejectOnboardingUrlValue();
     }
 
     @Override
@@ -116,22 +110,23 @@ public class NotificationServiceImpl implements NotificationService {
             String html = StringSubstitutor.replace(mailTemplate.getBody(), mailParameters);
 
             final String subject = Optional.ofNullable(prefixSubject).map(value -> String.format(FORMAT_STRING_MSG, value, mailTemplate.getSubject())).orElse(mailTemplate.getSubject());
+            TenantMailSettings.MailSettings settings = mailSettings.current();
             log.info(
                     "Mail template resolved - templatePath: {}, destination: {}, hasAttachment: {}, emailServiceAvailable: {}",
                     templateName,
                     destination,
                     Objects.nonNull(fileMailData),
-                    isEmailServiceAvailable);
+                    settings.emailServiceAvailable());
 
             Mail mail = Mail
                     .withHtml(destination, subject, html)
-                    .setFrom(senderMail);
+                    .setFrom(settings.sender());
 
             if (Objects.nonNull(fileMailData)) {
                 mail.addAttachment(fileMailData.getName(), fileMailData.getData(), fileMailData.getContentType());
             }
 
-            send(mail);
+            send(settings, mail);
 
             log.info(
                     "Mail send completed - destination: {}, subject: {}, templatePath: {}",
@@ -153,16 +148,16 @@ public class NotificationServiceImpl implements NotificationService {
 
         // Prepare data for email
         Map<String, String> mailParameters = new HashMap<>();
-        mailParameters.put(templatePlaceholdersConfig.productName(), productName);
-        Optional.ofNullable(name).ifPresent(value -> mailParameters.put(templatePlaceholdersConfig.notificationRequesterName(), value));
-        Optional.ofNullable(username).ifPresent(value -> mailParameters.put(templatePlaceholdersConfig.notificationRequesterSurname(), value));
-        mailParameters.put(templatePlaceholdersConfig.institutionDescription(), institutionName);
-        mailParameters.put(templatePlaceholdersConfig.expirationDate(), expirationDate);
+        mailParameters.put(placeholders().productName(), productName);
+        Optional.ofNullable(name).ifPresent(value -> mailParameters.put(placeholders().notificationRequesterName(), value));
+        Optional.ofNullable(username).ifPresent(value -> mailParameters.put(placeholders().notificationRequesterSurname(), value));
+        mailParameters.put(placeholders().institutionDescription(), institutionName);
+        mailParameters.put(placeholders().expirationDate(), expirationDate);
 
         sendMail(NotificationMailRequest.builder()
                 .type(NotificationMailType.REGISTRATION)
                 .destinationMails(List.of(destination))
-                .templatePath(templatePathConfig.registrationRequestPath())
+                .templatePath(paths().registrationRequestPath())
                 .mailParameters(mailParameters)
                 .prefixSubject(productName)
                 .build());
@@ -176,7 +171,7 @@ public class NotificationServiceImpl implements NotificationService {
                 username,
                 productName,
                 onboardingId,
-                templatePathConfig.registrationApprovePath(),
+                paths().registrationApprovePath(),
                 NotificationMailType.REGISTRATION_APPROVE);
     }
 
@@ -188,7 +183,7 @@ public class NotificationServiceImpl implements NotificationService {
                 username,
                 productName,
                 onboardingId,
-                templatePathConfig.onboardingApprovePath(),
+                paths().onboardingApprovePath(),
                 NotificationMailType.ONBOARDING_APPROVE);
     }
 
@@ -196,16 +191,16 @@ public class NotificationServiceImpl implements NotificationService {
     private void sendMailOnboardingOrRegistrationApprove(String institutionName, String name, String username, String productName, String onboardingId, String templatePath, NotificationMailType notificationMailType) {
         // Prepare data for email
         Map<String, String> mailParameters = new HashMap<>();
-        mailParameters.put(templatePlaceholdersConfig.productName(), productName);
-        Optional.ofNullable(name).ifPresent(value -> mailParameters.put(templatePlaceholdersConfig.notificationRequesterName(), value));
-        Optional.ofNullable(username).ifPresent(value -> mailParameters.put(templatePlaceholdersConfig.notificationRequesterSurname(), value));
-        mailParameters.put(templatePlaceholdersConfig.institutionDescription(), institutionName);
-        StringBuilder adminApproveLink = new StringBuilder(templatePlaceholdersConfig.adminLink());
-        mailParameters.put(templatePlaceholdersConfig.confirmTokenName(), adminApproveLink.append(onboardingId).toString());
+        mailParameters.put(placeholders().productName(), productName);
+        Optional.ofNullable(name).ifPresent(value -> mailParameters.put(placeholders().notificationRequesterName(), value));
+        Optional.ofNullable(username).ifPresent(value -> mailParameters.put(placeholders().notificationRequesterSurname(), value));
+        mailParameters.put(placeholders().institutionDescription(), institutionName);
+        StringBuilder adminApproveLink = new StringBuilder(placeholders().adminLink());
+        mailParameters.put(placeholders().confirmTokenName(), adminApproveLink.append(onboardingId).toString());
 
         sendMail(NotificationMailRequest.builder()
                 .type(notificationMailType)
-                .destinationMails(List.of(notificationAdminMail))
+                .destinationMails(List.of(mailSettings.current().notificationAdminEmail()))
                 .templatePath(templatePath)
                 .mailParameters(mailParameters)
                 .prefixSubject(productName)
@@ -216,13 +211,13 @@ public class NotificationServiceImpl implements NotificationService {
 
         // Prepare data for email
         Map<String, String> mailParameters = new HashMap<>();
-        mailParameters.put(templatePlaceholdersConfig.productName(), productName);
-        Optional.ofNullable(name).ifPresent(value -> mailParameters.put(templatePlaceholdersConfig.userName(), value));
-        Optional.ofNullable(username).ifPresent(value -> mailParameters.put(templatePlaceholdersConfig.userSurname(), value));
-        mailParameters.put(templatePlaceholdersConfig.rejectTokenName(), templatePlaceholdersConfig.rejectTokenPlaceholder() + onboardingId);
-        mailParameters.put(templatePlaceholdersConfig.confirmTokenName(), confirmTokenUrl + onboardingId);
-        mailParameters.put(templatePlaceholdersConfig.institutionDescription(), institutionName);
-        mailParameters.put(templatePlaceholdersConfig.expirationDate(), expirationDate);
+        mailParameters.put(placeholders().productName(), productName);
+        Optional.ofNullable(name).ifPresent(value -> mailParameters.put(placeholders().userName(), value));
+        Optional.ofNullable(username).ifPresent(value -> mailParameters.put(placeholders().userSurname(), value));
+        mailParameters.put(placeholders().rejectTokenName(), placeholders().rejectTokenPlaceholder() + onboardingId);
+        mailParameters.put(placeholders().confirmTokenName(), confirmTokenUrl + onboardingId);
+        mailParameters.put(placeholders().institutionDescription(), institutionName);
+        mailParameters.put(placeholders().expirationDate(), expirationDate);
 
         sendMail(NotificationMailRequest.builder()
                 .type(NotificationMailType.REGISTRATION_CONTRACT)
@@ -238,21 +233,21 @@ public class NotificationServiceImpl implements NotificationService {
         Onboarding onboarding = onboardingWorkflow.getOnboarding();
         final String onboardingId = onboarding.getId();
         Map<String, String> mailParameters = new HashMap<>();
-        mailParameters.put(templatePlaceholdersConfig.productName(), sendMailInput.getProduct().getTitle());
-        Optional.ofNullable(sendMailInput.getUserRequestName()).ifPresent(value -> mailParameters.put(templatePlaceholdersConfig.userName(), value));
-        Optional.ofNullable(sendMailInput.getUserRequestSurname()).ifPresent(value -> mailParameters.put(templatePlaceholdersConfig.userSurname(), value));
-        mailParameters.put(templatePlaceholdersConfig.rejectTokenName(), templatePlaceholdersConfig.rejectTokenPlaceholder() + onboardingId);
-        mailParameters.put(templatePlaceholdersConfig.confirmTokenName(), confirmTokenUrl + onboardingId);
-        mailParameters.put(templatePlaceholdersConfig.institutionDescription(), sendMailInput.getInstitutionName());
-        Optional.ofNullable(sendMailInput.getManagerName()).ifPresent(value -> mailParameters.put(templatePlaceholdersConfig.managerName(), value));
-        Optional.ofNullable(sendMailInput.getManagerSurname()).ifPresent(value -> mailParameters.put(templatePlaceholdersConfig.managerSurname(), value));
-        Optional.ofNullable(sendMailInput.getPreviousManagerName()).ifPresent(value -> mailParameters.put(templatePlaceholdersConfig.previousManagerName(), value));
-        Optional.ofNullable(sendMailInput.getPreviousManagerSurname()).ifPresent(value -> mailParameters.put(templatePlaceholdersConfig.previousManagerSurname(), value));
-        mailParameters.put(templatePlaceholdersConfig.expirationDate(), expirationDate);
+        mailParameters.put(placeholders().productName(), sendMailInput.getProduct().getTitle());
+        Optional.ofNullable(sendMailInput.getUserRequestName()).ifPresent(value -> mailParameters.put(placeholders().userName(), value));
+        Optional.ofNullable(sendMailInput.getUserRequestSurname()).ifPresent(value -> mailParameters.put(placeholders().userSurname(), value));
+        mailParameters.put(placeholders().rejectTokenName(), placeholders().rejectTokenPlaceholder() + onboardingId);
+        mailParameters.put(placeholders().confirmTokenName(), confirmTokenUrl + onboardingId);
+        mailParameters.put(placeholders().institutionDescription(), sendMailInput.getInstitutionName());
+        Optional.ofNullable(sendMailInput.getManagerName()).ifPresent(value -> mailParameters.put(placeholders().managerName(), value));
+        Optional.ofNullable(sendMailInput.getManagerSurname()).ifPresent(value -> mailParameters.put(placeholders().managerSurname(), value));
+        Optional.ofNullable(sendMailInput.getPreviousManagerName()).ifPresent(value -> mailParameters.put(placeholders().previousManagerName(), value));
+        Optional.ofNullable(sendMailInput.getPreviousManagerSurname()).ifPresent(value -> mailParameters.put(placeholders().previousManagerSurname(), value));
+        mailParameters.put(placeholders().expirationDate(), expirationDate);
 
         String templatePath = getTemplateMailPath(
                 sendMailInput.getProduct(),
-                onboardingWorkflow.getEmailRegistrationPath(templatePathConfig),
+                onboardingWorkflow.getEmailRegistrationPath(paths()),
                 onboarding,
                 OnboardingStatus.REQUEST);
         sendMail(NotificationMailRequest.builder()
@@ -267,7 +262,7 @@ public class NotificationServiceImpl implements NotificationService {
 
     @Override
     public void sendMailRegistrationForContract(SendMailInput sendMailInput, String expirationDate, OnboardingWorkflow onboardingWorkflow) {
-        final String confirmTokenUrl = onboardingWorkflow.getConfirmTokenUrl(templatePlaceholdersConfig);
+        final String confirmTokenUrl = onboardingWorkflow.getConfirmTokenUrl(placeholders());
         sendMailRegistrationForContractWithResolvedTemplate(sendMailInput, confirmTokenUrl, expirationDate, onboardingWorkflow);
     }
 
@@ -276,17 +271,17 @@ public class NotificationServiceImpl implements NotificationService {
 
         // Prepare data for email
         Map<String, String> mailParameters = new HashMap<>();
-        mailParameters.put(templatePlaceholdersConfig.productName(), productName);
-        Optional.ofNullable(name).ifPresent(value -> mailParameters.put(templatePlaceholdersConfig.userName(), value));
-        Optional.ofNullable(username).ifPresent(value -> mailParameters.put(templatePlaceholdersConfig.userSurname(), value));
-        mailParameters.put(templatePlaceholdersConfig.rejectTokenName(), templatePlaceholdersConfig.rejectTokenPlaceholder() + onboardingId);
-        mailParameters.put(templatePlaceholdersConfig.confirmTokenName(), templatePlaceholdersConfig.confirmTokenPlaceholder() + onboardingId);
-        mailParameters.put(templatePlaceholdersConfig.expirationDate(), expirationDate);
+        mailParameters.put(placeholders().productName(), productName);
+        Optional.ofNullable(name).ifPresent(value -> mailParameters.put(placeholders().userName(), value));
+        Optional.ofNullable(username).ifPresent(value -> mailParameters.put(placeholders().userSurname(), value));
+        mailParameters.put(placeholders().rejectTokenName(), placeholders().rejectTokenPlaceholder() + onboardingId);
+        mailParameters.put(placeholders().confirmTokenName(), placeholders().confirmTokenPlaceholder() + onboardingId);
+        mailParameters.put(placeholders().expirationDate(), expirationDate);
 
         sendMail(NotificationMailRequest.builder()
                 .type(NotificationMailType.REGISTRATION_AGGREGATOR)
                 .destinationMails(List.of(destination))
-                .templatePath(templatePathConfig.registrationAggregatorPath())
+                .templatePath(paths().registrationAggregatorPath())
                 .mailParameters(mailParameters)
                 .prefixSubject(productName)
                 .build());
@@ -294,8 +289,8 @@ public class NotificationServiceImpl implements NotificationService {
 
     @Override
     public void sendMailRegistrationForContract(String onboardingId, String destination, String name, String username, String productName, String institutionName, String expirationDate, OnboardingWorkflow onboardingWorkflow) {
-        String templatePath = onboardingWorkflow.getEmailRegistrationPath(templatePathConfig);
-        String confirmTokenUrl = onboardingWorkflow.getConfirmTokenUrl(templatePlaceholdersConfig);
+        String templatePath = onboardingWorkflow.getEmailRegistrationPath(paths());
+        String confirmTokenUrl = onboardingWorkflow.getConfirmTokenUrl(placeholders());
         sendMailRegistrationForContractWithResolvedTemplate(onboardingId, destination, name, username, productName, institutionName, templatePath, confirmTokenUrl, expirationDate);
     }
 
@@ -304,14 +299,14 @@ public class NotificationServiceImpl implements NotificationService {
         Onboarding onboarding = onboardingWorkflow.getOnboarding();
         String templatePath = getTemplateMailPath(
                 product,
-                onboardingWorkflow.getEmailCompletionPath(templatePathConfig),
+                onboardingWorkflow.getEmailCompletionPath(paths()),
                 onboarding,
                 OnboardingStatus.COMPLETED);
 
         Map<String, String> mailParameter = new HashMap<>();
-        mailParameter.put(templatePlaceholdersConfig.businessName(), onboarding.getInstitution().getDescription());
-        mailParameter.put(templatePlaceholdersConfig.completeProductName(), product.getTitle());
-        mailParameter.put(templatePlaceholdersConfig.completeSelfcareName(), templatePlaceholdersConfig.completeSelfcarePlaceholder());
+        mailParameter.put(placeholders().businessName(), onboarding.getInstitution().getDescription());
+        mailParameter.put(placeholders().completeProductName(), product.getTitle());
+        mailParameter.put(placeholders().completeSelfcareName(), placeholders().completeSelfcarePlaceholder());
 
         sendMail(NotificationMailRequest.builder()
                 .type(NotificationMailType.COMPLETED)
@@ -325,9 +320,9 @@ public class NotificationServiceImpl implements NotificationService {
 
     @Override
     public void sendDeletedEmail(List<String> destinationMails, ProductResponse product, Onboarding onboarding) {
-        String templatePath = getTemplateMailPath(product, templatePathConfig.deletePath(), onboarding, OnboardingStatus.DELETED);
+        String templatePath = getTemplateMailPath(product, paths().deletePath(), onboarding, OnboardingStatus.DELETED);
         Map<String, String> mailParameter = new HashMap<>();
-        mailParameter.put(templatePlaceholdersConfig.completeProductName(), product.getTitle());
+        mailParameter.put(placeholders().completeProductName(), product.getTitle());
         sendMail(NotificationMailRequest.builder()
                 .type(NotificationMailType.DELETED)
                 .destinationMails(destinationMails)
@@ -341,11 +336,11 @@ public class NotificationServiceImpl implements NotificationService {
 
     @Override
     public void sendMailRejection(List<String> destinationMails, ProductResponse product, Onboarding onboarding) {
-        String templatePath = getTemplateMailPath(product, templatePathConfig.rejectPath(), onboarding, OnboardingStatus.REJECTED);
+        String templatePath = getTemplateMailPath(product, paths().rejectPath(), onboarding, OnboardingStatus.REJECTED);
         Map<String, String> mailParameter = new HashMap<>();
-        mailParameter.put(templatePlaceholdersConfig.completeProductName(), product.getTitle());
-        mailParameter.put(templatePlaceholdersConfig.reasonForReject(), onboarding.getReasonForReject());
-        mailParameter.put(templatePlaceholdersConfig.rejectOnboardingUrlPlaceholder(), templatePlaceholdersConfig.rejectOnboardingUrlValue() + product.getProductId());
+        mailParameter.put(placeholders().completeProductName(), product.getTitle());
+        mailParameter.put(placeholders().reasonForReject(), onboarding.getReasonForReject());
+        mailParameter.put(placeholders().rejectOnboardingUrlPlaceholder(), placeholders().rejectOnboardingUrlValue() + product.getProductId());
         sendMail(NotificationMailRequest.builder()
                 .type(NotificationMailType.REJECTION)
                 .destinationMails(destinationMails)
@@ -360,13 +355,13 @@ public class NotificationServiceImpl implements NotificationService {
     public void sendCompletedEmailAggregate(String institutionName, List<String> destinationMails) {
 
         Map<String, String> mailParameter = new HashMap<>();
-        mailParameter.put(templatePlaceholdersConfig.institutionDescription(), institutionName);
-        mailParameter.put(templatePlaceholdersConfig.completeSelfcareName(), templatePlaceholdersConfig.completeSelfcarePlaceholder());
+        mailParameter.put(placeholders().institutionDescription(), institutionName);
+        mailParameter.put(placeholders().completeSelfcareName(), placeholders().completeSelfcarePlaceholder());
 
         sendMail(NotificationMailRequest.builder()
                 .type(NotificationMailType.COMPLETED_AGGREGATE)
                 .destinationMails(destinationMails)
-                .templatePath(templatePathConfig.completePathAggregate())
+                .templatePath(paths().completePathAggregate())
                 .mailParameters(mailParameter)
                 .prefixSubject(null)
                 .fileMailData(retrieveFileMetadataPagopaLogo())
@@ -393,9 +388,9 @@ public class NotificationServiceImpl implements NotificationService {
         return fileMailData;
     }
 
-    private void send(Mail mail) {
-        if (isEmailServiceAvailable) {
-            mailer.send(mail);
+    private static void send(TenantMailSettings.MailSettings settings, Mail mail) {
+        if (settings.emailServiceAvailable()) {
+            settings.mailer().send(mail);
         }
     }
 
@@ -404,13 +399,15 @@ public class NotificationServiceImpl implements NotificationService {
     @Override
     public void sendTestEmail(ExecutionContext context) {
         try {
+            TenantMailSettings.MailSettings settings = mailSettings.current();
+            String senderMail = settings.sender();
             context.getLogger().info("Sending Test email to " + senderMail);
             String html = "TEST EMAIL";
             Mail mail = Mail
                     .withHtml(senderMail, html, html)
                     .setFrom(senderMail);
 
-            send(mail);
+            send(settings, mail);
             context.getLogger().info("End of sending mail to {}, with subject " + senderMail + " with subject " + mail);
         } catch (Exception e) {
             context.getLogger().severe(String.format(FORMAT_STRING_MSG, ERROR_DURING_SEND_MAIL, e.getMessage()));

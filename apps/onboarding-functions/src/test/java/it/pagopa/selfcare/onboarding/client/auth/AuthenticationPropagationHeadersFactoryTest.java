@@ -13,7 +13,6 @@ import static org.mockito.Mockito.when;
 
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
-import it.pagopa.selfcare.m2m.MachineTokenClient;
 import it.pagopa.selfcare.onboarding.context.TenantContext;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.core.MultivaluedHashMap;
@@ -28,7 +27,7 @@ class AuthenticationPropagationHeadersFactoryTest {
 
   @Inject AuthenticationPropagationHeadersFactory factory;
 
-  @InjectMock MachineTokenClient machineTokenClient;
+  @InjectMock TenantMachineTokenClients machineTokenClient;
 
   @Test
   void addsServiceTokenOfIncomingTenant() {

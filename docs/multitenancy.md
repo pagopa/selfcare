@@ -131,7 +131,7 @@ not that the app is out of scope.
 | [product](./apps/product.md) | Resolution filter on | Registry, storage `contracts` | `apps/product/src/main/resources/application.properties` |
 | [product-cdc](./apps/product-cdc.md) | — | Registry, storage `products` | `apps/product-cdc/src/main/resources/application.properties` |
 | [webhook](./apps/webhook.md) | JWT tenant validation on, resolution filter off | Registry `{"AR":{},"PNPG":{}}`, `tenant.mongo.mandatory=false` | `apps/webhook/src/main/resources/application.properties` |
-| [onboarding-functions](./apps/onboarding-functions.md) | Own JWT validation (`JWT_PUBLIC_KEY_AR/PNPG`, default tenant PNPG) | Per-tenant contract storage | `apps/onboarding-functions/src/main/resources/application.properties` |
+| [onboarding-functions](./apps/onboarding-functions.md) | Own JWT validation (`JWT_PUBLIC_KEY_AR/PNPG`, default tenant PNPG) | Per-tenant contract storage, SMTP mailer, sender, links and onboarding mail templates (`config/TenantMailSettings`); institution persist and notification flags (`config/TenantBehaviourSettings`) | `apps/onboarding-functions/src/main/resources/application.properties` |
 | [onboarding-cdc](./apps/onboarding-cdc.md) | `SUPPORTED_TENANTS` / `DEFAULT_TENANT` | — | `apps/onboarding-cdc/src/main/resources/application.properties` |
 | [external-api](./apps/external-api.md) | `jwt.tenant-audience-resolution-enabled=true` | `selc-commons-tenant` registry | `apps/external-api/README.md` "Tenant isolation", `config/tenant-config.properties` |
 | [registry-proxy](./apps/registry-proxy.md) | — | `selc-commons-tenant` | `apps/registry-proxy/README.md` "Multitenancy (Step 2)" |

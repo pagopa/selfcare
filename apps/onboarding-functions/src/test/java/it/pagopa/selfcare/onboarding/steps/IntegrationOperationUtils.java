@@ -3,6 +3,7 @@ package it.pagopa.selfcare.onboarding.steps;
 import com.mongodb.client.MongoCollection;
 import com.mongodb.client.MongoDatabase;
 import io.quarkus.test.junit.QuarkusTest;
+import it.pagopa.selfcare.onboarding.context.TenantContext;
 import it.pagopa.selfcare.onboarding.entity.DataProtectionOfficer;
 import it.pagopa.selfcare.onboarding.entity.GPUData;
 import it.pagopa.selfcare.onboarding.entity.GeographicTaxonomy;
@@ -15,6 +16,7 @@ import jakarta.inject.Inject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import lombok.extern.slf4j.Slf4j;
 import com.mongodb.client.model.Filters;
@@ -28,18 +30,40 @@ public class IntegrationOperationUtils {
     @Inject
     OnboardingRepository onboardingRepository;
 
+    /** Panache routes to the Mongo database of the tenant in TenantContext (TenantMongoClientProducer). */
+    private String dataTenant = OnboardingFunctionStep.INTEGRATION_TEST_TENANT;
+
+    public void useDataTenant(String tenant) {
+        dataTenant = tenant;
+    }
+
+    private <T> T withDataTenant(Supplier<T> action) {
+        try (TenantContext.Scope ignored = TenantContext.open(dataTenant)) {
+            return action.get();
+        }
+    }
+
     public <T> void persistIntoMongo(T input) {
-          onboardingRepository.persist((Onboarding) input);
+        withDataTenant(() -> {
+            onboardingRepository.persist((Onboarding) input);
+            return null;
+        });
     }
 
     public Onboarding findIntoMongoOnboarding(String id) {
-        return onboardingRepository.findById(id);
+        return withDataTenant(() -> onboardingRepository.findById(id));
+    }
+
+    public Onboarding findIntoMongoOnboarding(String id, String tenant) {
+        try (TenantContext.Scope ignored = TenantContext.open(tenant)) {
+            return onboardingRepository.findById(id);
+        }
     }
 
     public Onboarding findAggregateOnboarding(String referenceOnboardingId, String taxCode) {
-        return onboardingRepository
+        return withDataTenant(() -> onboardingRepository
                 .find("referenceOnboardingId = ?1 and institution.taxCode = ?2", referenceOnboardingId, taxCode)
-                .firstResult();
+                .firstResult());
     }
 
     public void persistInstitution(MongoDatabase mongoDatabase, Institution institution) {

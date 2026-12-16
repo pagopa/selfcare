@@ -14,6 +14,7 @@ import it.pagopa.selfcare.onboarding.client.webhook.WebhookRestClient;
 import it.pagopa.selfcare.onboarding.context.TenantContext;
 import it.pagopa.selfcare.onboarding.context.TenantDataIsolation;
 import it.pagopa.selfcare.onboarding.config.NotificationConfig;
+import it.pagopa.selfcare.onboarding.config.TenantBehaviourSettings;
 import it.pagopa.selfcare.onboarding.dto.*;
 import it.pagopa.selfcare.onboarding.dto.webhook.NotificationRequest;
 import it.pagopa.selfcare.onboarding.entity.Onboarding;
@@ -59,6 +60,9 @@ public class NotificationEventServiceImpl implements NotificationEventService {
 
     @Inject
     DocumentService documentService;
+
+    @Inject
+    TenantBehaviourSettings behaviourSettings;
 
     private final ProductService productService;
     private final NotificationConfig notificationConfig;
@@ -108,6 +112,12 @@ public class NotificationEventServiceImpl implements NotificationEventService {
             String notificationEventTraceId) {
         context.getLogger()
                 .info(() -> String.format("Starting send method for onboarding with ID %s", onboarding.getId()));
+        if (!behaviourSettings.current().notificationsEnabled()) {
+            context.getLogger().info(() -> String.format(
+                    "Notifications are disabled for tenant %s, skipping send notification for onboarding with ID %s",
+                    TenantContext.currentTenant(), onboarding.getId()));
+            return;
+        }
         if (isNotInstitutionOnboarding(onboarding)) {
             context.getLogger().info(() -> String.format(
                     "Onboarding with ID %s doesn't refer to an institution onboarding, skipping send notification",

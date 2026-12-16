@@ -245,6 +245,20 @@ public class NotificationEventServiceDefaultTest {
   }
 
   @Test
+  void sendMessageSkipsTenantsWithNotificationsDisabled() {
+    // PNPG has notifications-enabled=false: even a product with consumers is never published
+    final Onboarding onboarding = createOnboarding();
+    onboarding.setTenantId("PNPG");
+    when(productService.getProduct(any())).thenReturn(createProduct());
+    ExecutionContext context = mock(ExecutionContext.class);
+    doReturn(Logger.getGlobal()).when(context).getLogger();
+
+    notificationServiceDefault.send(context, onboarding, QueueEvent.ADD);
+
+    verifyNoInteractions(productService, eventHubRestClient, webhookRestClient);
+  }
+
+  @Test
   void sendMessageNullConsumers() {
     final Onboarding onboarding = createOnboarding();
     ProductResponse test = new ProductResponse();
