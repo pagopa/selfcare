@@ -53,6 +53,43 @@ module "collection_documents" {
   ]
 }
 
+# PNPG tenant (SELC-9904): selcDocument lives on the PNPG Cosmos account, same as the legacy dev-pnpg stack naming
+locals {
+  pnpg_mongodb_rg_name               = "selc-${module.local.config.env_short}-${module.local.config.location_short}-pnpg-cosmosdb-mongodb-rg"
+  pnpg_cosmosdb_account_mongodb_name = "selc-${module.local.config.env_short}-${module.local.config.location_short}-pnpg-cosmosdb-mongodb-account"
+}
+
+# No management locks on the PNPG Cosmos RG: the CD identity has "PagoPA Resource Lock Contributor"
+# only on the AR Cosmos RG (infra/bootstrap/dev-ar/locals.tf), so locks/write would fail with 403.
+# The cosmosdb_database module always creates a lock, hence the plain resource.
+resource "azurerm_cosmosdb_mongo_database" "document_pnpg" {
+  name                = "selcDocument"
+  resource_group_name = local.pnpg_mongodb_rg_name
+  account_name        = local.pnpg_cosmosdb_account_mongodb_name
+}
+
+module "collection_documents_pnpg" {
+  source = "../../_modules/cosmosdb_collection"
+
+  name                        = "documents"
+  resource_group_name         = local.pnpg_mongodb_rg_name
+  cosmosdb_mongo_account_name = local.pnpg_cosmosdb_account_mongodb_name
+  database_name               = azurerm_cosmosdb_mongo_database.document_pnpg.name
+
+  lock_enable = false
+
+  indexes = [
+    { keys = ["_id"], unique = true },
+    { keys = ["onboardingId"], unique = false },
+    { keys = ["rootOnboardingId"], unique = false },
+    { keys = ["productId"], unique = false },
+    { keys = ["type"], unique = false },
+    { keys = ["attachmentName"], unique = false },
+    { keys = ["createdAt"], unique = false },
+    { keys = ["rootOnboardingId", "type", "createdAt"], unique = false }
+  ]
+}
+
 ###############################################################################
 # Container App
 ###############################################################################
@@ -81,6 +118,20 @@ resource "azurerm_role_assignment" "document_user_attachments_blob_identity_role
   principal_id         = data.azurerm_user_assigned_identity.document_storage_blob_identity.principal_id
 }
 
+# PNPG storage (interim, DEV only): the existing PNPG contracts storage, same binding as the AR
+# onboarding Function. A dedicated PNPG documents storage (spec decision D2) is required before UAT.
+# Storage Blob Data Contributor of this identity on it is granted by
+# infra/core/_modules/user_managed_identity (invoked from infra/core/dev-pnpg/commons.tf).
+data "azurerm_storage_account" "pnpg_contracts_storage" {
+  name                = "selc${module.local.config.env_short}${module.local.config.location_short}pnpgcheckoutst01"
+  resource_group_name = "selc-${module.local.config.env_short}-${module.local.config.location_short}-pnpg-checkout-fe-rg"
+}
+
+data "azurerm_user_assigned_identity" "pnpg_documents_storage_blob_identity" {
+  name                = "selc-${module.local.config.env_short}-pnpg-documents-storage-blob-managed-identity"
+  resource_group_name = "selc-${module.local.config.env_short}-pnpg-user-managed-identity-rg"
+}
+
 # NOTE: Subnet, Private Endpoint and Private DNS zone group for the
 # user-attachments storage account are managed by the storage_accounts module
 # invoked from infra/core/<env>-ar/commons.tf
@@ -88,6 +139,96 @@ resource "azurerm_role_assignment" "document_user_attachments_blob_identity_role
 # Do NOT redeclare them here to avoid ownership conflicts / tag drift.
 
 locals {
+  pagopa_signature_source_ar    = "namirial"
+  storage_container_contract_ar = "sc-d-documents-blob"
+  storage_container_user_ar     = "sc-d-usrattach-blob"
+
+  # tenant registry consumed by selfcare-sdk-tenant (SELC-9904). AR mirrors the canonical registry of
+  # application.properties resolved with this stack's values; PNPG has no PagoPA signature (legacy behaviour).
+  tenant_registry_document_ms = {
+    AR = {
+      mongo = {
+        account                = "cosmos-ar"
+        database               = "selcDocument"
+        connectionStringEnvVar = "MONGODB_CONNECTION_STRING_AR"
+      }
+      jwt = {
+        publicKeyEnvVar = "JWT_PUBLIC_KEY_AR"
+        session = {
+          audience = module.local.config.tenant_registry["AR"].jwt_audience
+        }
+      }
+      signature = {
+        source   = local.pagopa_signature_source_ar
+        signer   = "PagoPA S.p.A."
+        location = "Roma"
+        reason   = "Firma contratto adesione prodotto"
+        namirial = {
+          baseUrlEnvVar  = "NAMIRIAL_BASE_URL_AR"
+          userEnvVar     = "NAMIRIAL_SIGN_SERVICE_IDENTITY_USER_AR"
+          passwordEnvVar = "NAMIRIAL_SIGN_SERVICE_IDENTITY_PASSWORD_AR"
+        }
+      }
+      storages = {
+        contracts = {
+          account    = data.azurerm_storage_account.documents_storage.name
+          container  = local.storage_container_contract_ar
+          pathPrefix = ""
+          authentication = {
+            type                          = "MANAGED_IDENTITY"
+            managedIdentityClientIdEnvVar = "AZURE_CLIENT_ID_AR_DOCUMENTS"
+          }
+        }
+        user-attachments = {
+          account    = data.azurerm_storage_account.user_attachments_storage.name
+          container  = local.storage_container_user_ar
+          pathPrefix = ""
+          authentication = {
+            type                          = "MANAGED_IDENTITY"
+            managedIdentityClientIdEnvVar = "AZURE_CLIENT_ID_AR_DOCUMENTS"
+          }
+        }
+      }
+    }
+    PNPG = {
+      mongo = {
+        account                = "cosmos-pnpg"
+        database               = "selcDocument"
+        connectionStringEnvVar = "MONGODB_CONNECTION_STRING_PNPG"
+      }
+      jwt = {
+        publicKeyEnvVar = "JWT_PUBLIC_KEY_PNPG"
+        session = {
+          audience = module.local.config.tenant_registry["PNPG"].jwt_audience
+        }
+      }
+      signature = {
+        source = "disabled"
+      }
+      # interim: both keys on the PNPG contracts container, user attachments under their own prefix (D2 pending)
+      storages = {
+        contracts = {
+          account    = data.azurerm_storage_account.pnpg_contracts_storage.name
+          container  = "selc-${module.local.config.env_short}-contracts-blob"
+          pathPrefix = ""
+          authentication = {
+            type                          = "MANAGED_IDENTITY"
+            managedIdentityClientIdEnvVar = "AZURE_CLIENT_ID_PNPG_DOCUMENTS"
+          }
+        }
+        user-attachments = {
+          account    = data.azurerm_storage_account.pnpg_contracts_storage.name
+          container  = "selc-${module.local.config.env_short}-contracts-blob"
+          pathPrefix = "user-attachments"
+          authentication = {
+            type                          = "MANAGED_IDENTITY"
+            managedIdentityClientIdEnvVar = "AZURE_CLIENT_ID_PNPG_DOCUMENTS"
+          }
+        }
+      }
+    }
+  }
+
   app_settings_document_ms = [
     {
       name  = "SERVICE_TOKEN_ENFORCE"
@@ -107,15 +248,15 @@ locals {
     },
     {
       name  = "PAGOPA_SIGNATURE_SOURCE"
-      value = "namirial"
+      value = local.pagopa_signature_source_ar
     },
     {
       name  = "STORAGE_CONTAINER_CONTRACT"
-      value = "sc-d-documents-blob"
+      value = local.storage_container_contract_ar
     },
     {
       name  = "STORAGE_CONTAINER_USER"
-      value = "sc-d-usrattach-blob"
+      value = local.storage_container_user_ar
     },
     {
       name  = "NAMIRIAL_BASE_URL"
@@ -146,16 +287,33 @@ locals {
       value = data.azurerm_user_assigned_identity.document_storage_blob_identity.client_id
     },
     {
+      name  = "AZURE_CLIENT_ID_PNPG_DOCUMENTS"
+      value = data.azurerm_user_assigned_identity.pnpg_documents_storage_blob_identity.client_id
+    },
+    {
       name  = "JWT_SESSION_AUDIENCE_AR"
       value = module.local.config.tenant_registry["AR"].jwt_audience
     },
     {
+      name  = "TENANT_REGISTRY_JSON"
+      value = jsonencode(local.tenant_registry_document_ms)
+    },
+    {
       name  = "TENANT_SUPPORTED_TENANTS"
-      value = "AR"
+      value = join(",", keys(local.tenant_registry_document_ms))
     },
     {
       name  = "SELFCARE_TENANT_STRICT_DATA_ISOLATION"
       value = tostring(module.local.config.strict_tenant_data_isolation)
+    },
+    # PNPG secrets read from the PNPG Key Vault by the CAE identity (access policy ar_cae_002 in infra/core/dev-pnpg)
+    {
+      name                = "MONGODB_CONNECTION_STRING_PNPG"
+      key_vault_secret_id = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets/mongodb-connection-string"
+    },
+    {
+      name                = "JWT_PUBLIC_KEY_PNPG"
+      key_vault_secret_id = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets/jwt-public-key"
     }
   ]
 
@@ -195,6 +353,9 @@ module "container_app_document_ms" {
 
   tags = module.local.config.tags
 
-  additional_user_assigned_identity_ids = [data.azurerm_user_assigned_identity.document_storage_blob_identity.id]
+  additional_user_assigned_identity_ids = [
+    data.azurerm_user_assigned_identity.document_storage_blob_identity.id,
+    data.azurerm_user_assigned_identity.pnpg_documents_storage_blob_identity.id
+  ]
 }
 

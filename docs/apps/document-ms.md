@@ -7,7 +7,7 @@
 | Path | `apps/document-ms` |
 | Stack | Quarkus 3.31.2, Java 17, reactive (Mutiny, reactive Mongo Panache) |
 | Type | Microservice (REST API) |
-| Tenants | AR today (`TENANT_SUPPORTED_TENANTS=AR`); PNPG enablement is planned (story SELC-DMS-11) |
+| Tenants | DEV-AR serves AR and PNPG (`TENANT_SUPPORTED_TENANTS=AR,PNPG`, SELC-9904); UAT/PROD serve AR only (story SELC-DMS-11) |
 | Infra | `infra/resources/document-ms/` (`dev-ar`, `uat-ar`, `prod-ar`) |
 
 ## Responsibilities
@@ -95,6 +95,7 @@ From `src/main/resources/application.properties` and `infra/resources/document-m
 | `SIGNATURE_VALIDATION_ENABLED` | `true` (Terraform: `false` in dev, `true` in uat/prod) | DSS verification of uploaded contracts |
 | `AZURE_STORAGE_ACCOUNT_NAME_CONTRACTS` / `_USER`, `STORAGE_CONTAINER_CONTRACT` / `_USER` | storage accounts and containers above | Storage bindings |
 | `AZURE_CLIENT_ID_AR_DOCUMENTS` (and `AZURE_CLIENT_ID`) | `documents-storage-blob-managed-identity` | Managed identity for Blob access |
+| `TENANT_REGISTRY_JSON`, `MONGODB_CONNECTION_STRING_PNPG`, `JWT_PUBLIC_KEY_PNPG`, `AZURE_CLIENT_ID_PNPG_DOCUMENTS` | DEV-AR only: registry built in Terraform, PNPG Key Vault secrets, `selc-d-pnpg-documents-storage-blob-managed-identity` | PNPG tenant bindings |
 | `DOCUMENT_MS_UPLOAD_MAX_BODY_SIZE` | `1M` (Terraform: `10M`) | Max HTTP body |
 | `APPLICATIONINSIGHTS_CONNECTION_STRING` | Key Vault | Telemetry |
 
@@ -105,7 +106,7 @@ The default Quarkus Mongo client is disabled (`quarkus.mongodb.active=false`): `
 - Every business request must carry a valid `X-Tenant-Id`; SPID tokens must also have a matching `tenant_id` claim (`JwtTenantValidationFilter` from `selfcare-sdk-security`, indexed via `quarkus.index-dependency`).
 - Mongo database, JWT key, signature provider and storage accounts are resolved per tenant from the registry; documents carry a `tenantId` discriminator.
 - Readiness verification (SELC-9901): there is no silent fallback to a default tenant while `TENANT_ENFORCEMENT_ENABLED=true` (missing/unknown/duplicated header → 400; header different from the token `tenant_id` claim, or SPID token without claim and header different from the SDK default → 401). Mongo routing (`database` per tenant), storage bindings (`contracts`, `user-attachments`) and the `tenantId` filter are all resolved from the request tenant; with `SELFCARE_TENANT_STRICT_DATA_ISOLATION=true` records without `tenantId` or stamped with another tenant are invisible and not writable. Open point: while strict mode is off, legacy records without `tenantId` stay visible, but only inside the tenant's own database.
-- Only AR is configured in the main registry. The implementation plan, gap analysis and pending stories (SELC-DMS-07 infra, 09 migration/strict mode, 10 E2E, 11 PNPG) are in [DocumentMs_implementation.md](../specs/MULTITENANT/Step_2/DocumentMs_implementation.md).
+- The canonical registry in `application.properties` holds AR only. DEV-AR overrides it with `TENANT_REGISTRY_JSON` (AR + PNPG): PNPG uses `selcDocument` on the PNPG Cosmos account, signature `disabled`, and, as an interim DEV binding, the existing PNPG contracts storage (`selcdweupnpgcheckoutst01` / `selc-d-contracts-blob`, user attachments under prefix `user-attachments`). The dedicated PNPG storage (decision D2) is still required before UAT. The implementation plan, gap analysis and pending stories (SELC-DMS-07 infra, 09 migration/strict mode, 10 E2E, 11 PNPG) are in [DocumentMs_implementation.md](../specs/MULTITENANT/Step_2/DocumentMs_implementation.md).
 - See [multitenancy.md](../multitenancy.md), [Step 2 architecture](../specs/MULTITENANT/Step_2/ARCHITECTURE.md), [Storage identification](../specs/MULTITENANT/Step_2/Storage_identification.md), [Database identification](../specs/MULTITENANT/Step_2/Database_identification.md), [JWT key resolution](../specs/MULTITENANT/Step_2/JWT_Key_Resolution.md).
 
 ## Build, run and test

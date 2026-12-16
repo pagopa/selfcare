@@ -20,6 +20,7 @@
 | Name | Source | Version |
 | ---- | ------ | ------- |
 | <a name="module_collection_documents"></a> [collection\_documents](#module\_collection\_documents) | ../../_modules/cosmosdb_collection | n/a |
+| <a name="module_collection_documents_pnpg"></a> [collection\_documents\_pnpg](#module\_collection\_documents\_pnpg) | ../../_modules/cosmosdb_collection | n/a |
 | <a name="module_container_app_document_ms"></a> [container\_app\_document\_ms](#module\_container\_app\_document\_ms) | ../../_modules/container_app_microservice | n/a |
 | <a name="module_cosmosdb_document"></a> [cosmosdb\_document](#module\_cosmosdb\_document) | ../../_modules/cosmosdb_database | n/a |
 | <a name="module_local"></a> [local](#module\_local) | ../../_modules/local-env | n/a |
@@ -28,10 +29,13 @@
 
 | Name | Type |
 | ---- | ---- |
+| [azurerm_cosmosdb_mongo_database.document_pnpg](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/cosmosdb_mongo_database) | resource |
 | [azurerm_role_assignment.document_user_attachments_blob_identity_role_assignment](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/role_assignment) | resource |
 | [azurerm_storage_account.documents_storage](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/storage_account) | data source |
+| [azurerm_storage_account.pnpg_contracts_storage](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/storage_account) | data source |
 | [azurerm_storage_account.user_attachments_storage](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/storage_account) | data source |
 | [azurerm_user_assigned_identity.document_storage_blob_identity](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/user_assigned_identity) | data source |
+| [azurerm_user_assigned_identity.pnpg_documents_storage_blob_identity](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/user_assigned_identity) | data source |
 
 ## Inputs
 
