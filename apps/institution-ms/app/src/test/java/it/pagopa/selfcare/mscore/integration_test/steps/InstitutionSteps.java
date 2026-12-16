@@ -7,6 +7,7 @@ import it.pagopa.selfcare.cucumber.utils.SharedStepData;
 import it.pagopa.selfcare.commons.tenant.TenantContext;
 import it.pagopa.selfcare.mscore.connector.dao.InstitutionRepository;
 import it.pagopa.selfcare.mscore.connector.dao.MailNotificationRepository;
+import it.pagopa.selfcare.mscore.connector.dao.model.InstitutionCounterEntity;
 import it.pagopa.selfcare.mscore.connector.dao.model.InstitutionEntity;
 import it.pagopa.selfcare.mscore.connector.dao.model.MailNotificationEntity;
 import it.pagopa.selfcare.mscore.connector.dao.model.inner.OnboardingEntity;
@@ -67,6 +68,28 @@ public class InstitutionSteps {
             institutionRepository.deleteById(id);
             mongoTemplate.remove(new Query(Criteria.where("institutionId").is(id)), MailNotificationEntity.class);
         });
+    }
+
+    @After("@RemoveInstitutionCounterAfterScenario")
+    public void removeInstitutionCounter() {
+        mongoTemplate.remove(new Query(), InstitutionCounterEntity.class);
+    }
+
+    @And("The institution counter is initialized to {int}")
+    public void initializeInstitutionCounter(int value) {
+        final InstitutionCounterEntity counter = new InstitutionCounterEntity();
+        counter.setId(InstitutionCounterEntity.ID_SEQ_COUNTER_ID);
+        counter.setTenantId(tenantContext.requiredTenantId());
+        counter.setValue((long) value);
+        mongoTemplate.save(counter);
+    }
+
+    @And("The institution counter value is {int}")
+    public void checkInstitutionCounterValue(int expectedValue) {
+        final InstitutionCounterEntity counter = mongoTemplate.findById(
+                InstitutionCounterEntity.ID_SEQ_COUNTER_ID, InstitutionCounterEntity.class);
+        Assertions.assertNotNull(counter);
+        Assertions.assertEquals(expectedValue, counter.getValue().intValue());
     }
 
     @And("A mock institution with id {string}")

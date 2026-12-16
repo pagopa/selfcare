@@ -1082,6 +1082,53 @@ Feature: Institution
       | isTest       | true             |
     And The response body contains field "id"
 
+  @RemoveInstitutionIdAfterScenario @RemoveInstitutionCounterAfterScenario
+  Scenario: Successfully create raw institution with the next idSeq of the counter
+    # CREATE
+    Given User login with username "j.doe" and password "test"
+    And The institution counter is initialized to 41
+    And The following request body:
+      """
+      {
+        "taxCode": "11223344556"
+      }
+      """
+    When I send a POST request to "/institutions"
+    Then The status code is 201
+    And The response body contains:
+      | taxCode | 11223344556 |
+      | idSeq   | 42          |
+    # UPDATE: the existing institution keeps its idSeq and does not use the counter
+    Given User login with username "j.doe" and password "test"
+    And The following request body:
+      """
+      {
+        "taxCode": "11223344556",
+        "supportEmail": "test@pec.it"
+      }
+      """
+    When I send a POST request to "/institutions"
+    Then The status code is 201
+    And The response body contains:
+      | supportEmail | test@pec.it |
+      | idSeq        | 42          |
+    And The institution counter value is 42
+
+  @RemoveInstitutionIdAfterScenario
+  Scenario: Successfully create raw institution without idSeq when the counter is missing
+    Given User login with username "j.doe" and password "test"
+    And The following request body:
+      """
+      {
+        "taxCode": "11223344557"
+      }
+      """
+    When I send a POST request to "/institutions"
+    Then The status code is 201
+    And The response body contains:
+      | taxCode | 11223344557 |
+    And The response body doesn't contain field "idSeq"
+
 # POST /institutions/insert/{externalId} (deprecated)
 
 # POST /institutions/pg
