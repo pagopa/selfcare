@@ -321,6 +321,33 @@ public class OnboardingStep extends CucumberQuarkusTest {
     assertEquals(recipientCode, stored.get("billing", Document.class).getString("recipientCode"));
   }
 
+  @Then("the {string} onboarding for product {string} and tax code {string} remains in status {string}")
+  public void verifyOnboardingStatus(String institutionType, String productId, String taxCode, String status) {
+    long count = mongoDatabase.getCollection("onboardings")
+            .countDocuments(Filters.and(
+                    Filters.eq("tenantId", TENANT_ID),
+                    Filters.eq("productId", productId),
+                    Filters.eq("institution.taxCode", taxCode),
+                    Filters.eq("institution.institutionType", institutionType),
+                    Filters.eq("status", status)));
+    assertEquals(1, count,
+            "Expected one " + institutionType + " onboarding to remain in status " + status
+                    + " for product " + productId + " and taxCode " + taxCode);
+  }
+
+  @When("I send a HEAD request to verify product {string} for tax code {string} and institution type {string}")
+  public void verifyOnboardingByInstitutionType(String productId, String taxCode, String institutionType) {
+    RequestSpecification requestSpecification = authenticatedRequest()
+            .queryParam("productId", productId)
+            .queryParam("taxCode", taxCode)
+            .queryParam("origin", "SELC")
+            .queryParam("originId", taxCode);
+    if (!"NONE".equals(institutionType)) {
+      requestSpecification.queryParam("institutionType", institutionType);
+    }
+    validatableResponse = requestSpecification.head("/verify").then();
+  }
+
   @When("I request product {string} for tenant {string}")
   public void requestProduct(String productId, String tenantId) {
     validatableResponse = authenticatedRequest(tenantId).basePath("")
