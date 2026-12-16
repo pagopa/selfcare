@@ -28,6 +28,12 @@ variable "function_subnet_name" {
   type        = string
 }
 
+variable "additional_function_subnet_names" {
+  description = "Other Onboarding Function integration subnets whose IPv4 prefixes are allowed, e.g. a Function serving more tenants."
+  type        = list(string)
+  default     = []
+}
+
 variable "auth_container_app_name" {
   description = "Name of the auth Container App in the same environment."
   type        = string
