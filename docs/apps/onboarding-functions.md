@@ -152,6 +152,12 @@ mvn test -q -Dtest=it.pagopa.selfcare.onboarding.steps.OnboardingFunctionStep \
 - Rollback: legacy functions are never modified, so rollback is removing the new app: `terraform destroy` on the `<env>-shared` stack (or remove the directory and apply), then delete the secret `fn-onboarding-shared-primary-key` if kept. Do this before any traffic cutover; after a cutover, first route traffic back to the legacy URLs.
 - Limit: Mongo, M2M and the JWT tenant are routed per tenant (SELC-9920); microservice URLs, the PDV key and mail (SMTP credentials, sender, links, templates, flags) and the behaviour flags (institution persist, notifications) are configured per tenant (SELC-9921, values copied from the legacy `-ar`/`-pnpg` stacks), but the PNPG URLs keep the current AR targets of this parallel-run stack. The remaining single-valued settings (Event Hub keys and consumer filters, webhook, FD) are taken from AR and used only by AR, since notifications are disabled for PNPG.
 
+### AR function serving PNPG (cutover, SELC-9898)
+
+- DEV: the `dev-ar` stack turns the AR Function App `selc-d-onboarding-fn` multitenant (`TENANT_SUPPORTED_TENANTS=AR,PNPG`, same app, storage, task hub and timers). PNPG settings are copied from the legacy `dev-pnpg` stack: Mongo, PDV key, JWT key and SMTP from the PNPG Key Vault, contracts on the PNPG checkout storage (`selc-d-contracts-blob`, PNPG managed identity attached to the app), `MS_*_URL_PNPG` on the PNPG CAE services (`MS_DOCUMENT_URL_PNPG` is never called: PG institutions skip contracts), `M2M_TOKEN_ENDPOINT_PNPG` from the auth `dev-pnpg` state (the PNPG M2M proxy allows the AR Function subnet). Its system identity can read the PNPG Key Vault (`additional_key_vault_ids`).
+- The function key is also copied into the PNPG Key Vault as `fn-onboarding-ar-primary-key` (the legacy PNPG key keeps `fn-onboarding-primary-key`), so the PNPG callers (onboarding-ms, onboarding-cdc, onboarding-bff) can be repointed to the AR Function; until then the legacy PNPG Function keeps serving PNPG and remains the rollback target.
+- With several tenants every per-tenant setting is mandatory: a missing `_PNPG` value fails the startup, AR included.
+
 ## References
 
 - [apps/onboarding-functions/README.md](../../apps/onboarding-functions/README.md)
