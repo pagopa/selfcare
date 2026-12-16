@@ -143,3 +143,9 @@ variable "tenant_registry" {
     error_message = "tenant_registry must not be empty."
   }
 }
+
+variable "pnpg_onboarding_ms_backend_url" {
+  type        = string
+  default     = null
+  description = "Backend URL (including the /v1/ path suffix) of the onboarding-ms serving the PNPG APIs. When null, the legacy PNPG onboarding-ms Container App is used."
+}

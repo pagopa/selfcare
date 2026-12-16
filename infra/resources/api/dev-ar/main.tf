@@ -3,6 +3,11 @@
 # APIM
 ###############################################################################
 
+locals {
+  # set to false to roll back to the legacy PNPG Container App
+  pnpg_served_by_ar = true
+}
+
 module "apim" {
   source = "../../_modules/apim_external_api"
 
@@ -25,4 +30,5 @@ module "apim" {
   ca_pnpg_suffix_dns_private_name  = local.ca_pnpg_suffix_dns_private_name
   developer_path                   = "${path.module}/developer"
   tenant_registry                  = module.local.config.tenant_registry
+  pnpg_onboarding_ms_backend_url   = local.pnpg_served_by_ar ? "https://selc-${module.local.config.env_short}-onboarding-ms-ca.${module.local.config.private_dns_name_domain}/v1/" : null
 }

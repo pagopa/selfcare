@@ -73,6 +73,13 @@ module "container_app_onboarding_bff_pnpg" {
 # APIM
 ###############################################################################
 
+locals {
+  # set to false to roll back to the legacy PNPG Container App
+  pnpg_served_by_ar           = true
+  ar_private_dns_name_domain  = "whitemoss-eb7ef327.westeurope.azurecontainerapps.io"
+  onboarding_bff_pnpg_backend = local.pnpg_served_by_ar ? "selc-${module.local.config.env_short}-onboarding-bff-ca.${local.ar_private_dns_name_domain}" : "selc-${module.local.config.env_short}-pnpg-onboarding-bff-ca.${module.local.config.private_dns_name_domain}"
+}
+
 module "apim_api_bff_onboarding_pnpg" {
   source                        = "../../_modules/apim_api"
   apim_name                     = module.local.config.apim_name //"selc-${module.local.config.env_short}-pnpg-apim-v2"
@@ -80,7 +87,7 @@ module "apim_api_bff_onboarding_pnpg" {
   api_name                      = "selc-${module.local.config.env_short}-pnpg-api-bff-onboarding"
   display_name                  = "BFF PNPG Onboarding API"
   base_path                     = "imprese/onboarding"
-  private_dns_name              = "selc-${module.local.config.env_short}-pnpg-onboarding-bff-ca.${module.local.config.private_dns_name_domain}"
+  private_dns_name              = local.onboarding_bff_pnpg_backend
   dns_zone_prefix               = module.local.config.dns_zone_prefix
   api_dns_zone_prefix           = module.local.config.api_dns_zone_prefix
   external_domain               = "pagopa.it"

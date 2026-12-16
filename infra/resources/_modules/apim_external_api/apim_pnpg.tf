@@ -383,7 +383,7 @@ module "apim_pnpg_internal_api" {
     {
       operation_id = "onboardingPgCompletion"
       xml_content = templatefile("${path.module}/api/base_ms_url_policy.xml", {
-        MS_BACKEND_URL = "https://selc-${var.env_short}-pnpg-onboarding-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/v1/"
+        MS_BACKEND_URL = coalesce(var.pnpg_onboarding_ms_backend_url, "https://selc-${var.env_short}-pnpg-onboarding-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/v1/")
       })
     }
   ]

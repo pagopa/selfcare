@@ -30,6 +30,9 @@ data "azurerm_user_assigned_identity" "product_storage_table_identity" {
 }
 
 locals {
+  # set to false to roll back to the legacy PNPG Function
+  pnpg_served_by_ar = true
+
   onboarding_cdc_container_app = {
     min_replicas = 0
     max_replicas = 1
@@ -66,7 +69,7 @@ locals {
     },
     {
       name  = "ONBOARDING_FUNCTIONS_URL"
-      value = "https://selc-${module.local.config.env_short}-pnpg-onboarding-fn.azurewebsites.net"
+      value = local.pnpg_served_by_ar ? "https://selc-${module.local.config.env_short}-onboarding-fn.azurewebsites.net" : "https://selc-${module.local.config.env_short}-pnpg-onboarding-fn.azurewebsites.net"
     },
     {
       name  = "PARTY_REGISTRY_PROXY_URL"
@@ -97,7 +100,7 @@ locals {
   onboarding_cdc_secrets_names = {
     "APPLICATIONINSIGHTS_CONNECTION_STRING" = "appinsights-connection-string"
     "MONGODB-CONNECTION-STRING"             = "mongodb-connection-string"
-    "NOTIFICATION-FUNCTIONS-API-KEY"        = "fn-onboarding-primary-key"
+    "NOTIFICATION-FUNCTIONS-API-KEY"        = local.pnpg_served_by_ar ? "fn-onboarding-ar-primary-key" : "fn-onboarding-primary-key"
   }
 
 }

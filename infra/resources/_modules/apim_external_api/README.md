@@ -145,6 +145,7 @@
 | <a name="input_external_domain"></a> [external\_domain](#input\_external\_domain) | Domain for delegation | `string` | `"pagopa.it"` | no |
 | <a name="input_location"></a> [location](#input\_location) | n/a | `string` | `"westeurope"` | no |
 | <a name="input_location_short"></a> [location\_short](#input\_location\_short) | n/a | `string` | `"weu"` | no |
+| <a name="input_pnpg_onboarding_ms_backend_url"></a> [pnpg\_onboarding\_ms\_backend\_url](#input\_pnpg\_onboarding\_ms\_backend\_url) | Backend URL (including the /v1/ path suffix) of the onboarding-ms serving the PNPG APIs. When null, the legacy PNPG onboarding-ms Container App is used. | `string` | `null` | no |
 | <a name="input_prefix"></a> [prefix](#input\_prefix) | n/a | `string` | `"selc"` | no |
 | <a name="input_private_dns_name"></a> [private\_dns\_name](#input\_private\_dns\_name) | AKS private DNS record | `string` | n/a | yes |
 | <a name="input_private_onboarding_dns_name"></a> [private\_onboarding\_dns\_name](#input\_private\_onboarding\_dns\_name) | AKS private onboarding DNS record | `string` | n/a | yes |
