@@ -246,6 +246,7 @@ class OnboardingServiceDefaultTest {
 
     @BeforeEach
     void setupDefaultMocks() {
+        setRequiredDocumentsTenants(Optional.empty());
         when(tenantContext.requiredTenantId()).thenReturn("AR");
         when(tenantContext.getTenantId()).thenReturn("AR");
         when(tenantContext.isInitialized()).thenReturn(true);
@@ -6667,6 +6668,55 @@ class OnboardingServiceDefaultTest {
             assertTrue(expiringDate.isAfter(LocalDateTime.now().plusDays(29)));
             assertTrue(expiringDate.isBefore(LocalDateTime.now().plusDays(31)));
         });
+    }
+
+    @Test
+    @RunOnVertxContext
+    void onboarding_setsStatusRequesting_whenRequiredDocumentsAreEnabledForTheTenant(UniAsserter asserter) {
+        Onboarding request = buildPrvOnboardingRequest();
+        setupPrvHappyPathMocks(request, asserter);
+        stubDecisionWithRequiredDocuments(asserter);
+        asserter.execute(() -> setRequiredDocumentsTenants(Optional.of(List.of(" ar", "XX"))));
+
+        asserter.assertThat(() -> onboardingService.onboarding(request, List.of(manager), null, newUserRequesterDto()),
+                Assertions::assertNotNull);
+
+        asserter.execute(() -> {
+            setRequiredDocumentsTenants(Optional.empty());
+            assertOnboardingBranching(OnboardingStatus.REQUESTING, 0);
+        });
+    }
+
+    @Test
+    @RunOnVertxContext
+    void onboarding_setsStatusRequest_whenRequiredDocumentsAreNotEnabledForTheTenant(UniAsserter asserter) {
+        Onboarding request = buildPrvOnboardingRequest();
+        request.setTenantId("PNPG");
+        setupPrvHappyPathMocks(request, asserter);
+        stubDecisionWithRequiredDocuments(asserter);
+        asserter.execute(() -> {
+            when(tenantContext.requiredTenantId()).thenReturn("PNPG");
+            when(tenantContext.getTenantId()).thenReturn("PNPG");
+            setRequiredDocumentsTenants(Optional.of(List.of("AR")));
+        });
+
+        asserter.assertThat(() -> onboardingService.onboarding(request, List.of(manager), null, newUserRequesterDto()),
+                Assertions::assertNotNull);
+
+        asserter.execute(() -> {
+            setRequiredDocumentsTenants(Optional.empty());
+            assertOnboardingBranching(OnboardingStatus.REQUEST, 1);
+        });
+    }
+
+    private void setRequiredDocumentsTenants(Optional<List<String>> tenants) {
+        try {
+            java.lang.reflect.Field field = OnboardingServiceDefault.class.getDeclaredField("requiredDocumentsTenants");
+            field.setAccessible(true);
+            field.set(io.quarkus.arc.ClientProxy.unwrap(onboardingService), tenants);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private void setField(java.lang.reflect.Field field, boolean value) {
