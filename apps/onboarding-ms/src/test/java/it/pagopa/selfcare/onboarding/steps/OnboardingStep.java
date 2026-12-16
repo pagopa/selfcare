@@ -335,6 +335,21 @@ public class OnboardingStep extends CucumberQuarkusTest {
             .get("/product-http-contract/expiration/{productId}").then();
   }
 
+  @Then("the product-ms calls of tenant {string} were sent to host {string}")
+  public void verifyProductRouting(String tenant, String host) throws JsonProcessingException {
+    String exchanges = given().baseUri(MOCK_SERVER_URL).port(1080).basePath("")
+            .contentType(MediaType.APPLICATION_JSON).body(PRODUCT_REQUEST_MATCHER)
+            .put("/mockserver/retrieve?type=REQUEST_RESPONSES")
+            .then().statusCode(200).extract().asString();
+    JsonNode recorded = objectMapper.readTree(exchanges);
+    assertFalse(recorded.isEmpty(), "product-ms was not called");
+    for (JsonNode exchange : recorded) {
+      JsonNode headers = exchange.path("httpRequest").path("headers");
+      assertEquals(tenant, firstHeader(headers, "X-Tenant-Id"));
+      assertEquals(host, firstHeader(headers, "Host"));
+    }
+  }
+
   @Then("the product expiration is {int} days")
   public void verifyProductExpiration(int days) {
     assertEquals(days, validatableResponse.extract().as(Integer.class));
