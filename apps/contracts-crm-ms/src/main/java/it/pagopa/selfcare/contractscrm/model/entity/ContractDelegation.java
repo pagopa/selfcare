@@ -12,10 +12,11 @@ import org.bson.codecs.pojo.annotations.BsonId;
 public class ContractDelegation {
 
   public static final String PRODUCT_ID_FIELD = "productId";
-  public static final String CONTRACT_ID_FIELD = "contract.id";
+  public static final String CONTRACT_ID_FIELD = "contractId";
 
   @BsonId private String id;
   private String productId;
+  private String contractId;
   private InstitutionContract contract;
   private InstitutionContract membership;
   private InstitutionContract recipient;

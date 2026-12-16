@@ -43,7 +43,7 @@ module "collection_contract_delegations" {
   indexes = [
     { keys = ["_id"], unique = true },
     # One contract delegation per product and delegating PSP contract.
-    { keys = ["productId", "contract.id"], unique = true }
+    { keys = ["productId", "contractId"], unique = true }
   ]
 }
 

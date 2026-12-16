@@ -138,6 +138,7 @@ public class DelegationSteps {
     Document stored = mongoClient.getDatabase(database).getCollection("contractDelegations")
         .find(new Document("_id", delegationIdBeforeDeletion)).first();
     assertNotNull(stored, "Deletion must update the original MongoDB document");
+    assertEquals("contract-owner", stored.getString("contractId"));
     assertEquals("contract-owner", stored.get("contract", Document.class).getString("id"));
     Document deleted = stored.get(slot, Document.class);
     assertNotNull(deleted, "Deletion must retain the slot's status and date");

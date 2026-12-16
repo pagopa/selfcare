@@ -15,7 +15,7 @@ For each PSP delegation (`from` = delegating PSP, `to` = delegated PSP):
    and, for non-deletion events, of `to` for the delegation product, taking
    `institution.paymentServiceProvider.contractId`
    (the most recent onboarding with a contract id is used);
-2. looks for the contract delegation by `productId` + `contract.id` (contract of `from`) in the
+2. looks for the contract delegation by `productId` + `contractId` (contract of `from`) in the
    `contractDelegations` collection of the `selcContractsCrm` database and creates it if missing;
 3. sets `membership` (`MEMBERSHIP`) or `recipient` (`RECIPIENT`) with the `to`
    institution and contract, the delegation date and status. A `DELETE` or `DELETED` event
@@ -31,6 +31,7 @@ Stored document:
 {
   "_id": "uuid",
   "productId": "prod-pagopa",
+  "contractId": "...",
   "contract":   { "institutionId": "...", "id": "...", "date": "...", "status": "ACTIVE" },
   "membership": { "institutionId": "...", "id": "...", "date": "...", "status": "ACTIVE" },
   "recipient":  { "date": "...", "status": "DELETED" },
@@ -38,6 +39,11 @@ Stored document:
   "updatedAt": "..."
 }
 ```
+
+The top-level `contractId` mirrors `contract.id` for the unique Cosmos DB index. The HTTP
+response and published events still expose only the nested `contract.id`. If the collection
+already contains documents, backfill `contractId` from `contract.id` and check for duplicate
+`(productId, contractId)` pairs before deploying this schema and application change.
 
 Errors are returned as `application/problem+json` so that the webhook can retry them:
 `404` when an onboarding with PSP contract is not found, `500` when the Event Hub publication

@@ -149,6 +149,7 @@ public class ContractDelegationServiceImpl implements ContractDelegationService 
       return false;
     }
     contractDelegation.setContract(fromContract);
+    contractDelegation.setContractId(fromContract.getContractId());
     if (membership) {
       contractDelegation.setMembership(toContract);
     } else {
