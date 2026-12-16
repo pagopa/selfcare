@@ -95,7 +95,8 @@ Main env vars (`apps/onboarding-ms/src/main/resources/application.properties`, `
 | Tenant | `TENANT_REGISTRY_JSON`, `TENANT_SUPPORTED_TENANTS`, `TENANT_ENFORCEMENT_ENABLED`, `TENANT_DEFAULT`, `TENANT_STORAGE_MANDATORY_KEYS` |
 | Mongo / JWT | `MONGODB_CONNECTION_STRING_AR`, `MONGODB_CONNECTION_STRING_PNPG`, `JWT_PUBLIC_KEY_AR`, `JWT_PUBLIC_KEY_PNPG`, `JWT-PUBLIC-KEY`, `JWT_BEARER_TOKEN` |
 | Clients | `MS_CORE_URL`, `MS_DOCUMENT_URL`, `MS_PARTY_REGISTRY_URL`, `MS_PRODUCT_URL`, `MS_USER_URL`, `USER_REGISTRY_URL`, `USER-REGISTRY-API-KEY`, `ONBOARDING_FUNCTIONS_URL`, `ONBOARDING-FUNCTIONS-API-KEY` |
-| Workflow / features | `ONBOARDING_ORCHESTRATION_ENABLED`, `ONBOARDING-UPDATE-USER-REQUESTER`, `ONBOARDING-REQUIRED-DOCUMENTS-ENABLED`, `ISTAT_CACHE_DURATION_MIN` |
+| Clients per tenant (multi-tenant stacks) | `MS_{CORE,PARTY_REGISTRY,USER,PRODUCT,DOCUMENT}_URL_<TENANT>`, `USER_REGISTRY_API_KEY_<TENANT>`, `JWT_BEARER_TOKEN_<TENANT>` |
+| Workflow / features | `ONBOARDING_ORCHESTRATION_ENABLED`, `ONBOARDING-UPDATE-USER-REQUESTER`, `ONBOARDING-REQUIRED-DOCUMENTS-ENABLED`, `ONBOARDING_REQUIRED_DOCUMENTS_TENANTS`, `ISTAT_CACHE_DURATION_MIN` |
 | Signature | `PAGOPA_SIGNATURE_SOURCE`, `PAGOPA_SIGNATURE_SIGNER`, `PAGOPA_SIGNATURE_LOCATION`, `PAGOPA_SIGNATURE_ONBOARDING_REASON_TEMPLATE`, `NAMIRIAL_BASE_URL`, `NAMIRIAL_SIGN_SERVICE_IDENTITY_USER`, `NAMIRIAL_SIGN_SERVICE_IDENTITY_PASSWORD` |
 | Runtime (some set only in Terraform) | `STORAGE_CONTAINER_PRODUCT`, `AZURE_STORAGE_ACCOUNT_NAME`, `AZURE_CLIENT_ID`, `HTTP_IDLE_TIMEOUT`, `HTTP_READ_TIMEOUT`, `APPLICATIONINSIGHTS_CONNECTION_STRING`, `APPLICATIONINSIGHTS_ROLE_NAME` |
 
@@ -105,8 +106,9 @@ Main env vars (`apps/onboarding-ms/src/main/resources/application.properties`, `
 - Repositories read `TenantContext`, scope queries by `tenantId` and filter `findById` results by tenant.
 - Outgoing calls propagate `X-Tenant-Id`; the product client also passes `tenantId` as a query parameter.
 - No silent fallback: with enforcement on, a request without `X-Tenant-Id` is rejected (400), a tenant not served by the deployment is rejected (400), a JWT `tenant_id` that differs from `X-Tenant-Id` is rejected (401); `tenant.default` is never applied to requests. Cross-tenant reads and updates by id behave as not found.
-- Cucumber `features/multitenancy.feature` covers AR/PNPG isolation (read by id, search, update, header/token mismatch, missing/unknown tenant, no token); `product-catalog.feature` covers per-tenant product routing and tenant propagation to the product client.
-- Each stack enables a single tenant: `TENANT_SUPPORTED_TENANTS=AR` on `*-ar`, `PNPG` on `*-pnpg`.
+- With more than one supported tenant, calls to institution-ms, party-registry-proxy, user-ms, product-ms and document-ms go to the base URL of the request tenant (`onboarding-ms.services.<service>.url.<tenant>`, filters in `client/routing/`); the PDV key (`x-api-key`) comes from `USER_REGISTRY_API_KEY_<TENANT>`. Each of these is mandatory per tenant: a missing value fails the startup. The technical bearer falls back to `JWT_BEARER_TOKEN_<TENANT>`, then to `JWT_BEARER_TOKEN`. `ONBOARDING_REQUIRED_DOCUMENTS_TENANTS` limits the required-documents flow to the listed tenants (empty = all). With a single tenant the static URLs and keys are used unchanged.
+- Cucumber `features/multitenancy.feature` covers AR/PNPG isolation (read by id, search, update, header/token mismatch, missing/unknown tenant, no token) and per-tenant routing of downstream calls; `product-catalog.feature` covers per-tenant product routing and tenant propagation to the product client.
+- `dev-ar` serves AR and PNPG (`TENANT_SUPPORTED_TENANTS=AR,PNPG`; PNPG calls go to the legacy PNPG institution-ms, party-registry-proxy, user-ms and product-ms; PNPG has no document-ms and never calls it, so `MS_DOCUMENT_URL_PNPG` is only the mandatory placeholder). Every other stack enables a single tenant: `AR` on `*-ar`, `PNPG` on `*-pnpg`.
 
 See [multitenancy](../multitenancy.md) and [MULTITENANT Step 2](../specs/MULTITENANT/Step_2/ARCHITECTURE.md) ([Database identification](../specs/MULTITENANT/Step_2/Database_identification.md)).
 
@@ -121,7 +123,7 @@ mvn --projects :onboarding-ms --also-make test \
   -Dtest=it.pagopa.selfcare.onboarding.steps.OnboardingStep -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
-- Cucumber runner: `it.pagopa.selfcare.onboarding.steps.OnboardingStep` with `IntegrationProfile`; features `onboarding`, `product-catalog`, `health` in `src/test/resources/features/`. The README prefixes the command with `APP_SERVER_PORT=8082`.
+- Cucumber runner: `it.pagopa.selfcare.onboarding.steps.OnboardingStep` with `IntegrationProfile`; features `onboarding`, `multitenancy`, `product-catalog`, `health` in `src/test/resources/features/`. The README prefixes the command with `APP_SERVER_PORT=8082`.
 - CI: `.github/workflows/integration_tests_onboarding_ms.yml`. See [testing](../testing.md).
 
 ## Deployment

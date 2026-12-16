@@ -22,10 +22,23 @@ module "local" {
 locals {
   image_tag = var.image_tag
 
+  # PNPG is also served by this Container App (SELC-9907): the services that stay on the
+  # PNPG CAE are reached through the *_PNPG overrides below; onboarding-ms, document-ms,
+  # onboarding-functions and PDV keep the AR URLs.
+  pnpg_private_dns_name_domain = "blackhill-644148c0.westeurope.azurecontainerapps.io"
+  pnpg_key_vault_uri           = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net"
+
+  tenant_registry_onboarding_bff = {
+    AR   = { jwt = { publicKeyEnvVar = "JWT_PUBLIC_KEY_AR" } }
+    PNPG = { jwt = { publicKeyEnvVar = "JWT_PUBLIC_KEY_PNPG" } }
+  }
+
   app_settings_onboarding_bff = [
     { name = "APPLICATIONINSIGHTS_ROLE_NAME", value = "bff-onboarding" },
-    { name = "TENANT_SUPPORTED_TENANTS", value = "AR" },
+    { name = "TENANT_SUPPORTED_TENANTS", value = join(",", keys(local.tenant_registry_onboarding_bff)) },
     { name = "TENANT_DEFAULT", value = "AR" },
+    { name = "TENANT_MONGODB_REQUIRED", value = "false" },
+    { name = "TENANT_REGISTRY_JSON", value = jsonencode(local.tenant_registry_onboarding_bff) },
     { name = "JAVA_TOOL_OPTIONS", value = "-javaagent:applicationinsights-agent.jar -XX:-UseBASE64Intrinsics" },
     { name = "APPLICATIONINSIGHTS_INSTRUMENTATION_LOGGING_LEVEL", value = "OFF" },
     { name = "B4F_ONBOARDING_LOG_LEVEL", value = "DEBUG" },
@@ -42,7 +55,19 @@ locals {
     { name = "ONBOARDING_FUNCTIONS_URL", value = "https://selc-${module.local.config.env_short}-onboarding-fn.azurewebsites.net" },
     { name = "MS_USER_INSTITUTION_URL", value = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}" },
     { name = "MS_PRODUCT_URL", value = "https://selc-${module.local.config.env_short}-product-ms-ca.${module.local.config.private_dns_name_domain}" },
-    { name = "MS_DOCUMENT_URL", value = "https://selc-${module.local.config.env_short}-document-ms-ca.${module.local.config.private_dns_name_domain}" }
+    { name = "MS_DOCUMENT_URL", value = "https://selc-${module.local.config.env_short}-document-ms-ca.${module.local.config.private_dns_name_domain}" },
+    # PNPG overrides (onboarding-bff.tenant-routing.PNPG.*), same base paths as the AR values
+    { name = "MS_CORE_URL_PNPG", value = "https://selc-${module.local.config.env_short}-pnpg-institution-ms-ca.${local.pnpg_private_dns_name_domain}" },
+    { name = "USERVICE_PARTY_PROCESS_URL_PNPG", value = "https://selc-${module.local.config.env_short}-pnpg-institution-ms-ca.${local.pnpg_private_dns_name_domain}" },
+    { name = "MS_IAM_URL_PNPG", value = "https://selc-${module.local.config.env_short}-pnpg-iam-ms-ca.${local.pnpg_private_dns_name_domain}" },
+    { name = "USERVICE_PARTY_REGISTRY_PROXY_URL_PNPG", value = "https://selc-${module.local.config.env_short}-pnpg-party-reg-proxy-ca.${local.pnpg_private_dns_name_domain}" },
+    { name = "MS_USER_URL_PNPG", value = "https://selc-${module.local.config.env_short}-pnpg-user-ms-ca.${local.pnpg_private_dns_name_domain}" },
+    { name = "MS_USER_INSTITUTION_URL_PNPG", value = "https://selc-${module.local.config.env_short}-pnpg-user-ms-ca.${local.pnpg_private_dns_name_domain}" },
+    { name = "MS_PRODUCT_URL_PNPG", value = "https://selc-${module.local.config.env_short}-pnpg-product-ms-ca.${local.pnpg_private_dns_name_domain}" },
+    # Tenant secrets referenced by TENANT_REGISTRY_JSON and by the PNPG PDV key
+    { name = "JWT_PUBLIC_KEY_AR", key_vault_secret_id = "https://${module.local.config.key_vault_name}.vault.azure.net/secrets/jwt-public-key" },
+    { name = "JWT_PUBLIC_KEY_PNPG", key_vault_secret_id = "${local.pnpg_key_vault_uri}/secrets/jwt-public-key" },
+    { name = "USERVICE_USER_REGISTRY_API_KEY_PNPG", key_vault_secret_id = "${local.pnpg_key_vault_uri}/secrets/user-registry-api-key" }
   ]
 
   secrets_names_onboarding_bff = {

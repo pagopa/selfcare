@@ -11,11 +11,13 @@ import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.ResolvableType;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 /**
  * Optional per-tenant routing of the internal services. Overrides are configured as
  * {@code onboarding-bff.tenant-routing.<TENANT>.<serviceCode>=<base-url>}; without an override the
- * client keeps the base URL of the deployment ({@code rest-client.*.base-url}).
+ * client keeps the base URL of the deployment ({@code rest-client.*.base-url}). A blank override
+ * (e.g. an unset {@code ${MS_*_URL_PNPG:}} placeholder) is ignored.
  */
 @Component
 public class TenantRoutingInterceptor implements RequestInterceptor {
@@ -50,6 +52,7 @@ public class TenantRoutingInterceptor implements RequestInterceptor {
         .tenantId()
         .map(routes::get)
         .map(services -> services.get(template.feignTarget().name()))
+        .filter(StringUtils::hasText)
         .ifPresent(template::target);
   }
 }
