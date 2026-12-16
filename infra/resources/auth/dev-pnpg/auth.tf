@@ -97,8 +97,6 @@ module "auth_m2m_proxy" {
 
   # The AR Function also serves PNPG and needs PNPG service tokens.
   additional_function_subnet_names = ["${module.local.config.project}-onboarding-fn-snet"]
-
-  depends_on = [module.container_app_auth_ms]
 }
 
 output "m2m_proxy_endpoint" {
