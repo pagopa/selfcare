@@ -95,8 +95,6 @@ module "auth_m2m_proxy" {
   image                          = module.container_app_auth_ms.container_image
   workload_profile_name          = null
   tags                           = module.local.config.tags
-
-  depends_on = [module.container_app_auth_ms]
 }
 
 output "m2m_proxy_endpoint" {
