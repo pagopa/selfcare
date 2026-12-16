@@ -1,6 +1,7 @@
 package it.pagopa.selfcare.contractscrm.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -9,6 +10,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -21,6 +23,7 @@ import it.pagopa.selfcare.contractscrm.config.ContractsCrmConfig;
 import it.pagopa.selfcare.contractscrm.exception.InvalidRequestException;
 import it.pagopa.selfcare.contractscrm.exception.ResourceNotFoundException;
 import it.pagopa.selfcare.contractscrm.mapper.ContractDelegationMapperImpl;
+import it.pagopa.selfcare.contractscrm.model.dto.event.ContractDelegationEvent;
 import it.pagopa.selfcare.contractscrm.model.dto.request.DelegationNotification;
 import it.pagopa.selfcare.contractscrm.model.dto.response.ContractDelegationResponse;
 import it.pagopa.selfcare.contractscrm.model.entity.ContractDelegation;
@@ -160,13 +163,32 @@ class ContractDelegationServiceImplTest {
     assertEquals("existing-id", response.getId());
     assertEquals(TO_CONTRACT, response.getRecipient().getId());
     assertNotNull(response.getMembership());
-    verify(eventHubRestClient).sendMessage(response);
+    ArgumentCaptor<ContractDelegationEvent> eventCaptor =
+        ArgumentCaptor.forClass(ContractDelegationEvent.class);
+    verify(eventHubRestClient).sendMessage(eventCaptor.capture());
+    ContractDelegationEvent event = eventCaptor.getValue();
+    assertEquals(FROM, event.institutionId());
+    assertEquals(response.getUpdatedAt(), event.updatedAt());
     ArgumentCaptor<NotificationRequest> captor = ArgumentCaptor.forClass(NotificationRequest.class);
     verify(webhookApi).sendNotification(captor.capture());
     assertEquals(TOPIC, captor.getValue().getTopic());
     assertEquals("AR", captor.getValue().getTenantId());
     assertEquals(PRODUCT_ID, captor.getValue().getProductId());
     assertNotNull(captor.getValue().getPayload());
+  }
+
+  @Test
+  void processDelegation_generatesANewEventIdForEachPublication() {
+    stubCompletingRecipient();
+    DelegationNotification delegation = delegation(DelegationNotification.TYPE_RECIPIENT, "ACTIVE");
+    await(service.processDelegation(delegation));
+    await(service.processDelegation(delegation));
+
+    ArgumentCaptor<ContractDelegationEvent> captor =
+        ArgumentCaptor.forClass(ContractDelegationEvent.class);
+    verify(eventHubRestClient, times(2)).sendMessage(captor.capture());
+    List<ContractDelegationEvent> events = captor.getAllValues();
+    assertNotEquals(events.get(0).eventId(), events.get(1).eventId());
   }
 
   @Test

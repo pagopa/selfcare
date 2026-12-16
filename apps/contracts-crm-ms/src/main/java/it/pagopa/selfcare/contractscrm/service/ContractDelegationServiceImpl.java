@@ -8,6 +8,7 @@ import it.pagopa.selfcare.contractscrm.config.ContractsCrmConfig;
 import it.pagopa.selfcare.contractscrm.exception.InvalidRequestException;
 import it.pagopa.selfcare.contractscrm.exception.ResourceNotFoundException;
 import it.pagopa.selfcare.contractscrm.mapper.ContractDelegationMapper;
+import it.pagopa.selfcare.contractscrm.model.dto.event.ContractDelegationEvent;
 import it.pagopa.selfcare.contractscrm.model.dto.request.DelegationNotification;
 import it.pagopa.selfcare.contractscrm.model.dto.response.ContractDelegationResponse;
 import it.pagopa.selfcare.contractscrm.model.dto.response.InstitutionContractResponse;
@@ -164,8 +165,17 @@ public class ContractDelegationServiceImpl implements ContractDelegationService 
         || !hasContractId(contractDelegation.getRecipient())) {
       return Uni.createFrom().voidItem();
     }
+    ContractDelegationEvent event =
+        new ContractDelegationEvent(
+            UUID.randomUUID(),
+            contractDelegation.getContract().getInstitutionId(),
+            contractDelegation.getProductId(),
+            contractDelegation.getContract().getId(),
+            contractDelegation.getMembership().getId(),
+            contractDelegation.getRecipient().getId(),
+            contractDelegation.getUpdatedAt());
     return eventHubRestClient
-        .sendMessage(contractDelegation)
+        .sendMessage(event)
         .invoke(
             () ->
                 log.info(

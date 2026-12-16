@@ -32,6 +32,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.bson.Document;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
@@ -170,7 +171,17 @@ public class DelegationSteps {
     var forwards = stub.find(postRequestedFor(urlEqualTo(WEBHOOK)));
     assertEquals(1, events.size());
     assertEquals(1, forwards.size());
-    assertEquals(expected, json.readTree(events.get(0).getBodyAsString()));
+    JsonNode event = json.readTree(events.get(0).getBodyAsString());
+    assertEquals(7, event.size());
+    assertEquals(4, UUID.fromString(event.path("eventId").asText()).version());
+    assertEquals(expected.at("/contract/institutionId"), event.path("institutionId"));
+    assertEquals(PRODUCT, event.path("productId").asText());
+    assertEquals("contract-owner", event.path("contractId").asText());
+    assertEquals("contract-member", event.path("membership_id").asText());
+    assertEquals("contract-recipient", event.path("recipient_id").asText());
+    assertEquals(
+        Instant.parse(expected.path("updatedAt").asText()),
+        Instant.parse(event.path("updatedAt").asText()));
     JsonNode forwarded = json.readTree(forwards.get(0).getBodyAsString());
     assertEquals("AR", forwarded.path("tenantId").asText());
     assertEquals(PRODUCT, forwarded.path("productId").asText());

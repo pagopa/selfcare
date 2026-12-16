@@ -22,7 +22,7 @@ For each PSP delegation (`from` = delegating PSP, `to` = delegated PSP):
    clears the destination institution and contract IDs but retains the `DELETED` status and
    event date. Events older than the stored date are ignored;
 4. only when `contract.id`, `membership.id` and `recipient.id` are all non-blank, sends the contract delegation to the
-   `SC-ContractsCRMDelegations` Event Hub topic and forwards it to the webhook
+   `SC-ContractsCRMDelegations` Event Hub topic and forwards the API payload to the webhook
    (`POST /webhooks/notify`, same topic, tenant `AR`). Deletions are stored but not published.
 
 Stored document:
@@ -41,9 +41,13 @@ Stored document:
 ```
 
 The top-level `contractId` mirrors `contract.id` for the unique Cosmos DB index. The HTTP
-response and published events still expose only the nested `contract.id`. If the collection
+response and webhook payload retain the nested `contract.id`. If the collection
 already contains documents, backfill `contractId` from `contract.id` and check for duplicate
 `(productId, contractId)` pairs before deploying this schema and application change.
+
+The Event Hubs message follows the [queue data model](https://pagopa.atlassian.net/wiki/spaces/DLTE/pages/3339223120/Modello+dati+contracts_crm+coda):
+`eventId` (a new UUID per publication), `institutionId` (the delegating PSP),
+`productId`, `contractId`, `membership_id`, `recipient_id` and `updatedAt` (UTC).
 
 Errors are returned as `application/problem+json` so that the webhook can retry them:
 `404` when an onboarding with PSP contract is not found, `500` when the Event Hub publication

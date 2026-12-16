@@ -3,7 +3,7 @@ package it.pagopa.selfcare.contractscrm.model.dto.response;
 import java.time.Instant;
 import lombok.Data;
 
-/** Contract delegation, returned by the API and published on SC-ContractsCRMDelegations. */
+/** Contract delegation returned by the API and forwarded to the webhook. */
 @Data
 public class ContractDelegationResponse {
 
