@@ -16,7 +16,7 @@ import java.util.List;
 @Service
 public class ProductServiceImpl implements ProductService {
 
-    // CONNECTOR testcomment
+    // CONNECTOR
     private final ProductMsConnector productMsConnector;
 
     public ProductServiceImpl(ProductMsConnector productMsConnector) {

@@ -36,7 +36,7 @@ RUN echo "<settings>\n" \
 ARG REPO_SELFCARE
 ARG REPO_ONBOARDING
 
-RUN --mount=type=secret,id=repo_username --mount=type=secret,id=repo_password mvn --global-settings settings.xml --projects :document-ms -DrepositoryId=${REPO_SELFCARE} -DselfcareOnboardingId=${REPO_ONBOARDING} -DrepoLogin="$(cat /run/secrets/repo_username)" -DrepoPwd="$(cat /run/secrets/repo_password)" --also-make clean package -DskipTests
+RUN --mount=type=cache,target=/root/.m2/repository --mount=type=secret,id=repo_username --mount=type=secret,id=repo_password mvn --global-settings settings.xml --projects :document-ms -DrepositoryId=${REPO_SELFCARE} -DselfcareOnboardingId=${REPO_ONBOARDING} -DrepoLogin="$(cat /run/secrets/repo_username)" -DrepoPwd="$(cat /run/secrets/repo_password)" --also-make clean package -DskipTests
 
 FROM eclipse-temurin:17@sha256:cc8d306395be4a8375277887d83e9e77eae05c26b6eba8ef320e5f0640e3a1fe AS runtime
 
