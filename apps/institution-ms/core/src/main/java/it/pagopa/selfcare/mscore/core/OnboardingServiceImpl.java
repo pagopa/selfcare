@@ -1,5 +1,6 @@
 package it.pagopa.selfcare.mscore.core;
 
+import it.pagopa.selfcare.commons.tenant.TenantContext;
 import it.pagopa.selfcare.mscore.api.InstitutionConnector;
 import it.pagopa.selfcare.mscore.api.MailNotificationConnector;
 import it.pagopa.selfcare.mscore.config.InstitutionSendMailConfig;
@@ -22,6 +23,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import static it.pagopa.selfcare.mscore.constant.GenericError.ONBOARDING_OPERATION_ERROR;
 
@@ -34,18 +36,21 @@ public class OnboardingServiceImpl implements OnboardingService {
     private final MailNotificationConnector mailNotificationConnector;
 
     private final InstitutionSendMailConfig institutionSendMailConfig;
+    private final TenantContext tenantContext;
 
     public OnboardingServiceImpl(OnboardingDao onboardingDao,
                                  InstitutionService institutionService,
                                  InstitutionConnector institutionConnector,
                                  MailNotificationConnector mailNotificationConnector,
-                                 InstitutionSendMailConfig institutionSendMailConfig) {
+                                 InstitutionSendMailConfig institutionSendMailConfig,
+                                 TenantContext tenantContext) {
 
         this.onboardingDao = onboardingDao;
         this.institutionService = institutionService;
         this.institutionConnector = institutionConnector;
         this.mailNotificationConnector = mailNotificationConnector;
         this.institutionSendMailConfig = institutionSendMailConfig;
+        this.tenantContext = tenantContext;
     }
 
     @Override
@@ -168,8 +173,9 @@ public class OnboardingServiceImpl implements OnboardingService {
     }
 
     private boolean isMailNotificationEnabled(Institution institution, String productId) {
-        // Mail notifications are disabled if the global property is enabled
-        if (Boolean.TRUE.equals(institutionSendMailConfig.getPecNotificationDisabled())) {
+        // Mail notifications are disabled if the global property is enabled or the current tenant is excluded
+        if (Boolean.TRUE.equals(institutionSendMailConfig.getPecNotificationDisabled())
+                || isPecNotificationDisabledForTenant()) {
             return false;
         }
 
@@ -180,6 +186,14 @@ public class OnboardingServiceImpl implements OnboardingService {
                 .orElseThrow();
         return !InstitutionType.PT.equals(onboarding.getInstitutionType());
 
+    }
+
+    private boolean isPecNotificationDisabledForTenant() {
+        Set<String> disabledTenants = institutionSendMailConfig.getPecNotificationDisabledTenants();
+        return tenantContext.tenantId()
+                .map(tenantId -> disabledTenants != null && disabledTenants.stream()
+                        .anyMatch(disabled -> disabled.trim().equalsIgnoreCase(tenantId)))
+                .orElse(false);
     }
 
     @Override

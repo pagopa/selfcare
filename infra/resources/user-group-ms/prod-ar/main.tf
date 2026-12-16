@@ -112,15 +112,25 @@ locals {
     },
     {
       name  = "TENANT_SUPPORTED_TENANTS"
-      value = "AR"
+      value = "AR,PNPG"
     },
     {
+      # SPID tokens without tenant_id (hub-spid-login) belong to PNPG; AR tokens always carry tenant_id
       name  = "TENANT_DEFAULT"
-      value = "AR"
+      value = "PNPG"
     },
     {
       name  = "SELFCARE_TENANT_DATA_ISOLATION"
-      value = "{\"AR\":{\"mongo\":{\"account\":\"cosmos-ar\",\"database\":\"selcUserGroup\",\"connectionStringEnvVar\":\"MONGODB_CONNECTION_STRING_AR\"},\"jwt\":{\"publicKeyEnvVar\":\"JWT_PUBLIC_KEY_AR\"},\"storages\":{}}}"
+      value = "{\"AR\":{\"mongo\":{\"account\":\"cosmos-ar\",\"database\":\"selcUserGroup\",\"connectionStringEnvVar\":\"MONGODB_CONNECTION_STRING_AR\"},\"jwt\":{\"publicKeyEnvVar\":\"JWT_PUBLIC_KEY_AR\"},\"storages\":{}},\"PNPG\":{\"mongo\":{\"account\":\"cosmos-pnpg\",\"database\":\"selcUserGroup\",\"connectionStringEnvVar\":\"MONGODB_CONNECTION_STRING_PNPG\"},\"jwt\":{\"publicKeyEnvVar\":\"JWT_PUBLIC_KEY_PNPG\"},\"storages\":{}}}"
+    },
+    # PNPG secrets read from the PNPG Key Vault
+    {
+      name                = "MONGODB_CONNECTION_STRING_PNPG"
+      key_vault_secret_id = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets/mongodb-connection-string"
+    },
+    {
+      name                = "JWT_PUBLIC_KEY_PNPG"
+      key_vault_secret_id = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets/jwt-public-key"
     }
   ]
 
