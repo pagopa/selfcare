@@ -246,6 +246,45 @@ class NotificationServiceDefaultTest {
     }
 
     @Test
+    void sendTspConfirmationCompletedEmailUsesDefaultTemplate() {
+        final String mailTemplate = "{\"subject\":\"example\",\"body\":\"example\"}";
+        final String defaultTemplatePath = "templates/tsp/default-completed.html";
+        final String destination = "test@test.it";
+
+        EmailTemplateConfig emailTemplate = new EmailTemplateConfig();
+        emailTemplate.setPath(defaultTemplatePath);
+        emailTemplate.setInstitutionType(org.openapi.quarkus.product_json.model.InstitutionType.DEFAULT);
+        emailTemplate.setType(org.openapi.quarkus.product_json.model.WorkflowType.CONFIRMATION);
+        emailTemplate.setStatus(org.openapi.quarkus.product_json.model.OnboardingStatus.COMPLETED);
+        ProductResponse product = new ProductResponse();
+        product.setTitle("productName");
+        product.setProductId("prod-rtp");
+        product.setEmailTemplates(List.of(emailTemplate));
+
+        final File file = new File(Objects.requireNonNull(getClass().getClassLoader().getResource("application.properties")).getFile());
+        when(contractService.getLogoFile()).thenReturn(Optional.of(file));
+        when(azureBlobClient.getFileAsText(defaultTemplatePath)).thenReturn(mailTemplate);
+        Mockito.doNothing().when(mailer).send(any());
+
+        Institution institution = new Institution();
+        institution.setInstitutionType(InstitutionType.TSP);
+        institution.setDescription("TSP institution");
+        Onboarding onboarding = new Onboarding();
+        onboarding.setProductId("prod-rtp");
+        onboarding.setInstitution(institution);
+        onboarding.setWorkflowType(WorkflowType.CONFIRMATION);
+        OnboardingWorkflow onboardingWorkflow =
+                new OnboardingWorkflowInstitution(onboarding, OnboardingWorkflowType.INSTITUTION.name());
+
+        notificationService.sendCompletedEmail(List.of(destination), product, onboardingWorkflow);
+
+        Mockito.verify(azureBlobClient).getFileAsText(defaultTemplatePath);
+        ArgumentCaptor<Mail> mailArgumentCaptor = ArgumentCaptor.forClass(Mail.class);
+        Mockito.verify(mailer).send(mailArgumentCaptor.capture());
+        assertEquals(destination, mailArgumentCaptor.getValue().getTo().get(0));
+    }
+
+    @Test
     void sendMailRejection() {
         final String mailTemplate = "{\"subject\":\"example\",\"body\":\"example\"}";
 
