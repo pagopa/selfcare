@@ -203,6 +203,19 @@ class ProductConfigUtilsTest {
   }
 
   @Test
+  void emailTemplateUsesDefaultForTspWhenNoTspTemplateIsConfigured() {
+    ProductResponse product = new ProductResponse();
+    EmailTemplateConfig defaultTemplate = emailTemplate(
+        org.openapi.quarkus.product_json.model.InstitutionType.DEFAULT,
+        org.openapi.quarkus.product_json.model.OnboardingStatus.COMPLETED, "default.json");
+    defaultTemplate.setType(org.openapi.quarkus.product_json.model.WorkflowType.CONFIRMATION);
+    product.setEmailTemplates(List.of(defaultTemplate));
+
+    assertEquals("default.json", ProductConfigUtils.emailTemplate(
+        product, "TSP", "CONFIRMATION", "COMPLETED").orElseThrow().getPath());
+  }
+
+  @Test
   void emailTemplateIgnoresExactWorkflowTemplatesWithoutAStatus() {
     ProductResponse product = new ProductResponse();
     product.setEmailTemplates(List.of(emailTemplate(

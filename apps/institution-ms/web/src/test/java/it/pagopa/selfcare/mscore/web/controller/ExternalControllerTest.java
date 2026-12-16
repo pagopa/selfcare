@@ -2,6 +2,7 @@ package it.pagopa.selfcare.mscore.web.controller;
 
 import it.pagopa.selfcare.mscore.constant.RelationshipState;
 import it.pagopa.selfcare.mscore.core.ExternalService;
+import it.pagopa.selfcare.mscore.core.InstitutionService;
 import it.pagopa.selfcare.mscore.model.institution.*;
 import it.pagopa.selfcare.mscore.web.model.mapper.*;
 import it.pagopa.selfcare.mscore.web.util.SpringContext;
@@ -34,6 +35,9 @@ class ExternalControllerTest {
 
     @Mock
     private ExternalService externalService;
+
+    @Mock
+    private InstitutionService institutionService;
 
     @Spy
     private InstitutionUpdateMapper institutionUpdateMapper = new InstitutionUpdateMapperImpl();
@@ -439,6 +443,47 @@ class ExternalControllerTest {
                 .build()
                 .perform(requestBuilder);
         actualPerformResult.andExpect(MockMvcResultMatchers.status().is(200));
+    }
+
+    @Test
+    void testGetByExternalIdComputesDelegationFlag() throws Exception {
+        Institution institution = new Institution();
+        institution.setId("id");
+        when(externalService.getInstitutionByExternalId("42")).thenReturn(institution);
+        doAnswer(invocation -> {
+            List<Institution> institutions = invocation.getArgument(0);
+            institutions.forEach(i -> i.setDelegation(true));
+            return null;
+        }).when(institutionService).computeDelegationFlag(List.of(institution));
+
+        MockMvcBuilders.standaloneSetup(externalController)
+                .build()
+                .perform(MockMvcRequestBuilders.get("/external/institutions/{externalId}", "42"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.delegation").value(true));
+    }
+
+    @Test
+    void testRetrieveInstitutionByIdsComputesDelegationFlag() throws Exception {
+        Institution delegate = new Institution();
+        delegate.setId("delegate");
+        Institution notDelegate = new Institution();
+        notDelegate.setId("not-delegate");
+        List<Institution> institutions = List.of(delegate, notDelegate);
+        when(externalService.retrieveInstitutionByIds(List.of("delegate", "not-delegate"))).thenReturn(institutions);
+        doAnswer(invocation -> {
+            delegate.setDelegation(true);
+            return null;
+        }).when(institutionService).computeDelegationFlag(institutions);
+
+        MockMvcBuilders.standaloneSetup(externalController)
+                .build()
+                .perform(MockMvcRequestBuilders.get("/external/institutions")
+                        .param("ids", "delegate", "not-delegate"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$[0].delegation").value(true))
+                .andExpect(MockMvcResultMatchers.jsonPath("$[1].delegation").value(false));
+        verify(institutionService, times(1)).computeDelegationFlag(institutions);
     }
 }
 

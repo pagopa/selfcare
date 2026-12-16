@@ -50,6 +50,7 @@ public class OnboardingData {
     private boolean existsInRegistry;
     private LocalDateTime updatedAt;
     private LocalDateTime expiringDate;
+    private Integer expirationDays;
     private String reasonForReject;
     private Boolean isAggregator;
     private List<Institution> aggregates;

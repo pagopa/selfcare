@@ -59,7 +59,6 @@ class HttpJwtValidatorTest {
   void setUp() {
     config = mock(JwtValidationConfig.class);
     when(config.allowedIssuers()).thenReturn(Set.of("SPID", "PAGOPA"));
-    when(config.defaultTenant()).thenReturn(Optional.of("PNPG"));
     publicKeys.clear();
     publicKeys.put("AR", pem(arKeys));
     publicKeys.put("PNPG", pem(pnpgKeys));
@@ -310,11 +309,11 @@ class HttpJwtValidatorTest {
     // then
     assertFalse(response.isRejected());
     assertEquals("PNPG", response.caller().tenant());
-    assertEquals("default", response.caller().tenantSource());
+    assertEquals("header", response.caller().tenantSource());
   }
 
   @Test
-  void rejectsTokenWithoutTenantClaimForNonDefaultTenant() {
+  void acceptsArTokenWithoutTenantClaimAttributedToHeaderTenant() {
     // given
     String jwt = token(arKeys, claims("SPID", "user-id", null), 60);
 
@@ -322,17 +321,18 @@ class HttpJwtValidatorTest {
     HttpAuthorization response = authenticate(jwt, "AR");
 
     // then
-    assertStatus(response, HttpStatus.UNAUTHORIZED);
+    assertFalse(response.isRejected());
+    assertEquals("AR", response.caller().tenant());
+    assertEquals("header", response.caller().tenantSource());
   }
 
   @Test
-  void rejectsTokenWithoutTenantClaimWhenNoDefaultTenantIsConfigured() {
+  void rejectsTokenWithoutTenantClaimSignedByAnotherTenantKey() {
     // given
-    when(config.defaultTenant()).thenReturn(Optional.empty());
     String jwt = token(pnpgKeys, claims("SPID", "user-id", null), 60);
 
     // when
-    HttpAuthorization response = authenticate(jwt, "PNPG");
+    HttpAuthorization response = authenticate(jwt, "AR");
 
     // then
     assertStatus(response, HttpStatus.UNAUTHORIZED);
@@ -372,19 +372,6 @@ class HttpJwtValidatorTest {
   void rejectsUnsupportedTenantClaim() {
     // given
     String jwt = token(arKeys, claims("SPID", "user-id", "XX"), 60);
-
-    // when
-    HttpAuthorization response = authenticate(jwt, "AR");
-
-    // then
-    assertStatus(response, HttpStatus.UNAUTHORIZED);
-  }
-
-  @Test
-  void rejectsTokenWithoutTenantClaimWhenDefaultTenantIsNotSupported() {
-    // given
-    when(registry.supportedTenantIds()).thenReturn(Set.of("AR"));
-    String jwt = token(arKeys, claims("SPID", "user-id", null), 60);
 
     // when
     HttpAuthorization response = authenticate(jwt, "AR");

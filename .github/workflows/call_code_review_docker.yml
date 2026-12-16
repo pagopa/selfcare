@@ -48,6 +48,8 @@ jobs:
           push: false
           secrets: |
             GH_TOKEN: ${{ secrets.GH_PAT_VARIABLES }}
+            repo_username=${{ github.actor }}
+            repo_password=${{ secrets.GITHUB_TOKEN }}
           cache-from: type=gha
           cache-to: type=gha,mode=min
           build-args: |

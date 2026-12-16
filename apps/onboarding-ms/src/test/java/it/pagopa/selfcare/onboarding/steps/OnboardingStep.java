@@ -16,6 +16,7 @@ import com.mongodb.client.MongoClients;
 import com.mongodb.client.MongoDatabase;
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Indexes;
+import com.mongodb.client.model.Updates;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
@@ -83,6 +84,9 @@ public class OnboardingStep extends CucumberQuarkusTest {
   private static String tokenTestPnpg;
   private static final String JWT_BEARER_TOKEN_ENV = "custom.jwt-token-test";
   private static final String TENANT_ID = "AR";
+  private static final String PNPG_TENANT_ID = "PNPG";
+  private static final String PNPG_ONBOARDING_ID = "5d1f6c7e-3b2a-4e8f-9a10-0c2b3d4e5f60";
+  private static final String ISOLATION_PRODUCT_ID = "prod-tenant-isolation";
   private static final String MOCK_SERVER_URL = "http://localhost:1080";
   private static final String PRODUCT_REQUEST_MATCHER = "{\"path\":\"/product.*\"}";
   private static final String CONTRACT_UPDATE_REFERENCE_ID = "7c4d5f0e-1a2b-4c3d-8e9f-0a1b2c3d4e01";
@@ -214,6 +218,12 @@ public class OnboardingStep extends CucumberQuarkusTest {
       Onboarding duplicatedOnboardingPA = createOnboardingForConflictScenario();
       Onboarding contractUpdateOnboarding = createOnboardingForContractUpdateScenario();
       Token token = createDummyToken();
+      Onboarding pnpgOnboarding = createTenantIsolationOnboarding(PNPG_ONBOARDING_ID, PNPG_TENANT_ID);
+      Onboarding arIsolationOnboarding =
+              createTenantIsolationOnboarding(UUID.randomUUID().toString(), TENANT_ID);
+      arIsolationOnboarding.setProductId("prod-tenant-isolation-ar");
+      Uni.combine().all().unis(pnpgOnboarding.persist(), arIsolationOnboarding.persist())
+              .discardItems().await().indefinitely();
 
       Uni.combine().all().unis(
                       createContractUpdateCompletionOnboarding(CONTRACT_UPDATE_REFERENCE_ID, null,
@@ -269,6 +279,48 @@ public class OnboardingStep extends CucumberQuarkusTest {
     context.storeRequestBody(name);
   }
 
+  @Given("the {string} onboarding for product {string} and tax code {string} is marked completed")
+  public void markOnboardingCompleted(String institutionType, String productId, String taxCode) {
+    long modifiedCount = mongoDatabase.getCollection("onboardings")
+            .updateOne(Filters.and(
+                            Filters.eq("tenantId", TENANT_ID),
+                            Filters.eq("productId", productId),
+                            Filters.eq("institution.taxCode", taxCode),
+                            Filters.eq("institution.institutionType", institutionType),
+                            Filters.eq("status", OnboardingStatus.REQUEST.name())),
+                    Updates.set("status", OnboardingStatus.COMPLETED.name()))
+            .getModifiedCount();
+    assertEquals(1, modifiedCount,
+            "Expected one REQUEST onboarding to mark completed for product " + productId
+                    + ", taxCode " + taxCode + " and institutionType " + institutionType);
+  }
+
+  @When("I send a {word} request to {string} with tenant header {string} and token of tenant {string}")
+  public void sendRequestWithTenantContext(String method, String url, String header, String tokenTenant) {
+    RequestSpecification request = given();
+    if (!"none".equals(tokenTenant)) {
+      request.header("Authorization", "Bearer " + ("PNPG".equals(tokenTenant) ? tokenTestPnpg : tokenTest));
+    }
+    if (!"none".equals(header)) {
+      request.header("X-Tenant-Id", header);
+    }
+    validatableResponse = request.when().request(method, url).then();
+  }
+
+  @Then("the response items count is {int}")
+  public void verifyItemsCount(int count) {
+    assertEquals(count, validatableResponse.extract().jsonPath().getList("items").size());
+  }
+
+  @Then("the stored onboarding {string} still has tenant {string} and recipient code {string}")
+  public void verifyStoredOnboarding(String onboardingId, String tenant, String recipientCode) {
+    Document stored = mongoDatabase.getCollection("onboardings")
+            .find(Filters.eq("_id", onboardingId)).first();
+    assertNotNull(stored);
+    assertEquals(tenant, stored.getString("tenantId"));
+    assertEquals(recipientCode, stored.get("billing", Document.class).getString("recipientCode"));
+  }
+
   @When("I request product {string} for tenant {string}")
   public void requestProduct(String productId, String tenantId) {
     validatableResponse = authenticatedRequest(tenantId).basePath("")
@@ -281,6 +333,21 @@ public class OnboardingStep extends CucumberQuarkusTest {
     validatableResponse = authenticatedRequest(tenantId).basePath("")
             .pathParam("productId", productId)
             .get("/product-http-contract/expiration/{productId}").then();
+  }
+
+  @Then("the product-ms calls of tenant {string} were sent to host {string}")
+  public void verifyProductRouting(String tenant, String host) throws JsonProcessingException {
+    String exchanges = given().baseUri(MOCK_SERVER_URL).port(1080).basePath("")
+            .contentType(MediaType.APPLICATION_JSON).body(PRODUCT_REQUEST_MATCHER)
+            .put("/mockserver/retrieve?type=REQUEST_RESPONSES")
+            .then().statusCode(200).extract().asString();
+    JsonNode recorded = objectMapper.readTree(exchanges);
+    assertFalse(recorded.isEmpty(), "product-ms was not called");
+    for (JsonNode exchange : recorded) {
+      JsonNode headers = exchange.path("httpRequest").path("headers");
+      assertEquals(tenant, firstHeader(headers, "X-Tenant-Id"));
+      assertEquals(host, firstHeader(headers, "Host"));
+    }
   }
 
   @Then("the product expiration is {int} days")
@@ -561,6 +628,16 @@ public class OnboardingStep extends CucumberQuarkusTest {
     user.setRole(PartyRole.MANAGER);
     onboarding.setUsers(List.of(user));
 
+    return onboarding;
+  }
+
+  private static Onboarding createTenantIsolationOnboarding(String id, String tenantId) {
+    Onboarding onboarding = createDummyOnboarding();
+    onboarding.setId(id);
+    onboarding.setTenantId(tenantId);
+    onboarding.setProductId(ISOLATION_PRODUCT_ID);
+    onboarding.getInstitution().setTaxCode("ISOLATION-" + tenantId);
+    onboarding.getBilling().setRecipientCode("RC-" + tenantId);
     return onboarding;
   }
 

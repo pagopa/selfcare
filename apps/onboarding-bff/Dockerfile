@@ -20,11 +20,11 @@ RUN echo "<settings>\n" \
     "</settings>\n" > settings.xml
 
 ARG REPO_SELFCARE
-ARG REPO_USERNAME
-ARG REPO_PASSWORD
 
-RUN mvn --global-settings settings.xml -f apps/onboarding-bff/pom.xml -pl app -am \
-    -DrepositoryId=${REPO_SELFCARE} -DrepoLogin=${REPO_USERNAME} -DrepoPwd=${REPO_PASSWORD} \
+# Credentials come from BuildKit secrets so they do not invalidate this layer's cache
+RUN --mount=type=secret,id=repo_username --mount=type=secret,id=repo_password \
+    mvn --global-settings settings.xml -f apps/onboarding-bff/pom.xml -pl app -am \
+    -DrepositoryId=${REPO_SELFCARE} -DrepoLogin="$(cat /run/secrets/repo_username)" -DrepoPwd="$(cat /run/secrets/repo_password)" \
     clean package -DskipTests
 
 FROM openjdk:17-jdk@sha256:528707081fdb9562eb819128a9f85ae7fe000e2fbaeaf9f87662e7b3f38cb7d8 AS runtime

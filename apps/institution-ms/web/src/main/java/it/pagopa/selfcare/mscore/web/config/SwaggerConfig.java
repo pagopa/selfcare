@@ -174,9 +174,10 @@ public class SwaggerConfig {
                         Optional.ofNullable(responses.get("500"))
                                 .ifPresent(r -> r.description("Internal Server Error").content(problemContent));
 
-                        // Sort tags
-                        //Optional.ofNullable(operation.getTags())
-                        //        .ifPresent(Collections::sort);
+                        // Sort tags, so that the domain tag (e.g. Delegation, Institution) comes first: clients generated
+                        // with useTags group each operation under its first tag
+                        Optional.ofNullable(operation.getTags())
+                                .ifPresent(Collections::sort);
 
                         // Remove required flag from request body to align with spring boot 2 generated openapi
                         Optional.ofNullable(operation.getRequestBody())

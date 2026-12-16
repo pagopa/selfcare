@@ -17,6 +17,7 @@ import it.pagopa.selfcare.mscore.exception.ResourceNotFoundException;
 import it.pagopa.selfcare.mscore.model.institution.*;
 import it.pagopa.selfcare.mscore.model.onboarding.VerifyOnboardingFilters;
 import it.pagopa.selfcare.onboarding.common.InstitutionType;
+import org.bson.Document;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -56,6 +57,9 @@ class InstitutionConnectorImplTest {
 
     @Mock
     TenantAwareEntityWriter entityWriter;
+
+    @Mock
+    InstitutionIdSeqGenerator idSeqGenerator;
 
     @Spy
     InstitutionEntityMapper institutionMapper = new InstitutionEntityMapperImpl();
@@ -220,6 +224,7 @@ class InstitutionConnectorImplTest {
         institution.setZipCode("zipCpde");
         institution.setRea("rea");
         institution.setGeographicTaxonomies(geographicTaxonomies);
+        institution.setIdSeq(42);
 
         return institution;
     }
@@ -266,11 +271,13 @@ class InstitutionConnectorImplTest {
                 eq(InstitutionEntity.class),
                 any());
         Assertions.assertEquals("AR", entityCaptor.getValue().getTenantId());
+        Assertions.assertEquals(42, entityCaptor.getValue().getIdSeq());
         Assertions.assertEquals(institution.getId(), response.getId());
         Assertions.assertEquals(institution.getExternalId(), response.getExternalId());
         Assertions.assertEquals(institution.getParentDescription(), response.getParentDescription());
         Assertions.assertEquals(institution.getRea(), response.getRea());
         Assertions.assertEquals(institution.getZipCode(), response.getZipCode());
+        Assertions.assertEquals(42, response.getIdSeq());
         Assertions.assertEquals(institution.getOnboarding().size(), response.getOnboarding().size());
 
         Onboarding responseOnboarding = institution.getOnboarding().get(0);
@@ -324,6 +331,67 @@ class InstitutionConnectorImplTest {
 
         verify(entityWriter, times(1))
                 .replace(anyString(), any(InstitutionEntity.class), eq(InstitutionEntity.class), any());
+    }
+
+    @Test
+    void saveAssignsIdSeqToNewInstitutionWhenEnabled() {
+        Institution institution = dummyInstitution();
+        institution.setIdSeq(null);
+        when(idSeqGenerator.isEnabled()).thenReturn(true);
+        when(institutionRepository.exists(any(Query.class), eq(InstitutionEntity.class))).thenReturn(false);
+        doAnswer(invocation -> {
+            invocation.<InstitutionEntity>getArgument(0).setIdSeq(43);
+            return null;
+        }).when(idSeqGenerator).assignNext(any(InstitutionEntity.class));
+        when(entityWriter.replace(anyString(), any(InstitutionEntity.class), eq(InstitutionEntity.class), any()))
+                .thenAnswer(assignTenantAndReturn());
+
+        Institution response = institutionConnectorImpl.save(institution);
+
+        assertEquals(43, response.getIdSeq());
+        verify(institutionRepository).exists(queryArgumentCaptor.capture(), eq(InstitutionEntity.class));
+        assertEquals(institution.getId(), queryArgumentCaptor.getValue().getQueryObject().getString("id"));
+    }
+
+    @Test
+    void saveDoesNotAssignIdSeqWhenDisabled() {
+        Institution institution = dummyInstitution();
+        institution.setIdSeq(null);
+        when(entityWriter.replace(anyString(), any(InstitutionEntity.class), eq(InstitutionEntity.class), any()))
+                .thenAnswer(assignTenantAndReturn());
+
+        Institution response = institutionConnectorImpl.save(institution);
+
+        assertNull(response.getIdSeq());
+        verify(idSeqGenerator, never()).assignNext(any());
+        verify(institutionRepository, never()).exists(any(Query.class), any());
+    }
+
+    @Test
+    void saveDoesNotOverwriteAnExistingIdSeq() {
+        when(idSeqGenerator.isEnabled()).thenReturn(true);
+        when(entityWriter.replace(anyString(), any(InstitutionEntity.class), eq(InstitutionEntity.class), any()))
+                .thenAnswer(assignTenantAndReturn());
+
+        Institution response = institutionConnectorImpl.save(dummyInstitution());
+
+        assertEquals(42, response.getIdSeq());
+        verify(idSeqGenerator, never()).assignNext(any());
+    }
+
+    @Test
+    void saveDoesNotAssignIdSeqToAnExistingInstitution() {
+        Institution institution = dummyInstitution();
+        institution.setIdSeq(null);
+        when(idSeqGenerator.isEnabled()).thenReturn(true);
+        when(institutionRepository.exists(any(Query.class), eq(InstitutionEntity.class))).thenReturn(true);
+        when(entityWriter.replace(anyString(), any(InstitutionEntity.class), eq(InstitutionEntity.class), any()))
+                .thenAnswer(assignTenantAndReturn());
+
+        Institution response = institutionConnectorImpl.save(institution);
+
+        assertNull(response.getIdSeq());
+        verify(idSeqGenerator, never()).assignNext(any());
     }
 
     @Test
@@ -394,6 +462,26 @@ class InstitutionConnectorImplTest {
         geographicTaxonomies.add(geographicTaxonomies1);
         Institution response = institutionConnectorImpl.findAndUpdate("institutionId", geographicTaxonomies, new InstitutionUpdate());
         assertNotNull(response);
+    }
+
+    @Test
+    void findAndUpdateDoesNotChangeIdSeq() {
+        InstitutionEntity institutionEntity = new InstitutionEntity();
+        institutionEntity.setId("institutionId");
+        institutionEntity.setIdSeq(42);
+        when(institutionRepository.findAndModify(any(), any(), any(), any())).thenReturn(institutionEntity);
+        InstitutionUpdate institutionUpdate = new InstitutionUpdate();
+        institutionUpdate.setDescription("description");
+        institutionUpdate.setDigitalAddress("digitalAddress");
+        institutionUpdate.setDelegation(true);
+
+        Institution response = institutionConnectorImpl.findAndUpdate("institutionId", null, institutionUpdate);
+
+        verify(institutionRepository).findAndModify(any(), updateArgumentCaptor.capture(), any(), eq(InstitutionEntity.class));
+        Document setFields = (Document) updateArgumentCaptor.getValue().getUpdateObject().get("$set");
+        assertEquals("description", setFields.get(InstitutionEntity.Fields.description.name()));
+        assertFalse(setFields.containsKey(InstitutionEntity.Fields.idSeq.name()));
+        assertEquals(42, response.getIdSeq());
     }
 
     /**

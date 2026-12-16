@@ -8,6 +8,8 @@ sleep 5
 # Containers
 az storage container create --name sc-d-documents-blob --connection-string "$CONN" >/dev/null
 az storage container create --name sc-d-usrattach-blob --connection-string "$CONN" >/dev/null
+az storage container create --name sc-d-pnpg-documents-blob --connection-string "$CONN" >/dev/null
+az storage container create --name sc-d-pnpg-usrattach-blob --connection-string "$CONN" >/dev/null
 az storage container create --name products --connection-string "$CONN" >/dev/null
 
 # Contract templates (html/pdf) used by scenarios
@@ -25,6 +27,14 @@ for onboarding in curr-root-onb curr-update-completed-onb curr-failed-root-onb c
 done
 az storage blob upload --container-name sc-d-documents-blob --file /workspace/pdf/test.pdf \
   --name "parties/docs/curr-failed-update-onb/signed_contratto_fallito.pdf" --overwrite true --connection-string "$CONN" >/dev/null
+
+# Multitenant isolation fixtures: same onboarding id, different file per tenant container.
+az storage blob upload --container-name sc-d-documents-blob --file /workspace/pdf/test.pdf \
+  --name "parties/docs/shared-onb/signed_ar.pdf" --overwrite true --connection-string "$CONN" >/dev/null
+az storage blob upload --container-name sc-d-pnpg-documents-blob --file /workspace/pdf/test.pdf \
+  --name "parties/docs/shared-onb/signed_pnpg.pdf" --overwrite true --connection-string "$CONN" >/dev/null
+az storage blob upload --container-name sc-d-pnpg-documents-blob --file /workspace/pdf/test.pdf \
+  --name "parties/docs/pnpg-only-onb/signed_pnpg_only.pdf" --overwrite true --connection-string "$CONN" >/dev/null
 
 # Product definition used by document-ms
 az storage blob upload --container-name products --file /workspace/products/product.json --name products.json --overwrite true --connection-string "$CONN" >/dev/null

@@ -22,7 +22,7 @@ public class DelegationRequestFromTaxcode {
     @NotBlank
     private String productId;
     @NotNull
-    private DelegationTypeResource type;
+    private DelegationCreationTypeResource type;
     private String fromSubunitCode;
     private String toSubunitCode;
 

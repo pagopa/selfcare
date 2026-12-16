@@ -41,6 +41,7 @@ public enum CustomError {
     MISSING_QUERY_PARAMETER("0045", "At least one query parameter between [userId, institutionId] must be passed"),
     RELATIONSHIP_NOT_FOUND("0008", "Relationship not found for Institution %s, User %s and Role %s"),
     CREATE_DELEGATION_CONFLICT("0041", "Delegation with parameters [from, to, productId, type] already exists"),
+    CREATE_DELEGATION_ANOTHER_DELEGATE_CONFLICT("0048", "An active delegation with parameters [from, productId, type] already exists towards another institution"),
     INSTITUTION_NOT_FOUND_IN_REGISTRY("0042", "NOT_FOUND_IN_REGISTRY"),
     ROLE_NOT_FOUND("0000", "ROLE_NOT_FOUND"),
     ROLE_IS_NULL("0000", "ROLE_IS_NULL - Role is required if productRole is present"),

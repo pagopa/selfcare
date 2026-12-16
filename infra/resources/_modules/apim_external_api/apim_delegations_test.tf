@@ -29,7 +29,7 @@ locals {
     }
     components = {
       schemas = {
-        for name in ["DelegationRequest", "DelegationResponse", "Problem", "InvalidParam"] :
+        for name in ["DelegationRequest", "DelegationCreationResponse", "DelegationResponse", "Problem", "InvalidParam"] :
         name => local.delegations_test_source.components.schemas[name]
       }
       securitySchemes = {

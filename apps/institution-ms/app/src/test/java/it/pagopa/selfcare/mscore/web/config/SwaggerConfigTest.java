@@ -1,5 +1,6 @@
 package it.pagopa.selfcare.mscore.web.config;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import it.pagopa.selfcare.mscore.connector.azure_storage.AzureBlobClient;
 import it.pagopa.selfcare.mscore.connector.rest.UserRegistryConnectorImpl;
@@ -22,9 +23,12 @@ import org.springframework.web.context.WebApplicationContext;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
@@ -85,11 +89,22 @@ class SwaggerConfigTest {
                     assertFalse(content.isBlank());
                     assertFalse(content.contains("${"), "Generated swagger contains placeholders");
                     Object swagger = objectMapper.readValue(result.getResponse().getContentAsString(), Object.class);
+                    checkOperationTagsAreSorted(content);
                     String formatted = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(swagger);
                     Path basePath = Paths.get("src/main/docs/");
                     Files.createDirectories(basePath);
                     Files.write(basePath.resolve("openapi.json"), formatted.getBytes());
                 });
+    }
+
+    private void checkOperationTagsAreSorted(String content) throws Exception {
+        final JsonNode paths = objectMapper.readTree(content).path("paths");
+        paths.fields().forEachRemaining(path -> path.getValue().fields().forEachRemaining(operation -> {
+            final List<String> tags = new ArrayList<>();
+            operation.getValue().path("tags").forEach(tag -> tags.add(tag.asText()));
+            assertEquals(tags.stream().sorted().toList(), tags,
+                    "Tags of " + operation.getKey() + " " + path.getKey() + " are not sorted");
+        }));
     }
 
     private static void checkPlaceholders(String content) {

@@ -22,11 +22,11 @@ class TenantNotificationConfigTest {
     assertTrue(config.current().mailEnabled());
     assertTrue(config.current().usersEnabled());
     assertTrue(config.current().webhookEnabled());
-    assertEquals("selfcare_user_activated", config.current().templates().get("activated"));
+    assertEquals("selfcare_user-activated_v1", config.current().templates().get("activated"));
     context.setTenantId("PNPG");
     assertFalse(config.current().usersEnabled());
     assertFalse(config.current().webhookEnabled());
-    assertEquals("selfcare_pnpg_user_activated", config.current().templates().get("activated"));
+    assertEquals("selfcare_pnpg-user-activated_v1", config.current().templates().get("activated"));
     assertNotEquals(config.forTenant("AR").apiKey(), config.current().apiKey());
     assertEquals("TenantNotificationSettings[REDACTED]", config.current().toString());
   }

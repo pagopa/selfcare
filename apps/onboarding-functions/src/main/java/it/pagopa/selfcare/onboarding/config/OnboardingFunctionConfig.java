@@ -8,7 +8,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import io.quarkus.runtime.StartupEvent;
 import io.vertx.core.json.jackson.DatabindCodec;
 import it.pagopa.selfcare.onboarding.crypto.*;
-import it.pagopa.selfcare.onboarding.repository.OnboardingRepository;
+import it.pagopa.selfcare.tenant.TenantRegistry;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import jakarta.enterprise.inject.Produces;
@@ -26,8 +26,11 @@ public class OnboardingFunctionConfig {
     public static final String SIGNATURE_SOURCE_NAMIRIAL = "namirial";
     public static final String SIGNATURE_SOURCE_DISABLED = "disabled";
 
-    void onStart(@Observes StartupEvent ev, OnboardingRepository repository) {
-        log.info(String.format("Database %s is starting...", repository.mongoDatabase().getName()));
+    void onStart(@Observes StartupEvent ev, TenantRegistry tenantRegistry) {
+        // Mongo is resolved per execution tenant: there is no single database outside a tenant scope.
+        tenantRegistry.supportedTenantIds().forEach(tenant ->
+                log.info("Tenant {} uses database {}", tenant,
+                        tenantRegistry.resolve(tenant).mongo().database()));
         log.info("Onboarding Functions application startup");
     }
 

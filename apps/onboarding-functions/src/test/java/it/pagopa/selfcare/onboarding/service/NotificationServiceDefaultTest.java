@@ -11,6 +11,7 @@ import it.pagopa.selfcare.onboarding.common.OnboardingStatus;
 import it.pagopa.selfcare.onboarding.common.WorkflowType;
 import it.pagopa.selfcare.onboarding.config.MailTemplatePathConfig;
 import it.pagopa.selfcare.onboarding.config.MailTemplatePlaceholdersConfig;
+import it.pagopa.selfcare.onboarding.config.TenantMailSettings;
 import it.pagopa.selfcare.onboarding.dto.SendMailInput;
 import it.pagopa.selfcare.onboarding.entity.*;
 import it.pagopa.selfcare.onboarding.service.impl.NotificationServiceImpl;
@@ -59,8 +60,11 @@ class NotificationServiceDefaultTest {
         mailer = mock(Mailer.class);
         azureBlobClient = mock(AzureBlobClient.class);
         when(contractBlobClientProvider.forCurrentTenant()).thenReturn(azureBlobClient);
-        this.notificationService = new NotificationServiceImpl(templatePlaceholdersConfig, templatePathConfig,
-                contractBlobClientProvider, objectMapper, mailer, contractService, notificationAdminMail, "senderMail", false, "destinationMailTestAddress", true);
+        TenantMailSettings mailSettings = mock(TenantMailSettings.class);
+        when(mailSettings.current()).thenReturn(new TenantMailSettings.MailSettings(
+                mailer, "senderMail", notificationAdminMail, true, false, false, templatePathConfig, templatePlaceholdersConfig));
+        this.notificationService = new NotificationServiceImpl(mailSettings,
+                contractBlobClientProvider, objectMapper, contractService, false, "destinationMailTestAddress");
     }
 
     @Test
@@ -239,6 +243,45 @@ class NotificationServiceDefaultTest {
 
         Mail capturedMail = mailArgumentCaptor.getValue();
         assertEquals(destination, capturedMail.getTo().get(0));
+    }
+
+    @Test
+    void sendTspConfirmationCompletedEmailUsesDefaultTemplate() {
+        final String mailTemplate = "{\"subject\":\"example\",\"body\":\"example\"}";
+        final String defaultTemplatePath = "templates/tsp/default-completed.html";
+        final String destination = "test@test.it";
+
+        EmailTemplateConfig emailTemplate = new EmailTemplateConfig();
+        emailTemplate.setPath(defaultTemplatePath);
+        emailTemplate.setInstitutionType(org.openapi.quarkus.product_json.model.InstitutionType.DEFAULT);
+        emailTemplate.setType(org.openapi.quarkus.product_json.model.WorkflowType.CONFIRMATION);
+        emailTemplate.setStatus(org.openapi.quarkus.product_json.model.OnboardingStatus.COMPLETED);
+        ProductResponse product = new ProductResponse();
+        product.setTitle("productName");
+        product.setProductId("prod-rtp");
+        product.setEmailTemplates(List.of(emailTemplate));
+
+        final File file = new File(Objects.requireNonNull(getClass().getClassLoader().getResource("application.properties")).getFile());
+        when(contractService.getLogoFile()).thenReturn(Optional.of(file));
+        when(azureBlobClient.getFileAsText(defaultTemplatePath)).thenReturn(mailTemplate);
+        Mockito.doNothing().when(mailer).send(any());
+
+        Institution institution = new Institution();
+        institution.setInstitutionType(InstitutionType.TSP);
+        institution.setDescription("TSP institution");
+        Onboarding onboarding = new Onboarding();
+        onboarding.setProductId("prod-rtp");
+        onboarding.setInstitution(institution);
+        onboarding.setWorkflowType(WorkflowType.CONFIRMATION);
+        OnboardingWorkflow onboardingWorkflow =
+                new OnboardingWorkflowInstitution(onboarding, OnboardingWorkflowType.INSTITUTION.name());
+
+        notificationService.sendCompletedEmail(List.of(destination), product, onboardingWorkflow);
+
+        Mockito.verify(azureBlobClient).getFileAsText(defaultTemplatePath);
+        ArgumentCaptor<Mail> mailArgumentCaptor = ArgumentCaptor.forClass(Mail.class);
+        Mockito.verify(mailer).send(mailArgumentCaptor.capture());
+        assertEquals(destination, mailArgumentCaptor.getValue().getTo().get(0));
     }
 
     @Test

@@ -104,7 +104,8 @@ The default Quarkus Mongo client is disabled (`quarkus.mongodb.active=false`): `
 
 - Every business request must carry a valid `X-Tenant-Id`; SPID tokens must also have a matching `tenant_id` claim (`JwtTenantValidationFilter` from `selfcare-sdk-security`, indexed via `quarkus.index-dependency`).
 - Mongo database, JWT key, signature provider and storage accounts are resolved per tenant from the registry; documents carry a `tenantId` discriminator.
-- Only AR is configured. The implementation plan, gap analysis and pending stories (SELC-DMS-07 infra, 09 migration/strict mode, 10 E2E, 11 PNPG) are in [DocumentMs_implementation.md](../specs/MULTITENANT/Step_2/DocumentMs_implementation.md).
+- Readiness verification (SELC-9901): there is no silent fallback to a default tenant while `TENANT_ENFORCEMENT_ENABLED=true` (missing/unknown/duplicated header → 400; header different from the token `tenant_id` claim, or SPID token without claim and header different from the SDK default → 401). Mongo routing (`database` per tenant), storage bindings (`contracts`, `user-attachments`) and the `tenantId` filter are all resolved from the request tenant; with `SELFCARE_TENANT_STRICT_DATA_ISOLATION=true` records without `tenantId` or stamped with another tenant are invisible and not writable. Open point: while strict mode is off, legacy records without `tenantId` stay visible, but only inside the tenant's own database.
+- Only AR is configured in the main registry. The implementation plan, gap analysis and pending stories (SELC-DMS-07 infra, 09 migration/strict mode, 10 E2E, 11 PNPG) are in [DocumentMs_implementation.md](../specs/MULTITENANT/Step_2/DocumentMs_implementation.md).
 - See [multitenancy.md](../multitenancy.md), [Step 2 architecture](../specs/MULTITENANT/Step_2/ARCHITECTURE.md), [Storage identification](../specs/MULTITENANT/Step_2/Storage_identification.md), [Database identification](../specs/MULTITENANT/Step_2/Database_identification.md), [JWT key resolution](../specs/MULTITENANT/Step_2/JWT_Key_Resolution.md).
 
 ## Build, run and test
@@ -117,7 +118,7 @@ mvn --projects :document-ms --also-make test -Dtest=CucumberSuiteTest -Dsurefire
 ```
 
 - Unit tests under `src/test/java` (`@QuarkusTest`, `%test` profile disables tenant enforcement and eager storage init).
-- Cucumber: `integrationTest/CucumberSuiteTest` (excluded from Surefire by default), features `available_documents`, `current_signed_contract`, `document_content`, `document_endpoints_validation`, `document_signature`, `health`; stack in `src/test/resources/docker-compose.yml` (Mongo, Azurite). Needs Docker.
+- Cucumber: `integrationTest/CucumberSuiteTest` (excluded from Surefire by default), features `available_documents`, `current_signed_contract`, `document_content`, `document_endpoints_validation`, `document_signature`, `health`, `tenant_isolation`. The suite runs with enforcement and strict isolation on and an AR+PNPG registry (databases `selcDocument`/`selcDocumentPnpg`, distinct Azurite containers) defined in `IntegrationProfile`; `TenantSteps` builds tokens with arbitrary `tenant_id` claim and `X-Tenant-Id` header to cover mismatched token/tenant cases; stack in `src/test/resources/docker-compose.yml` (Mongo, Azurite). Needs Docker.
 - See [testing.md](../testing.md).
 
 ## Deployment

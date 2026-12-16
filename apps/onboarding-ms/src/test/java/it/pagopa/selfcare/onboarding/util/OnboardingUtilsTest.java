@@ -174,6 +174,35 @@ class OnboardingUtilsTest {
         assertNull(request.request.getTemplateVersion());
     }
 
+    @Test
+    void buildUploadSignedContractRequest_selectsTspContractTemplate() {
+        Onboarding onboarding = new Onboarding();
+        onboarding.setId("onboarding-id");
+        onboarding.setInstitution(new it.pagopa.selfcare.onboarding.entity.Institution());
+        onboarding.getInstitution().setInstitutionType(it.pagopa.selfcare.onboarding.common.InstitutionType.TSP);
+        ProductResponse product = new ProductResponse().productId("prod-rtp").title("RTP");
+        ContractTemplateConfig defaultContract = new ContractTemplateConfig()
+                .contractType(ContractType.CONTRACT)
+                .institutionType(org.openapi.quarkus.product_json.model.InstitutionType.DEFAULT)
+                .path("default/path")
+                .version("1");
+        ContractTemplateConfig tspContract = new ContractTemplateConfig()
+                .contractType(ContractType.CONTRACT)
+                .institutionType(org.openapi.quarkus.product_json.model.InstitutionType.TSP)
+                .path("tsp/path")
+                .version("2");
+        product.setContracts(java.util.List.of(defaultContract, tspContract));
+        FormItem formItem = FormItem.builder().file(new File("signed.pdf")).fileName("signed.pdf").build();
+
+        DocumentContentControllerApi.UploadSignedContractMultipartForm request = onboardingUtils
+                .buildUploadSignedContractRequest(onboarding, false, formItem, product,
+                        DocumentType.INSTITUTION, Collections.emptyList(), 1)
+                .await().indefinitely();
+
+        assertEquals("tsp/path", request.request.getTemplatePath());
+        assertEquals("2", request.request.getTemplateVersion());
+    }
+
     @ParameterizedTest
     @EnumSource(value = OnboardingStatus.class, names = {"TOBEVALIDATED", "PENDING_IN_REVIEW"})
     void buildUploadSignedContractRequest_requiresProductBeforeBuildingRequest(OnboardingStatus status) {

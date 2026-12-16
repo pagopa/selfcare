@@ -11,6 +11,7 @@ import com.microsoft.durabletask.azurefunctions.DurableActivityTrigger;
 import com.microsoft.durabletask.azurefunctions.DurableClientContext;
 import com.microsoft.durabletask.azurefunctions.DurableClientInput;
 import com.microsoft.durabletask.azurefunctions.DurableOrchestrationTrigger;
+import it.pagopa.selfcare.onboarding.dto.EntityFilter;
 import it.pagopa.selfcare.onboarding.dto.NotificationCountResult;
 import it.pagopa.selfcare.onboarding.dto.ResendNotificationsFilters;
 import it.pagopa.selfcare.onboarding.context.TenantContext;
@@ -286,6 +287,13 @@ public class NotificationFunctions {
         .build();
     }
 
+    try {
+      filters.setTenantId(TenantContext.resolve(TenantContext.tenantHeader(request)));
+    } catch (IllegalArgumentException exception) {
+      context.getLogger().warning("Rejected resend notifications with invalid tenant");
+      return request.createResponseBuilder(HttpStatus.BAD_REQUEST).body("Invalid tenant context").build();
+    }
+
     String filtersInJson = objectMapper.writeValueAsString(filters);
     try (DurableTaskClient client = durableContext.getClient()) {
       String instanceId = client.scheduleNewOrchestrationInstance("NotificationsSender", filtersInJson);
@@ -354,7 +362,10 @@ public class NotificationFunctions {
      * returns the same filters received as input by incrementing the page by one to fetch on next iteration the next page of onboardings.
      * Otherwise, it returns null.
      */
-    ResendNotificationsFilters nextFilters = notificationEventResenderService.resendNotifications(filters, context);
+    ResendNotificationsFilters nextFilters;
+    try (TenantContext.Scope ignored = TenantContext.open(filters.getTenantId())) {
+      nextFilters = notificationEventResenderService.resendNotifications(filters, context);
+    }
 
     context.getLogger().info(() -> "Resend notifications activity completed, nextFilter = " + nextFilters);
     return Objects.nonNull(nextFilters) ? objectMapper.writeValueAsString(nextFilters) : null;
@@ -362,8 +373,10 @@ public class NotificationFunctions {
 
   @FunctionName(SEND_MAIL_DELETE_ACTIVITY)
   public void sendMailCompletion(
-          @DurableActivityTrigger(name = "onboardingString") String onboardingId,
-          final ExecutionContext context) {
+          @DurableActivityTrigger(name = "onboardingString") String filtersString,
+          final ExecutionContext context) throws JsonProcessingException {
+    EntityFilter entityFilter = objectMapper.readValue(filtersString, EntityFilter.class);
+    String onboardingId = entityFilter.getValue();
     telemetryService.trackFunction(
             SEND_MAIL_DELETE_ACTIVITY,
             String.format(
@@ -372,7 +385,9 @@ public class NotificationFunctions {
                     onboardingId),
             SeverityLevel.Information,
             Map.of(ONBOARDING_ID, onboardingId));
-    completionService.sendDeletedEmail(onboardingId);
+    try (TenantContext.Scope ignored = TenantContext.open(entityFilter.getTenantId())) {
+      completionService.sendDeletedEmail(onboardingId);
+    }
   }
 
 }

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import it.pagopa.selfcare.mscore.constant.DelegationType;
 import it.pagopa.selfcare.mscore.core.DelegationService;
+import it.pagopa.selfcare.mscore.core.InstitutionService;
 import it.pagopa.selfcare.mscore.model.delegation.Delegation;
 import it.pagopa.selfcare.mscore.model.delegation.DelegationCount;
 import it.pagopa.selfcare.mscore.model.delegation.DelegationInstitution;
@@ -31,7 +32,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
@@ -56,6 +56,9 @@ class DelegationControllerTest {
 
     @Mock
     private DelegationService delegationService;
+
+    @Mock
+    private InstitutionService institutionService;
 
     private final InstitutionUpdateMapper institutionUpdateMapper = new InstitutionUpdateMapperImpl();
     private final OnboardingResourceMapper onboardingResourceMapper = new OnboardingResourceMapperImpl(institutionUpdateMapper);
@@ -93,12 +96,13 @@ class DelegationControllerTest {
      * Method under test: {@link DelegationController#createDelegation(DelegationRequest)}
      */
     @ParameterizedTest
-    @EnumSource(value = DelegationTypeResource.class)
-    void testCreateDelegation(DelegationTypeResource delegationType) throws Exception {
+    @EnumSource(value = DelegationCreationTypeResource.class)
+    void testCreateDelegation(DelegationCreationTypeResource delegationType) throws Exception {
 
         Delegation delegation = new Delegation();
         delegation.setId("id");
         delegation.setFrom("from");
+        delegation.setType(DelegationType.valueOf(delegationType.name()));
         when(delegationService.createDelegation(any())).thenReturn(delegation);
 
         DelegationRequest delegationRequest = new DelegationRequest();
@@ -120,7 +124,7 @@ class DelegationControllerTest {
                 .andExpect(MockMvcResultMatchers.content().contentType("application/json"))
                 .andReturn();
 
-        DelegationResponse response = objectMapper.readValue(
+        DelegationCreationResponse response = objectMapper.readValue(
                 result.getResponse().getContentAsString(),
                 new TypeReference<>() {
                 });
@@ -128,43 +132,10 @@ class DelegationControllerTest {
         assertNotNull(response);
         assertNotNull(response.getId());
         assertEquals(delegation.getId(), response.getId());
+        assertEquals(delegationType, response.getType());
         ArgumentCaptor<Delegation> delegationCaptor = ArgumentCaptor.forClass(Delegation.class);
         verify(delegationService).createDelegation(delegationCaptor.capture());
         assertEquals(DelegationType.valueOf(delegationType.name()), delegationCaptor.getValue().getType());
-    }
-
-    @Test
-    void testCreateDelegationWithTypeNotExposedByTheApi() throws Exception {
-        String delegationBody = """
-                {
-                  "from": "111111",
-                  "to": "2222222",
-                  "institutionFromName": "Test name",
-                  "institutionToName": "Test to name",
-                  "productId": "productId",
-                  "type": "MEMBERSHIP"
-                }
-                """;
-        String delegationFromTaxCodeBody = """
-                {
-                  "fromTaxCode": "111111",
-                  "toTaxCode": "2222222",
-                  "institutionFromName": "Test name",
-                  "institutionToName": "Test to name",
-                  "productId": "productId",
-                  "type": "MEMBERSHIP"
-                }
-                """;
-        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(delegationController).build();
-        mockMvc.perform(MockMvcRequestBuilders.post("/delegations")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(delegationBody))
-                .andExpect(MockMvcResultMatchers.status().isBadRequest());
-        mockMvc.perform(MockMvcRequestBuilders.post("/delegations/from-taxcode")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(delegationFromTaxCodeBody))
-                .andExpect(MockMvcResultMatchers.status().isBadRequest());
-        verifyNoInteractions(delegationService);
     }
 
     @ParameterizedTest
@@ -175,7 +146,6 @@ class DelegationControllerTest {
         final DelegationInstitution delegationInstitution = new DelegationInstitution();
         delegationInstitution.setDelegationType(type);
 
-        assertThrows(IllegalArgumentException.class, () -> delegationResourceMapper.toDelegationResponse(delegation));
         assertThrows(IllegalArgumentException.class, () -> delegationResourceMapper.toDelegationResponseGet(delegation));
         assertThrows(IllegalArgumentException.class,
                 () -> delegationResourceMapper.toDelegationInstitutionResponse(delegationInstitution, "productId"));
@@ -195,7 +165,7 @@ class DelegationControllerTest {
         delegationRequest.setInstitutionFromName("Test name");
         delegationRequest.setInstitutionToName("Test to name");
         delegationRequest.setProductId("productId");
-        delegationRequest.setType(DelegationTypeResource.PT);
+        delegationRequest.setType(DelegationCreationTypeResource.PT);
         delegationRequest.setInstitutionFromRootName("parent description");
         String content = (new ObjectMapper()).writeValueAsString(delegationRequest);
         MockHttpServletRequestBuilder requestBuilder = MockMvcRequestBuilders
@@ -209,7 +179,7 @@ class DelegationControllerTest {
                 .andExpect(MockMvcResultMatchers.content().contentType("application/json"))
                 .andReturn();
 
-        DelegationResponse response = objectMapper.readValue(
+        DelegationCreationResponse response = objectMapper.readValue(
                 result.getResponse().getContentAsString(),
                 new TypeReference<>() {
                 });
@@ -365,13 +335,15 @@ class DelegationControllerTest {
     /**
      * Method under test: {@link DelegationController#createDelegationFromInstitutionsTaxCode(DelegationRequestFromTaxcode)}
      */
-    @Test
-    void testCreateDelegationUsingTaxCode() throws Exception {
+    @ParameterizedTest
+    @EnumSource(value = DelegationCreationTypeResource.class)
+    void testCreateDelegationUsingTaxCode(DelegationCreationTypeResource delegationType) throws Exception {
 
         Delegation delegation = new Delegation();
         delegation.setId("id");
         delegation.setTo("to");
         delegation.setFrom("from");
+        delegation.setType(DelegationType.valueOf(delegationType.name()));
         when(delegationService.createDelegationFromInstitutionsTaxCode(any())).thenReturn(delegation);
 
         DelegationRequestFromTaxcode delegationRequest = new DelegationRequestFromTaxcode();
@@ -380,7 +352,7 @@ class DelegationControllerTest {
         delegationRequest.setInstitutionFromName("Test name");
         delegationRequest.setInstitutionToName("Test to name");
         delegationRequest.setProductId("productId");
-        delegationRequest.setType(DelegationTypeResource.PT);
+        delegationRequest.setType(delegationType);
         String content = (new ObjectMapper()).writeValueAsString(delegationRequest);
         MockHttpServletRequestBuilder requestBuilder = MockMvcRequestBuilders
                 .post("/delegations/from-taxcode")
@@ -396,7 +368,7 @@ class DelegationControllerTest {
 
 
 
-        DelegationResponse response = objectMapper.readValue(
+        DelegationCreationResponse response = objectMapper.readValue(
                 result.getResponse().getContentAsString(),
                 new TypeReference<>() {
                 });
@@ -404,6 +376,10 @@ class DelegationControllerTest {
         assertNotNull(response);
         assertNotNull(response.getId());
         assertEquals(delegation.getId(), response.getId());
+        assertEquals(delegationType, response.getType());
+        ArgumentCaptor<Delegation> delegationCaptor = ArgumentCaptor.forClass(Delegation.class);
+        verify(delegationService).createDelegationFromInstitutionsTaxCode(delegationCaptor.capture());
+        assertEquals(DelegationType.valueOf(delegationType.name()), delegationCaptor.getValue().getType());
     }
 
     @Test
@@ -446,6 +422,10 @@ class DelegationControllerTest {
         delInstWithOnboarding.setInstitution(instWithOnboarding);
 
         when(delegationService.getDelegators(anyString(), anyString(), any(), anyLong(), anyInt())).thenReturn(List.of(delInst, delInstWithOnboarding));
+        doAnswer(invocation -> {
+            instWithOnboarding.setDelegation(true);
+            return null;
+        }).when(institutionService).computeDelegationFlag(List.of(inst, instWithOnboarding));
         MockHttpServletRequestBuilder requestBuilder = MockMvcRequestBuilders
                 .get("/delegations/delegators/institutionId?productId=prod-test&type=EA&cursor=123&size=10");
         MvcResult result =  MockMvcBuilders.standaloneSetup(delegationController)
@@ -472,6 +452,8 @@ class DelegationControllerTest {
         assertEquals("PA", response.get(1).getInstitution().getInstitutionType());
         assertEquals("origin-2", response.get(1).getInstitution().getOrigin());
         assertEquals("origin-id-2", response.get(1).getInstitution().getOriginId());
+        assertFalse(response.get(0).getInstitution().isDelegation());
+        assertTrue(response.get(1).getInstitution().isDelegation());
     }
 
     @Test
@@ -525,6 +507,7 @@ class DelegationControllerTest {
         final List<DelegationInstitutionResponse> response = objectMapper.readValue(result.getResponse().getContentAsString(), new TypeReference<>() {});
         assertEquals(2, response.size());
         verify(delegationService).getDelegates("institutionId", "prod-test-x", DelegationType.EA, 123L, 10);
+        verify(institutionService).computeDelegationFlag(List.of(inst, instWithOnboarding));
 
         assertEquals(0L, response.get(0).getId());
         assertEquals("456", response.get(0).getDelegationId());

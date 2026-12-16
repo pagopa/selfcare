@@ -17,7 +17,7 @@ public interface DelegationMapper {
 
     DelegationType toDelegationType(DelegationTypeResource type);
 
-    // MEMBERSHIP and RECIPIENT are filtered out by the read queries and cannot be created through the API
+    // MEMBERSHIP and RECIPIENT are filtered out by the read queries: only the creation APIs return them
     @ValueMapping(source = MappingConstants.ANY_REMAINING, target = MappingConstants.THROW_EXCEPTION)
     DelegationTypeResource toDelegationTypeResource(DelegationType type);
 
@@ -30,7 +30,7 @@ public interface DelegationMapper {
     @Mapping(source = "institutionFromName", target = "institutionName")
     @Mapping(source = "institutionToName", target = "brokerName")
     @Mapping(source = "institutionFromRootName", target = "institutionRootName")
-    DelegationResponse toDelegationResponse(Delegation delegation);
+    DelegationCreationResponse toDelegationCreationResponse(Delegation delegation);
 
     @Mapping(source = "from", target = "institutionId")
     @Mapping(source = "to", target = "brokerId")

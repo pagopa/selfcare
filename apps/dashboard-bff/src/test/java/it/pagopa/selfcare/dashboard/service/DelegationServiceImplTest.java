@@ -59,7 +59,7 @@ class DelegationServiceImplTest extends BaseServiceTest {
 
         ClassPathResource pathResourceResponse = new ClassPathResource("expectations/DelegationResponse.json");
         byte[] resourceStreamResponse = Files.readAllBytes(pathResourceResponse.getFile().toPath());
-        DelegationResponse delegationResponse = objectMapper.readValue(resourceStreamResponse, new TypeReference<>() {
+        DelegationCreationResponse delegationResponse = objectMapper.readValue(resourceStreamResponse, new TypeReference<>() {
         });
 
         ClassPathResource pathResource = new ClassPathResource("expectations/DelegationRequest.json");
@@ -67,12 +67,10 @@ class DelegationServiceImplTest extends BaseServiceTest {
         DelegationRequest delegation = objectMapper.readValue(resourceStream, new TypeReference<>() {
         });
 
-        ResponseEntity<DelegationResponse> delegationResponseResponseEntity = ResponseEntity.ok(delegationResponse);
+        ResponseEntity<DelegationCreationResponse> delegationResponseResponseEntity = ResponseEntity.ok(delegationResponse);
 
         DelegationId delegationId = new DelegationId();
         delegationId.setId("id");
-        DelegationResponse result = new DelegationResponse();
-        result.setId("id");
         when(coreDelegationApiRestClient._createDelegationUsingPOST(any())).thenReturn(delegationResponseResponseEntity);
 
         DelegationId response = delegationServiceImpl.createDelegation(delegation);
@@ -100,14 +98,12 @@ class DelegationServiceImplTest extends BaseServiceTest {
 
         ClassPathResource pathResourceDelegation = new ClassPathResource("stubs/DelegationResponse.json");
         byte[] resourceStreamDelegation = Files.readAllBytes(pathResourceDelegation.getFile().toPath());
-        DelegationResponse delegationResponse = objectMapper.readValue(resourceStreamDelegation, new TypeReference<>() {
+        DelegationCreationResponse delegationResponse = objectMapper.readValue(resourceStreamDelegation, new TypeReference<>() {
         });
-        ResponseEntity<DelegationResponse> responseEntityDelegation = ResponseEntity.ok(delegationResponse);
+        ResponseEntity<DelegationCreationResponse> responseEntityDelegation = ResponseEntity.ok(delegationResponse);
 
         DelegationId delegationId = new DelegationId();
         delegationId.setId("id");
-        DelegationResponse result = new DelegationResponse();
-        result.setId("id");
 
         when(coreInstitutionApiRestClient._getInstitutionsUsingGET(delegationTaxCode.getTo(), null, null, null, null, null)).thenReturn(responseEntityInstitution);
         when(coreDelegationApiRestClient._createDelegationUsingPOST(any())).thenReturn(responseEntityDelegation);

@@ -4,6 +4,8 @@ import static it.pagopa.selfcare.onboarding.common.ProductId.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static it.pagopa.selfcare.onboarding.entity.registry.BaseRegistryManager.BILLING_OR_RECIPIENT_CODE_REQUIRED;
 
 import io.smallrye.mutiny.Uni;
 import it.pagopa.selfcare.onboarding.common.InstitutionType;
@@ -76,6 +78,43 @@ class RegistryManagerIPAUoTest {
 
         // then
         assertEquals(onboarding, result.await().indefinitely());
+    }
+
+    @Test
+    void givenPaWithBlankRecipientCodeOnProductNotRequiringIt_whenCustomValidation_thenSkipUoLookup() {
+        // given
+        Onboarding onboarding = buildBaseOnboarding();
+        onboarding.setProductId(PROD_INTEROP.getValue());
+        onboarding.getInstitution().setInstitutionType(InstitutionType.PA);
+        onboarding.getBilling().setRecipientCode("");
+        UoApi uoApi = mock(UoApi.class);
+        RegistryManagerIPAUo registryManager = new RegistryManagerIPAUo(onboarding, uoApi);
+
+        // when
+        Uni<Onboarding> result = registryManager.customValidation(mock(ProductResponse.class));
+
+        // then
+        assertEquals(onboarding, result.await().indefinitely());
+        verifyNoInteractions(uoApi);
+    }
+
+    @Test
+    void givenPaWithBlankRecipientCodeOnProductRequiringIt_whenCustomValidation_thenThrowInvalidRequestException() {
+        // given
+        Onboarding onboarding = buildBaseOnboarding();
+        onboarding.setProductId(PROD_PAGOPA.getValue());
+        onboarding.getInstitution().setInstitutionType(InstitutionType.PA);
+        onboarding.getBilling().setRecipientCode("  ");
+        UoApi uoApi = mock(UoApi.class);
+        RegistryManagerIPAUo registryManager = new RegistryManagerIPAUo(onboarding, uoApi);
+
+        // when
+        Uni<Onboarding> result = registryManager.customValidation(mock(ProductResponse.class));
+
+        // then
+        InvalidRequestException exception = assertThrows(InvalidRequestException.class, () -> result.await().indefinitely());
+        assertEquals(BILLING_OR_RECIPIENT_CODE_REQUIRED, exception.getMessage());
+        verifyNoInteractions(uoApi);
     }
 
     private Onboarding buildBaseOnboarding() {

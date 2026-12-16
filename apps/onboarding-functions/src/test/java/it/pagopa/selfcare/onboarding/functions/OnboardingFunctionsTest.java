@@ -22,6 +22,7 @@ import com.microsoft.durabletask.implementation.protobuf.OrchestratorService.Orc
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import it.pagopa.selfcare.onboarding.HttpResponseMessageMock;
+import it.pagopa.selfcare.onboarding.common.InstitutionType;
 import it.pagopa.selfcare.onboarding.common.OnboardingStatus;
 import it.pagopa.selfcare.onboarding.common.WorkflowType;
 import it.pagopa.selfcare.onboarding.context.TenantContext;
@@ -1151,12 +1152,14 @@ class OnboardingFunctionsTest {
   }
 
   @Test
-  void onboardingOrchestratorConfirmation() {
+  void onboardingOrchestratorTspConfirmationSendsCompletionEmail() {
     Onboarding onboarding = new Onboarding();
     onboarding.setId("onboardingId");
     onboarding.setStatus(OnboardingStatus.PENDING);
     onboarding.setWorkflowType(WorkflowType.CONFIRMATION);
-    onboarding.setInstitution(new Institution());
+    Institution institution = new Institution();
+    institution.setInstitutionType(InstitutionType.TSP);
+    onboarding.setInstitution(institution);
 
     TaskOrchestrationContext orchestrationContext = mockTaskOrchestrationContext(onboarding);
 
@@ -1175,6 +1178,29 @@ class OnboardingFunctionsTest {
 
     verify(service, times(1))
             .updateOnboardingStatus(onboarding.getId(), OnboardingStatus.COMPLETED);
+  }
+
+  @Test
+  void onboardingOrchestratorTspConfirmationRequestDoesNotSendEmail() {
+    Onboarding onboarding = new Onboarding();
+    onboarding.setId("onboardingId");
+    onboarding.setStatus(OnboardingStatus.REQUEST);
+    onboarding.setWorkflowType(WorkflowType.CONFIRMATION);
+    Institution institution = new Institution();
+    institution.setInstitutionType(InstitutionType.TSP);
+    onboarding.setInstitution(institution);
+
+    TaskOrchestrationContext orchestrationContext = mockTaskOrchestrationContext(onboarding);
+
+    function.onboardingsOrchestrator(orchestrationContext, executionContext);
+
+    ArgumentCaptor<String> captorActivity = ArgumentCaptor.forClass(String.class);
+    verify(orchestrationContext, times(3))
+        .callActivity(captorActivity.capture(), any(), any(), any());
+    assertEquals(GET_ONBOARDING_ACTIVITY, captorActivity.getAllValues().get(0));
+    assertEquals(BUILD_CONTRACT_ACTIVITY_NAME, captorActivity.getAllValues().get(1));
+    assertEquals(SAVE_TOKEN_WITH_CONTRACT_ACTIVITY_NAME, captorActivity.getAllValues().get(2));
+    verify(service).updateOnboardingStatus(onboarding.getId(), OnboardingStatus.PENDING);
   }
 
   @Test
@@ -1797,45 +1823,51 @@ class OnboardingFunctionsTest {
   @Test
   void buildAttachmentAndSaveToken_invokeActivity() throws JsonProcessingException {
     // given
-    ProductResponse product = createDummyProduct();
-    when(productService.getValidProduct(anyString())).thenReturn(product);
-
     TaskOrchestrationContext orchestrationContext = mock(TaskOrchestrationContext.class);
     when(orchestrationContext.getInput(String.class)).thenReturn(onboardingString);
 
     Task task = mock(Task.class);
     when(orchestrationContext.callActivity(any(), any(), any(), any())).thenReturn(task);
     when(task.await()).thenReturn("false");
-    when(orchestrationContext.allOf(anyList())).thenReturn(task);
+    Task templatesTask = mock(Task.class);
+    when(templatesTask.await()).thenReturn(new AttachmentTemplate[] {new AttachmentTemplate()});
+    when(orchestrationContext.callActivity(
+            eq(GET_ATTACHMENT_TEMPLATES_ACTIVITY), any(), any(), eq(AttachmentTemplate[].class)))
+        .thenReturn(templatesTask);
 
     // when
     function.buildAttachmentAndSaveToken(orchestrationContext, executionContext);
 
     // then
-    verify(productService, times(1)).getValidProduct(anyString());
-    Mockito.verify(orchestrationContext, times(2)).callActivity(any(), any(), any(), any());
+    verifyNoInteractions(productService);
+    verify(orchestrationContext, times(3)).callActivity(any(), any(), any(), any());
   }
 
   @Test
   void buildAttachmentAndSaveToken_noAttachments_invokeActivity() throws JsonProcessingException {
     // given
-    ProductResponse product = createDummyProduct();
-
-    when(productService.getValidProduct(anyString())).thenReturn(product);
-
     TaskOrchestrationContext orchestrationContext = mock(TaskOrchestrationContext.class);
     when(orchestrationContext.getInput(String.class)).thenReturn(onboardingString2);
 
-    Task task = mock(Task.class);
-    when(orchestrationContext.callActivity(any(), any(), any(), any())).thenReturn(task);
-    when(task.await()).thenReturn("false");
-    when(orchestrationContext.allOf(anyList())).thenReturn(task);
+    Task templatesTask = mock(Task.class);
+    when(templatesTask.await()).thenReturn(null);
+    when(orchestrationContext.callActivity(any(), any(), any(), any())).thenReturn(templatesTask);
 
     // when
     function.buildAttachmentAndSaveToken(orchestrationContext, executionContext);
 
     // then
-    verify(productService, times(1)).getValidProduct(anyString());
+    verifyNoInteractions(productService);
+    Mockito.verify(orchestrationContext, times(1))
+        .callActivity(eq(GET_ATTACHMENT_TEMPLATES_ACTIVITY), any(), any(), any());
+  }
+
+  @Test
+  void getAttachmentTemplates_filtersByWorkflowTypeAndStatus() {
+    when(productService.getValidProduct(anyString())).thenReturn(createDummyProduct());
+
+    assertEquals(1, function.getAttachmentTemplates(onboardingString, executionContext).length);
+    assertEquals(0, function.getAttachmentTemplates(onboardingString2, executionContext).length);
   }
 
   @Test
@@ -2075,7 +2107,7 @@ class OnboardingFunctionsTest {
 
     ArgumentCaptor<String> captorActivity = ArgumentCaptor.forClass(String.class);
     verify(orchestrationContext, times(7))
-            .callActivity(captorActivity.capture(), any(), any(), any());
+        .callActivity(captorActivity.capture(), any(), any(), any());
     assertEquals(GET_ONBOARDING_ACTIVITY, captorActivity.getAllValues().get(0));
     assertEquals(CREATE_INSTITUTION_ACTIVITY, captorActivity.getAllValues().get(1));
     assertEquals(CREATE_ONBOARDING_ACTIVITY, captorActivity.getAllValues().get(2));
@@ -2085,7 +2117,7 @@ class OnboardingFunctionsTest {
     assertEquals(OVERRIDE_PENDING_ONBOARDINGS, captorActivity.getAllValues().get(6));
 
     verify(service, times(1))
-            .updateOnboardingStatus(onboarding.getId(), OnboardingStatus.COMPLETED);
+        .updateOnboardingStatus(onboarding.getId(), OnboardingStatus.COMPLETED);
   }
 
   @Test
@@ -2316,12 +2348,36 @@ class OnboardingFunctionsTest {
             .when(req)
             .createResponseBuilder(any(HttpStatus.class));
 
+    doReturn(Map.of("X-Tenant-Id", "PNPG")).when(req).getHeaders();
     when(executionContext.getLogger()).thenReturn(Logger.getGlobal());
-    doNothing().when(completionService).sendTestEmail(executionContext);
+    List<String> tenants = new ArrayList<>();
+    doAnswer(invocation -> tenants.add(TenantContext.requiredTenant()))
+            .when(completionService).sendTestEmail(executionContext);
 
-    function.sendTestEmail(req, executionContext);
+    HttpResponseMessage response = function.sendTestEmail(req, executionContext);
 
-    verify(completionService, times(1)).sendTestEmail(executionContext);
+    assertEquals(HttpStatus.OK.value(), response.getStatusCode());
+    assertEquals(List.of("PNPG"), tenants);
+    assertNull(TenantContext.currentTenant());
+  }
+
+  @Test
+  void sendTestEmailRejectsAnUnknownTenant() {
+    @SuppressWarnings("unchecked")
+    final HttpRequestMessage<Optional<String>> req = mock(HttpRequestMessage.class);
+    doAnswer(
+            (Answer<HttpResponseMessage.Builder>)
+                    invocation -> new HttpResponseMessageMock.HttpResponseMessageBuilderMock()
+                            .status((HttpStatus) invocation.getArguments()[0]))
+            .when(req)
+            .createResponseBuilder(any(HttpStatus.class));
+    doReturn(Map.of("X-Tenant-Id", "UNKNOWN")).when(req).getHeaders();
+    when(executionContext.getLogger()).thenReturn(Logger.getGlobal());
+
+    HttpResponseMessage response = function.sendTestEmail(req, executionContext);
+
+    assertEquals(HttpStatus.BAD_REQUEST.value(), response.getStatusCode());
+    verify(completionService, never()).sendTestEmail(any());
   }
 
   @Test
@@ -2444,7 +2500,7 @@ class OnboardingFunctionsTest {
 
     assertEquals(SEND_MAIL_ONBOARDING_APPROVE_ACTIVITY, captorActivity.getAllValues().get(1));
 
-    Mockito.verify(orchestrationContext, times(1))
+    verify(orchestrationContext, times(1))
             .callSubOrchestrator(eq(BUILD_ATTACHMENTS_SAVE_TOKENS_ACTIVITY), any(), any());
 
     verify(service, times(1))

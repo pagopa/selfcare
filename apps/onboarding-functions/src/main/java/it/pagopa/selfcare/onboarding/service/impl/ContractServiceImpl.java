@@ -10,6 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVPrinter;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import it.pagopa.selfcare.onboarding.config.TenantMailSettings;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.openapi.quarkus.document_json.api.DocumentContentControllerApi;
 import org.openapi.quarkus.user_registry_json.api.UserApi;
@@ -41,7 +42,7 @@ public class ContractServiceImpl implements ContractService {
   private final UserApi userRegistryApi;
   private final ContractBlobClientProvider contractBlobClientProvider;
   private final String logoPath;
-  private final boolean isLogoEnable;
+  private final TenantMailSettings mailSettings;
 
   private static final String INSTITUTION_DESCRIPTION_HEADER = "Ragione Sociale";
   private static final String PEC_HEADER = "PEC";
@@ -55,11 +56,11 @@ public class ContractServiceImpl implements ContractService {
   public ContractServiceImpl(
             ContractBlobClientProvider contractBlobClientProvider,
             @ConfigProperty(name = "onboarding-functions.logo-path") String logoPath,
-            @ConfigProperty(name = "onboarding-functions.logo-enable") Boolean isLogoEnable,
+            TenantMailSettings mailSettings,
             @RestClient UserApi userRegistryApi) {
         this.contractBlobClientProvider = contractBlobClientProvider;
         this.logoPath = logoPath;
-        this.isLogoEnable = isLogoEnable;
+        this.mailSettings = mailSettings;
         this.userRegistryApi = userRegistryApi;
     }
 
@@ -165,7 +166,7 @@ public class ContractServiceImpl implements ContractService {
 
   @Override
   public Optional<File> getLogoFile() {
-    if (isLogoEnable) {
+    if (mailSettings.current().logoEnable()) {
 
       StringBuilder stringBuilder =
         new StringBuilder(
