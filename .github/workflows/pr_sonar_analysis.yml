@@ -58,7 +58,7 @@ jobs:
           checkout-fetch-depth: 0
           java-version: 17
           java-distribution: 'temurin'
-          maven-version: '3.9.5'
+          maven-version: '3.10.3'
           cache-enabled: true
 
       - uses: s4u/maven-settings-action@60912582505985be4cc55d2b890eb32767f8de5f # pin@v2.8.0
