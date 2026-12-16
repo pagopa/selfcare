@@ -78,6 +78,10 @@ module "collection_user_institutions" {
 ###############################################################################
 
 locals {
+  # set to false to roll back to the legacy PNPG Container App
+  pnpg_served_by_ar          = true
+  ar_private_dns_name_domain = "whitemoss-eb7ef327.westeurope.azurecontainerapps.io"
+
   tenant_id = "PNPG"
   tenant_registry = {
     (local.tenant_id) = {
@@ -152,7 +156,7 @@ locals {
     },
     {
       name  = "ONBOARDING_URL"
-      value = "https://selc-${module.local.config.env_short}-pnpg-onboarding-ms-ca.${module.local.config.private_dns_name_domain}"
+      value = local.pnpg_served_by_ar ? "https://selc-${module.local.config.env_short}-onboarding-ms-ca.${local.ar_private_dns_name_domain}" : "https://selc-${module.local.config.env_short}-pnpg-onboarding-ms-ca.${module.local.config.private_dns_name_domain}"
     },
     {
       name  = "USER_GROUP_URL"
