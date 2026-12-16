@@ -39,6 +39,8 @@ locals {
       "MONGODB_CONNECTION_STRING_AR"                    = "@Microsoft.KeyVault(SecretUri=https://selc-d-kv.vault.azure.net/secrets/mongodb-connection-string/)"
       "MONGODB_CONNECTION_STRING_PNPG"                  = "@Microsoft.KeyVault(SecretUri=https://selc-d-pnpg-kv.vault.azure.net/secrets/mongodb-connection-string/)"
       "USER_REGISTRY_API_KEY"                           = "@Microsoft.KeyVault(SecretUri=https://selc-d-kv.vault.azure.net/secrets/user-registry-api-key/)"
+      "USER_REGISTRY_API_KEY_AR"                        = "@Microsoft.KeyVault(SecretUri=https://selc-d-kv.vault.azure.net/secrets/user-registry-api-key/)"
+      "USER_REGISTRY_API_KEY_PNPG"                      = "@Microsoft.KeyVault(SecretUri=https://selc-d-pnpg-kv.vault.azure.net/secrets/user-registry-api-key/)"
       "BLOB_STORAGE_ACCOUNT_NAME_PRODUCT"               = data.azurerm_storage_account.product_storage.name
       "BLOB_STORAGE_MANAGED_IDENTITY_CLIENT_ID_PRODUCT" = data.azurerm_user_assigned_identity.product_storage_blob_identity.client_id
       "STORAGE_CONTAINER_PRODUCT"                       = "selc-d-product"
@@ -62,6 +64,7 @@ locals {
               audience = tenant.jwt_audience
             }
           }
+          userRegistry = module.local.config.tenant_credential_resources[tenant_id].userRegistry
           storages = {
             contracts = {
               account    = local.contract_storages[tenant_id].account
@@ -110,11 +113,22 @@ locals {
       "MAIL_CONTRACT_UPDATE_CONFIRMATION_LINK"             = "https://dev.selfcare.pagopa.it/onboarding/confirm?contract-update=true&jwt="
       "MAIL_ONBOARDING_REJECTION_LINK"                     = "https://dev.selfcare.pagopa.it/onboarding/cancel?jwt="
       "MAIL_ONBOARDING_URL"                                = "https://dev.selfcare.pagopa.it/onboarding/"
+      # per-tenant URLs required with several tenants; PNPG keeps the current targets (parallel run, removed by SELC-9925)
       "MS_USER_URL"                                        = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}"
+      "MS_USER_URL_AR"                                     = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}"
+      "MS_USER_URL_PNPG"                                   = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}"
       "MS_CORE_URL"                                        = "https://selc-${module.local.config.env_short}-institution-ms-ca.${module.local.config.private_dns_name_domain}"
+      "MS_CORE_URL_AR"                                     = "https://selc-${module.local.config.env_short}-institution-ms-ca.${module.local.config.private_dns_name_domain}"
+      "MS_CORE_URL_PNPG"                                   = "https://selc-${module.local.config.env_short}-institution-ms-ca.${module.local.config.private_dns_name_domain}"
       "MS_DOCUMENT_URL"                                    = "https://selc-${module.local.config.env_short}-document-ms-ca.${module.local.config.private_dns_name_domain}"
+      "MS_DOCUMENT_URL_AR"                                 = "https://selc-${module.local.config.env_short}-document-ms-ca.${module.local.config.private_dns_name_domain}"
+      "MS_DOCUMENT_URL_PNPG"                               = "https://selc-${module.local.config.env_short}-document-ms-ca.${module.local.config.private_dns_name_domain}"
       "MS_PRODUCT_URL"                                     = "https://selc-${module.local.config.env_short}-product-ms-ca.${module.local.config.private_dns_name_domain}"
+      "MS_PRODUCT_URL_AR"                                  = "https://selc-${module.local.config.env_short}-product-ms-ca.${module.local.config.private_dns_name_domain}"
+      "MS_PRODUCT_URL_PNPG"                                = "https://selc-${module.local.config.env_short}-product-ms-ca.${module.local.config.private_dns_name_domain}"
       "MS_PARTY_REGISTRY_URL"                              = "https://selc-${module.local.config.env_short}-party-reg-proxy-ca.${module.local.config.private_dns_name_domain}"
+      "MS_PARTY_REGISTRY_URL_AR"                           = "https://selc-${module.local.config.env_short}-party-reg-proxy-ca.${module.local.config.private_dns_name_domain}"
+      "MS_PARTY_REGISTRY_URL_PNPG"                         = "https://selc-${module.local.config.env_short}-party-reg-proxy-ca.${module.local.config.private_dns_name_domain}"
       "USER_MS_SEND_MAIL"                                  = "false"
       "EVENT_HUB_BASE_PATH"                                = "https://selc-d-eventhub-ns.servicebus.windows.net"
       "STANDARD_SHARED_ACCESS_KEY_NAME"                    = "selfcare-wo"
@@ -150,6 +164,52 @@ locals {
       "TENANT_SUPPORTED_TENANTS"                = "AR,PNPG"
       # tokens without tenant_id (PNPG SPID hub, AR backstage) are attributed to the X-Tenant-Id tenant,
       # whose key verified the signature
+
+      # mail per tenant (TenantMailSettings): values copied from the legacy -ar/-pnpg stacks
+      "MAIL_SERVER_USERNAME_AR"                               = "@Microsoft.KeyVault(SecretUri=https://selc-d-kv.vault.azure.net/secrets/smtp-usr/)"
+      "MAIL_SERVER_USERNAME_PNPG"                             = "@Microsoft.KeyVault(SecretUri=https://selc-d-pnpg-kv.vault.azure.net/secrets/smtp-usr/)"
+      "MAIL_SERVER_PASSWORD_AR"                               = "@Microsoft.KeyVault(SecretUri=https://selc-d-kv.vault.azure.net/secrets/smtp-psw/)"
+      "MAIL_SERVER_PASSWORD_PNPG"                             = "@Microsoft.KeyVault(SecretUri=https://selc-d-pnpg-kv.vault.azure.net/secrets/smtp-psw/)"
+      "MAIL_SENDER_ADDRESS_AR"                                = "@Microsoft.KeyVault(SecretUri=https://selc-d-kv.vault.azure.net/secrets/smtp-usr/)"
+      "MAIL_SENDER_ADDRESS_PNPG"                              = "@Microsoft.KeyVault(SecretUri=https://selc-d-pnpg-kv.vault.azure.net/secrets/smtp-usr/)"
+      "ADDRESS_EMAIL_NOTIFICATION_ADMIN_AR"                   = "@Microsoft.KeyVault(SecretUri=https://selc-d-kv.vault.azure.net/secrets/portal-admin-operator-email/)"
+      "ADDRESS_EMAIL_NOTIFICATION_ADMIN_PNPG"                 = "@Microsoft.KeyVault(SecretUri=https://selc-d-pnpg-kv.vault.azure.net/secrets/portal-admin-operator-email/)"
+      "EMAIL_SERVICE_AVAILABLE_AR"                            = "true"
+      "EMAIL_SERVICE_AVAILABLE_PNPG"                          = "false"
+      "PAGOPA_LOGO_ENABLE_AR"                                 = "true"
+      "PAGOPA_LOGO_ENABLE_PNPG"                               = "false"
+      "USER_MS_SEND_MAIL_AR"                                  = "false"
+      "USER_MS_SEND_MAIL_PNPG"                                = "false"
+      "MAIL_TEMPLATE_COMPLETE_PATH_AR"                        = "contracts/template/mail/onboarding-complete/1.0.0.json"
+      "MAIL_TEMPLATE_COMPLETE_PATH_PNPG"                      = "resources/templates/email/onboarding_1.0.0.json"
+      "MAIL_TEMPLATE_REGISTRATION_PATH_AR"                    = "contracts/template/mail/onboarding-request/1.0.4.json"
+      "MAIL_TEMPLATE_REGISTRATION_PATH_PNPG"                  = "contracts/template/mail/onboarding-request/1.0.1.json"
+      "MAIL_TEMPLATE_REGISTRATION_AGGREGATOR_PATH_AR"         = "contracts/template/mail/onboarding-request-aggregator/1.0.2.json"
+      "MAIL_TEMPLATE_REGISTRATION_AGGREGATOR_PATH_PNPG"       = "contracts/template/mail/onboarding-request-aggregator/1.0.1.json"
+      "MAIL_TEMPLATE_REGISTRATION_USER_PATH_AR"               = "contracts/template/mail/onboarding-request-admin/1.0.1.json"
+      "MAIL_TEMPLATE_REGISTRATION_USER_PATH_PNPG"             = "contracts/template/mail/onboarding-request-admin/1.0.0.json"
+      "MAIL_TEMPLATE_REGISTRATION_USER_NEW_MANAGER_PATH_AR"   = "contracts/template/mail/onboarding-request-manager/1.0.1.json"
+      "MAIL_TEMPLATE_REGISTRATION_USER_NEW_MANAGER_PATH_PNPG" = "contracts/template/mail/onboarding-request-manager/1.0.0.json"
+      "SELFCARE_ADMIN_NOTIFICATION_URL_AR"                    = "https://dev.selfcare.pagopa.it/dashboard/admin/onboarding/"
+      "SELFCARE_ADMIN_NOTIFICATION_URL_PNPG"                  = "https://imprese.dev.notifichedigitali.it/dashboard/admin/onboarding/"
+      "SELFCARE_URL_AR"                                       = "https://dev.selfcare.pagopa.it"
+      "SELFCARE_URL_PNPG"                                     = "https://imprese.dev.notifichedigitali.it"
+      "MAIL_ONBOARDING_CONFIRMATION_LINK_AR"                  = "https://dev.selfcare.pagopa.it/onboarding/confirm?jwt="
+      "MAIL_ONBOARDING_CONFIRMATION_LINK_PNPG"                = "https://imprese.dev.notifichedigitali.it/onboarding/confirm?jwt="
+      "MAIL_USER_CONFIRMATION_LINK_AR"                        = "https://dev.selfcare.pagopa.it/onboarding/confirm?add-user=true&jwt="
+      "MAIL_USER_CONFIRMATION_LINK_PNPG"                      = "https://imprese.dev.notifichedigitali.it/onboarding/confirm?add-user=true&jwt="
+      "MAIL_CONTRACT_UPDATE_CONFIRMATION_LINK_AR"             = "https://dev.selfcare.pagopa.it/onboarding/confirm?contract-update=true&jwt="
+      "MAIL_CONTRACT_UPDATE_CONFIRMATION_LINK_PNPG"           = "https://imprese.dev.notifichedigitali.it/onboarding/confirm?contract-update=true&jwt="
+      "MAIL_ONBOARDING_REJECTION_LINK_AR"                     = "https://dev.selfcare.pagopa.it/onboarding/cancel?jwt="
+      "MAIL_ONBOARDING_REJECTION_LINK_PNPG"                   = "https://imprese.dev.notifichedigitali.it/onboarding/cancel?jwt="
+      "MAIL_ONBOARDING_URL_AR"                                = "https://dev.selfcare.pagopa.it/onboarding/"
+      "MAIL_ONBOARDING_URL_PNPG"                              = "https://imprese.dev.notifichedigitali.it/onboarding/"
+
+      # behaviour flags per tenant (TenantBehaviourSettings): PNPG forces the institution persist and never publishes notifications
+      "FORCE_INSTITUTION_PERSIST_AR"   = "false"
+      "FORCE_INSTITUTION_PERSIST_PNPG" = "true"
+      "NOTIFICATIONS_ENABLED_AR"       = "true"
+      "NOTIFICATIONS_ENABLED_PNPG"     = "false"
 
       # parallel-run isolation from the legacy AR/PNPG instances (see docs/apps/onboarding-functions.md):
       # own Durable Task hub (host.json default is shared by the legacy apps) and no timers

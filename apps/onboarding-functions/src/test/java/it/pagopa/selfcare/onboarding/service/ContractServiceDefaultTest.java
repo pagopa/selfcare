@@ -1,6 +1,7 @@
 package it.pagopa.selfcare.onboarding.service;
 
 import io.quarkus.test.InjectMock;
+import it.pagopa.selfcare.onboarding.config.TenantMailSettings;
 import io.quarkus.test.junit.QuarkusTest;
 import it.pagopa.selfcare.azurestorage.AzureBlobClient;
 import it.pagopa.selfcare.onboarding.common.InstitutionType;
@@ -51,7 +52,7 @@ class ContractServiceDefaultTest {
     azureBlobClient = Mockito.mock(AzureBlobClient.class);
     Mockito.when(contractBlobClientProvider.forCurrentTenant()).thenReturn(azureBlobClient);
     contractService =
-        new ContractServiceImpl(contractBlobClientProvider, LOGO_PATH, true, userRegistryApi);
+        new ContractServiceImpl(contractBlobClientProvider, LOGO_PATH, logoEnabledMailSettings(), userRegistryApi);
   }
 
   private Onboarding createOnboarding() {
@@ -362,5 +363,14 @@ class ContractServiceDefaultTest {
 
   private List<String> readCsvLines(InputStream csv) throws IOException {
     return new String(csv.readAllBytes(), StandardCharsets.UTF_8).lines().toList();
+  }
+
+  private static TenantMailSettings logoEnabledMailSettings() {
+    TenantMailSettings mailSettings = Mockito.mock(TenantMailSettings.class);
+    Mockito.when(mailSettings.current())
+        .thenReturn(
+            new TenantMailSettings.MailSettings(
+                null, "sender", "admin", true, true, false, null, null));
+    return mailSettings;
   }
 }
