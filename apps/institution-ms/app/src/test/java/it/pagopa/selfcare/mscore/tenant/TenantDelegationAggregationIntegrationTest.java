@@ -7,6 +7,7 @@ import it.pagopa.selfcare.commons.tenant.mongodb.TenantMongoDatabaseFactory;
 import it.pagopa.selfcare.mscore.connector.dao.DelegationConnectorImpl;
 import it.pagopa.selfcare.mscore.connector.dao.DelegationRepository;
 import it.pagopa.selfcare.mscore.connector.dao.InstitutionConnectorImpl;
+import it.pagopa.selfcare.mscore.connector.dao.InstitutionIdSeqGenerator;
 import it.pagopa.selfcare.mscore.connector.dao.InstitutionRepository;
 import it.pagopa.selfcare.mscore.connector.dao.MongoCustomConnectorImpl;
 import it.pagopa.selfcare.mscore.connector.dao.MailNotificationRepository;
@@ -17,6 +18,7 @@ import it.pagopa.selfcare.mscore.connector.dao.TenantOwnershipConflictException;
 import it.pagopa.selfcare.mscore.connector.dao.TenantOwnershipPolicy;
 import it.pagopa.selfcare.mscore.connector.dao.model.DelegationEntity;
 import it.pagopa.selfcare.mscore.connector.dao.model.DelegationPageEntity;
+import it.pagopa.selfcare.mscore.connector.dao.model.InstitutionCounterEntity;
 import it.pagopa.selfcare.mscore.connector.dao.model.InstitutionEntity;
 import it.pagopa.selfcare.mscore.connector.dao.model.mapper.DelegationEntityMapperImpl;
 import it.pagopa.selfcare.mscore.connector.dao.model.mapper.InstitutionEntityMapperImpl;
@@ -54,11 +56,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.stream.IntStream;
 
 import static it.pagopa.selfcare.mscore.constant.DelegationState.ACTIVE;
 import static it.pagopa.selfcare.mscore.constant.Order.ASC;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -483,6 +491,75 @@ class TenantDelegationAggregationIntegrationTest {
     }
 
     @Test
+    void newInstitutionsGetTheNextIdSeqOnlyFromTheTenantCounter() throws Exception {
+        TenantContext tenantContext = new TenantContext();
+        tenantContext.setTenantId("AR");
+        MongoTemplate mongoTemplate = institutionWriteTemplate(tenantContext, "tenant_id_seq_write_test");
+        mongoTemplate.dropCollection(InstitutionEntity.class);
+        mongoTemplate.dropCollection(InstitutionCounterEntity.class);
+        InstitutionConnectorImpl connector = institutionConnector(mongoTemplate, tenantContext, true, "AR");
+        InstitutionConnectorImpl pnpgOnlyConnector = institutionConnector(mongoTemplate, tenantContext, true, "PNPG");
+        var counters = mongoTemplate.getCollection("InstitutionCounters");
+
+        assertNull(connector.save(replacementInstitution("without-counter", "original")).getIdSeq());
+
+        counters.insertOne(new org.bson.Document("_id", "idSeq").append("value", 500L));
+        assertNull(connector.save(replacementInstitution("untagged-counter", "original")).getIdSeq(),
+                "A counter without the tenant id must not be used");
+        assertEquals(500L, idSeqCounterValue(mongoTemplate));
+
+        counters.deleteMany(new org.bson.Document());
+        counters.insertOne(new org.bson.Document("_id", "idSeq").append("tenantId", "AR").append("value", 41L));
+        assertNull(pnpgOnlyConnector.save(replacementInstitution("tenant-not-enabled", "original")).getIdSeq(),
+                "A tenant missing from the enabled list must not use its counter");
+
+        Institution created = connector.save(replacementInstitution("new", "original"));
+        assertEquals(42, created.getIdSeq());
+        created.setDescription("updated");
+        assertEquals(42, connector.save(created).getIdSeq());
+        assertNull(connector.save(replacementInstitution("without-counter", "updated")).getIdSeq(),
+                "An existing institution without idSeq must not get one");
+        assertEquals(42L, idSeqCounterValue(mongoTemplate));
+    }
+
+    @Test
+    void idSeqCounterReturnsDistinctValuesToConcurrentCalls() throws Exception {
+        TenantContext tenantContext = new TenantContext();
+        tenantContext.setTenantId("AR");
+        MongoTemplate mongoTemplate = institutionWriteTemplate(tenantContext, "tenant_id_seq_concurrency_test");
+        mongoTemplate.dropCollection(InstitutionCounterEntity.class);
+        mongoTemplate.getCollection("InstitutionCounters").insertOne(
+                new org.bson.Document("_id", "idSeq").append("tenantId", "AR").append("value", 100L));
+        InstitutionIdSeqGenerator generator = new InstitutionIdSeqGenerator(
+                mongoTemplate, new TenantOwnershipPolicy(tenantContext, true), tenantContext, "AR");
+        int threads = 8;
+        int callsPerThread = 25;
+        List<Callable<List<Integer>>> tasks = new ArrayList<>();
+        for (int i = 0; i < threads; i++) {
+            tasks.add(() -> tenantContext.withTenant("AR", () -> {
+                List<Integer> values = new ArrayList<>();
+                for (int call = 0; call < callsPerThread; call++) {
+                    values.add(generator.next().orElseThrow());
+                }
+                return values;
+            }));
+        }
+
+        List<Integer> values = new ArrayList<>();
+        ExecutorService executor = Executors.newFixedThreadPool(threads);
+        try {
+            for (Future<List<Integer>> future : executor.invokeAll(tasks)) {
+                values.addAll(future.get());
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertEquals(IntStream.rangeClosed(101, 300).boxed().toList(), values.stream().sorted().toList());
+        assertEquals(300L, idSeqCounterValue(mongoTemplate));
+    }
+
+    @Test
     void notificationsRespectOwnershipForUpsertRemovalAndCleanup() throws Exception {
         TenantContext tenantContext = new TenantContext();
         tenantContext.setTenantId("AR");
@@ -568,10 +645,28 @@ class TenantDelegationAggregationIntegrationTest {
 
     private InstitutionConnectorImpl institutionConnector(
             MongoTemplate mongoTemplate, TenantContext tenantContext, boolean strict) {
-        TenantAwareEntityWriter writer = new TenantAwareEntityWriter(
-                mongoTemplate, new TenantOwnershipPolicy(tenantContext, strict), tenantContext);
+        return institutionConnector(mongoTemplate, tenantContext, strict, "");
+    }
+
+    private InstitutionConnectorImpl institutionConnector(
+            MongoTemplate mongoTemplate, TenantContext tenantContext, boolean strict, String idSeqTenants) {
+        TenantOwnershipPolicy policy = new TenantOwnershipPolicy(tenantContext, strict);
+        TenantAwareEntityWriter writer = new TenantAwareEntityWriter(mongoTemplate, policy, tenantContext);
+        MongoCustomConnectorImpl customConnector = new MongoCustomConnectorImpl(mongoTemplate, policy);
+        InstitutionRepository repository = mock(InstitutionRepository.class);
+        when(repository.exists(any(Query.class), eq(InstitutionEntity.class))).thenAnswer(invocation ->
+                customConnector.exists(invocation.getArgument(0), InstitutionEntity.class));
         return new InstitutionConnectorImpl(
-                mock(InstitutionRepository.class), new InstitutionEntityMapperImpl(), writer);
+                repository,
+                new InstitutionEntityMapperImpl(),
+                writer,
+                new InstitutionIdSeqGenerator(mongoTemplate, policy, tenantContext, idSeqTenants));
+    }
+
+    private long idSeqCounterValue(MongoTemplate mongoTemplate) {
+        return Objects.requireNonNull(mongoTemplate.getCollection("InstitutionCounters")
+                        .find(new org.bson.Document("_id", "idSeq")).first())
+                .get("value", Number.class).longValue();
     }
 
     private Institution replacementInstitution(String id, String description) {
