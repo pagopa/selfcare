@@ -43,13 +43,17 @@ locals {
       "USER_REGISTRY_URL"                               = "https://api.pdv.pagopa.it/user-registry/v1"
       "MONGODB_CONNECTION_URI"                          = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/mongodb-connection-string/)"
       "MONGODB_CONNECTION_STRING_AR"                    = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/mongodb-connection-string/)"
+      "MONGODB_CONNECTION_STRING_PNPG"                  = "@Microsoft.KeyVault(SecretUri=https://selc-p-pnpg-kv.vault.azure.net/secrets/mongodb-connection-string/)"
       "USER_REGISTRY_API_KEY"                           = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/user-registry-api-key/)"
+      "USER_REGISTRY_API_KEY_AR"                        = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/user-registry-api-key/)"
+      "USER_REGISTRY_API_KEY_PNPG"                      = "@Microsoft.KeyVault(SecretUri=https://selc-p-pnpg-kv.vault.azure.net/secrets/user-registry-api-key/)"
       "BLOB_STORAGE_ACCOUNT_NAME_PRODUCT"               = data.azurerm_storage_account.product_storage.name
       "BLOB_STORAGE_MANAGED_IDENTITY_CLIENT_ID_PRODUCT" = data.azurerm_user_assigned_identity.product_storage_blob_identity.client_id
       "STORAGE_CONTAINER_PRODUCT"                       = "selc-p-product"
 
       # managed identity referenced by TENANT_REGISTRY_JSON storages.contracts
-      "BLOB_STORAGE_MANAGED_IDENTITY_CLIENT_ID_CONTRACT_AR" = data.azurerm_user_assigned_identity.documents_storage_blob_identity.client_id
+      "BLOB_STORAGE_MANAGED_IDENTITY_CLIENT_ID_CONTRACT_AR"   = data.azurerm_user_assigned_identity.documents_storage_blob_identity.client_id
+      "BLOB_STORAGE_MANAGED_IDENTITY_CLIENT_ID_CONTRACT_PNPG" = data.azurerm_user_assigned_identity.pnpg_documents_storage_blob_identity.client_id
 
       # tenant registry consumed by selfcare-sdk-tenant (SELC-9668): Mongo, JWT key/audience and contracts storage
       "TENANT_REGISTRY_JSON" = jsonencode({
@@ -66,10 +70,11 @@ locals {
               audience = tenant.jwt_audience
             }
           }
+          userRegistry = module.local.config.tenant_credential_resources[tenant_id].userRegistry
           storages = {
             contracts = {
-              account    = data.azurerm_storage_account.documents_storage.name
-              container  = "sc-p-documents-blob"
+              account    = local.contract_storages[tenant_id].account
+              container  = local.contract_storages[tenant_id].container
               pathPrefix = ""
               authentication = {
                 type                          = "MANAGED_IDENTITY"
@@ -77,7 +82,7 @@ locals {
               }
             }
           }
-        } if tenant_id == upper(module.local.config.domain)
+        }
       })
       "SELFCARE_TENANT_STRICT_DATA_ISOLATION" = tostring(module.local.config.strict_tenant_data_isolation)
 
@@ -156,11 +161,72 @@ locals {
       "NAMIRIAL_SIGN_SERVICE_IDENTITY_PASSWORD"        = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/namirial-sign-service-psw/)"
       "EMAIL_SERVICE_AVAILABLE"                        = "true"
       # service tokens issued by Auth through the M2M proxy of the tenant
-      "M2M_TOKEN_ENDPOINT"       = data.terraform_remote_state.auth.outputs.m2m_proxy_endpoint
+      "WEBHOOK_BASE_PATH" = "https://selc-p-webhook-ms-ca.lemonpond-bb0b750e.westeurope.azurecontainerapps.io"
+      # service tokens issued by Auth through the M2M proxy of each tenant
+      "M2M_TOKEN_ENDPOINT_AR"    = data.terraform_remote_state.auth.outputs.m2m_proxy_endpoint
+      "M2M_TOKEN_ENDPOINT_PNPG"  = data.terraform_remote_state.auth_pnpg.outputs.m2m_proxy_endpoint
       "M2M_ALLOW_INSECURE_HTTP"  = "true"
       "JWT_PUBLIC_KEY_AR"        = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/jwt-public-key/)"
-      "WEBHOOK_BASE_PATH"        = "https://selc-p-webhook-ms-ca.lemonpond-bb0b750e.westeurope.azurecontainerapps.io"
-      "TENANT_SUPPORTED_TENANTS" = "AR"
+      "JWT_PUBLIC_KEY_PNPG"      = "@Microsoft.KeyVault(SecretUri=https://selc-p-pnpg-kv.vault.azure.net/secrets/jwt-public-key/)"
+      "TENANT_SUPPORTED_TENANTS" = "AR,PNPG"
+
+      # mail per tenant (TenantMailSettings): values copied from the legacy -ar/-pnpg stacks
+      "MAIL_SERVER_USERNAME_AR"                               = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/smtp-usr/)"
+      "MAIL_SERVER_USERNAME_PNPG"                             = "@Microsoft.KeyVault(SecretUri=https://selc-p-pnpg-kv.vault.azure.net/secrets/smtp-usr/)"
+      "MAIL_SERVER_PASSWORD_AR"                               = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/smtp-psw/)"
+      "MAIL_SERVER_PASSWORD_PNPG"                             = "@Microsoft.KeyVault(SecretUri=https://selc-p-pnpg-kv.vault.azure.net/secrets/smtp-psw/)"
+      "MAIL_SENDER_ADDRESS_AR"                                = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/smtp-usr/)"
+      "MAIL_SENDER_ADDRESS_PNPG"                              = "@Microsoft.KeyVault(SecretUri=https://selc-p-pnpg-kv.vault.azure.net/secrets/smtp-usr/)"
+      "ADDRESS_EMAIL_NOTIFICATION_ADMIN_AR"                   = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/portal-admin-operator-email/)"
+      "ADDRESS_EMAIL_NOTIFICATION_ADMIN_PNPG"                 = "@Microsoft.KeyVault(SecretUri=https://selc-p-pnpg-kv.vault.azure.net/secrets/portal-admin-operator-email/)"
+      "EMAIL_SERVICE_AVAILABLE_AR"                            = "true"
+      "EMAIL_SERVICE_AVAILABLE_PNPG"                          = "true"
+      "PAGOPA_LOGO_ENABLE_AR"                                 = "true"
+      "PAGOPA_LOGO_ENABLE_PNPG"                               = "false"
+      "USER_MS_SEND_MAIL_AR"                                  = "true"
+      "USER_MS_SEND_MAIL_PNPG"                                = "false"
+      "MAIL_TEMPLATE_COMPLETE_PATH_AR"                        = "contracts/template/mail/onboarding-complete/1.0.0.json"
+      "MAIL_TEMPLATE_COMPLETE_PATH_PNPG"                      = "resources/templates/email/onboarding_1.0.0.json"
+      "MAIL_TEMPLATE_REGISTRATION_PATH_AR"                    = "contracts/template/mail/onboarding-request/1.0.4.json"
+      "MAIL_TEMPLATE_REGISTRATION_PATH_PNPG"                  = "contracts/template/mail/onboarding-request/1.0.1.json"
+      "MAIL_TEMPLATE_REGISTRATION_AGGREGATOR_PATH_AR"         = "contracts/template/mail/onboarding-request-aggregator/1.0.2.json"
+      "MAIL_TEMPLATE_REGISTRATION_AGGREGATOR_PATH_PNPG"       = "contracts/template/mail/onboarding-request-aggregator/1.0.1.json"
+      "MAIL_TEMPLATE_REGISTRATION_USER_PATH_AR"               = "contracts/template/mail/onboarding-request-admin/1.0.1.json"
+      "MAIL_TEMPLATE_REGISTRATION_USER_PATH_PNPG"             = "contracts/template/mail/onboarding-request-admin/1.0.0.json"
+      "MAIL_TEMPLATE_REGISTRATION_USER_NEW_MANAGER_PATH_AR"   = "contracts/template/mail/onboarding-request-manager/1.0.1.json"
+      "MAIL_TEMPLATE_REGISTRATION_USER_NEW_MANAGER_PATH_PNPG" = "contracts/template/mail/onboarding-request-manager/1.0.0.json"
+      "SELFCARE_ADMIN_NOTIFICATION_URL_AR"                    = "https://selfcare.pagopa.it/dashboard/admin/onboarding/"
+      "SELFCARE_ADMIN_NOTIFICATION_URL_PNPG"                  = "https://imprese.notifichedigitali.it/dashboard/admin/onboarding/"
+      "SELFCARE_URL_AR"                                       = "https://selfcare.pagopa.it"
+      "SELFCARE_URL_PNPG"                                     = "https://imprese.notifichedigitali.it"
+      "MAIL_ONBOARDING_CONFIRMATION_LINK_AR"                  = "https://selfcare.pagopa.it/onboarding/confirm?jwt="
+      "MAIL_ONBOARDING_CONFIRMATION_LINK_PNPG"                = "https://imprese.notifichedigitali.it/onboarding/confirm?jwt="
+      "MAIL_USER_CONFIRMATION_LINK_AR"                        = "https://selfcare.pagopa.it/onboarding/confirm?add-user=true&jwt="
+      "MAIL_USER_CONFIRMATION_LINK_PNPG"                      = "https://imprese.notifichedigitali.it/onboarding/confirm?jwt=%s#add-user=true"
+      "MAIL_CONTRACT_UPDATE_CONFIRMATION_LINK_AR"             = "https://selfcare.pagopa.it/onboarding/confirm?contract-update=true&jwt="
+      "MAIL_CONTRACT_UPDATE_CONFIRMATION_LINK_PNPG"           = "https://imprese.notifichedigitali.it/onboarding/confirm?contract-update=true&jwt="
+      "MAIL_ONBOARDING_REJECTION_LINK_AR"                     = "https://selfcare.pagopa.it/onboarding/cancel?jwt="
+      "MAIL_ONBOARDING_REJECTION_LINK_PNPG"                   = "https://imprese.notifichedigitali.it/onboarding/cancel?jwt="
+      "MAIL_ONBOARDING_URL_AR"                                = "https://selfcare.pagopa.it/onboarding/"
+      "MAIL_ONBOARDING_URL_PNPG"                              = "https://imprese.notifichedigitali.it/onboarding/"
+
+      # behaviour flags per tenant (TenantBehaviourSettings): PNPG forces the institution persist and never publishes notifications
+      "FORCE_INSTITUTION_PERSIST_AR"   = "false"
+      "FORCE_INSTITUTION_PERSIST_PNPG" = "true"
+      "NOTIFICATIONS_ENABLED_AR"       = "true"
+      "NOTIFICATIONS_ENABLED_PNPG"     = "false"
+
+      # per-tenant URLs required with several tenants: PNPG targets the PNPG CAE services as the legacy PNPG Function (MS_DOCUMENT_URL_PNPG included: PNPG has no document-ms and never calls it)
+      "MS_CORE_URL_AR"             = "https://selc-${module.local.config.env_short}-institution-ms-ca.${module.local.config.private_dns_name_domain}"
+      "MS_CORE_URL_PNPG"           = "https://selc-${module.local.config.env_short}-pnpg-institution-ms-ca.${local.pnpg_private_dns_name_domain}"
+      "MS_USER_URL_AR"             = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}"
+      "MS_USER_URL_PNPG"           = "https://selc-${module.local.config.env_short}-pnpg-user-ms-ca.${local.pnpg_private_dns_name_domain}"
+      "MS_DOCUMENT_URL_AR"         = "https://selc-${module.local.config.env_short}-document-ms-ca.${module.local.config.private_dns_name_domain}"
+      "MS_DOCUMENT_URL_PNPG"       = "https://selc-${module.local.config.env_short}-pnpg-document-ms-ca.${local.pnpg_private_dns_name_domain}"
+      "MS_PRODUCT_URL_AR"          = "https://selc-${module.local.config.env_short}-product-ms-ca.${module.local.config.private_dns_name_domain}"
+      "MS_PRODUCT_URL_PNPG"        = "https://selc-${module.local.config.env_short}-pnpg-product-ms-ca.${local.pnpg_private_dns_name_domain}"
+      "MS_PARTY_REGISTRY_URL_AR"   = "https://selc-${module.local.config.env_short}-party-reg-proxy-ca.${module.local.config.private_dns_name_domain}"
+      "MS_PARTY_REGISTRY_URL_PNPG" = "https://selc-${module.local.config.env_short}-pnpg-party-reg-proxy-ca.${local.pnpg_private_dns_name_domain}"
     }
   }
 }
@@ -175,6 +241,17 @@ data "terraform_remote_state" "auth" {
     storage_account_name = "selcpstinfraterraform"
     container_name       = "azurermstate"
     key                  = "selc.infra.resources.auth.prod-ar.tfstate"
+    use_azuread_auth     = true
+  }
+}
+
+data "terraform_remote_state" "auth_pnpg" {
+  backend = "azurerm"
+  config = {
+    resource_group_name  = "io-infra-rg"
+    storage_account_name = "selcpstinfraterraform"
+    container_name       = "azurermstate"
+    key                  = "selc.infra.resources.auth.prod-pnpg.tfstate"
     use_azuread_auth     = true
   }
 }
@@ -199,8 +276,44 @@ data "azurerm_user_assigned_identity" "documents_storage_blob_identity" {
   resource_group_name = "selc-${module.local.config.env_short}-${module.local.config.domain}-user-managed-identity-rg"
 }
 
+data "azurerm_storage_account" "pnpg_contracts_storage" {
+  name                = "selc${module.local.config.env_short}${module.local.config.location_short}pnpgcheckoutst01"
+  resource_group_name = "selc-${module.local.config.env_short}-${module.local.config.location_short}-pnpg-checkout-fe-rg"
+}
+
+data "azurerm_user_assigned_identity" "pnpg_documents_storage_blob_identity" {
+  name                = "selc-${module.local.config.env_short}-pnpg-documents-storage-blob-managed-identity"
+  resource_group_name = "selc-${module.local.config.env_short}-pnpg-user-managed-identity-rg"
+}
+
+data "azurerm_key_vault" "pnpg" {
+  name                = "selc-${module.local.config.env_short}-pnpg-kv"
+  resource_group_name = "selc-${module.local.config.env_short}-pnpg-sec-rg"
+}
+
+locals {
+  # private DNS domain of the PNPG Container Apps Environment (same as the legacy prod-pnpg stack)
+  pnpg_private_dns_name_domain = "calmmoss-0be48755.westeurope.azurecontainerapps.io"
+
+  # contracts storage per tenant, referenced by TENANT_REGISTRY_JSON (PNPG: same as the legacy prod-pnpg stack)
+  contract_storages = {
+    AR = {
+      account   = data.azurerm_storage_account.documents_storage.name
+      container = "sc-p-documents-blob"
+    }
+    PNPG = {
+      account   = data.azurerm_storage_account.pnpg_contracts_storage.name
+      container = "$web"
+    }
+  }
+}
+
 module "onboarding_functions" {
   source = "../../_modules/functions"
+
+  additional_key_vault_ids = {
+    pnpg = data.azurerm_key_vault.pnpg.id
+  }
 
   functions_name                            = local.onboarding_functions.name
   subnet_cidr                               = local.onboarding_functions.subnet_cidr
@@ -220,6 +333,7 @@ module "onboarding_functions" {
   user_assigned_identity_ids = [
     data.azurerm_user_assigned_identity.product_storage_blob_identity.id,
     data.azurerm_user_assigned_identity.documents_storage_blob_identity.id,
+    data.azurerm_user_assigned_identity.pnpg_documents_storage_blob_identity.id,
   ]
   location = module.local.config.location
   tags     = module.local.config.tags
@@ -238,4 +352,13 @@ data "azurerm_nat_gateway" "onboarding_functions_nat_gateway" {
 resource "azurerm_nat_gateway_public_ip_association" "functions_pip_nat_gateway" {
   nat_gateway_id       = data.azurerm_nat_gateway.onboarding_functions_nat_gateway.id
   public_ip_address_id = data.azurerm_public_ip.pip_outbound.id
+}
+
+# copy of this Function key in the PNPG Key Vault, read by the PNPG callers (onboarding-ms, onboarding-cdc,
+# onboarding-bff) once repointed here; the legacy PNPG Function key keeps the name fn-onboarding-primary-key
+resource "azurerm_key_vault_secret" "fn_primary_key_pnpg" {
+  name         = "fn-onboarding-ar-primary-key"
+  value        = module.onboarding_functions.primary_key
+  content_type = "text/plain"
+  key_vault_id = data.azurerm_key_vault.pnpg.id
 }
