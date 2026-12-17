@@ -27,6 +27,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -58,6 +59,7 @@ import static it.pagopa.selfcare.onboarding.common.OnboardingStatus.REJECTED;
 import static it.pagopa.selfcare.onboarding.common.PartyRole.MANAGER;
 import static it.pagopa.selfcare.onboarding.common.ProductId.PROD_CED;
 import static it.pagopa.selfcare.onboarding.common.ProductId.PROD_PN;
+import static it.pagopa.selfcare.onboarding.common.ProductId.PROD_RTP;
 import static it.pagopa.selfcare.onboarding.common.WorkflowType.*;
 import static jakarta.ws.rs.core.Response.Status.Family.SUCCESSFUL;
 import static org.openapi.quarkus.core_json.model.DelegationResponse.StatusEnum.ACTIVE;
@@ -67,6 +69,8 @@ import static org.openapi.quarkus.core_json.model.DelegationResponse.StatusEnum.
 @SuppressWarnings({"java:S6813", "java:S107"})
 public class CompletionServiceImpl implements CompletionService {
 
+    private static final String SKIP_PERSIST_ON_EXISTING_RTP_ONBOARDING =
+            "onboarding-functions.skip-persist-on-existing-rtp-onboarding";
 
     private static final String USERS_FIELD_LIST = "fiscalCode,familyName,name";
   private static final String STATUS = "status";
@@ -82,6 +86,8 @@ public class CompletionServiceImpl implements CompletionService {
     private final OnboardingService onboardingService;
     private final TenantMailSettings mailSettings;
     private final TenantBehaviourSettings behaviourSettings;
+    @ConfigProperty(name = SKIP_PERSIST_ON_EXISTING_RTP_ONBOARDING, defaultValue = "false")
+    boolean skipPersistOnExistingRtpOnboarding;
     @RestClient
     @Inject
     InstitutionApi institutionApi;
@@ -255,6 +261,14 @@ public class CompletionServiceImpl implements CompletionService {
 
     @Override
     public void persistUsers(Onboarding onboarding) {
+        // TEMPORARY SELC-9932: same condition as the SELC-9929 persistOnboarding skip; remove with it.
+        if (isConflictingRtpOnboardingToSkip(onboarding)) {
+            log.warn(
+                    "TEMPORARY SELC-9932: skipping user creation for prod-rtp onboarding {} "
+                            + "because this institution already has a completed onboarding with a different type",
+                    onboarding.getId());
+            return;
+        }
         ProductResponse product = productService.getProduct(onboarding.getProductId());
         if (Boolean.TRUE.equals(onboarding.getIsAggregator()) && !PROD_PN.getValue().equals(onboarding.getProductId()) && verifyAllowedOnboardingByWorkflowType(onboarding.getWorkflowType())) {
             onboarding.setToAddOnAggregates(Boolean.TRUE);
@@ -309,6 +323,15 @@ public class CompletionServiceImpl implements CompletionService {
 
     @Override
     public void persistOnboarding(Onboarding onboarding) {
+        // TEMPORARY SELC-9929: remove when institution-ms supports multiple institution types per product.
+        if (isConflictingRtpOnboardingToSkip(onboarding)) {
+            log.warn(
+                    "TEMPORARY SELC-9929: skipping institution-ms persistence for prod-rtp onboarding {} "
+                            + "because this institution already has a completed onboarding with a different type",
+                    onboarding.getId());
+            return;
+        }
+
         //Prepare data for request
         InstitutionOnboardingRequest onboardingRequest = new InstitutionOnboardingRequest();
         onboardingRequest.pricingPlan(onboarding.getPricingPlan());
@@ -340,6 +363,34 @@ public class CompletionServiceImpl implements CompletionService {
             }
         }
         institutionApi.onboardingInstitutionUsingPOST(onboarding.getInstitution().getId(), onboardingRequest);
+    }
+
+    // TEMPORARY SELC-9929/SELC-9932: shared by persistOnboarding and persistUsers; remove with the flag.
+    private boolean isConflictingRtpOnboardingToSkip(Onboarding onboarding) {
+        return skipPersistOnExistingRtpOnboarding
+                && PROD_RTP.getValue().equals(onboarding.getProductId())
+                && hasCompletedOnboardingWithDifferentInstitutionType(onboarding);
+    }
+
+    // TEMPORARY SELC-9929: remove when institution-ms supports multiple institution types per product.
+    private boolean hasCompletedOnboardingWithDifferentInstitutionType(Onboarding onboarding) {
+        Institution institution = onboarding.getInstitution();
+        return onboardingRepository
+                .findByFilters(
+                        institution.getTaxCode(),
+                        institution.getSubunitCode(),
+                        institution.getOrigin().name(),
+                        institution.getOriginId(),
+                        onboarding.getProductId())
+                .stream()
+                .filter(completed -> !Objects.equals(completed.getId(), onboarding.getId()))
+                .map(Onboarding::getInstitution)
+                .filter(Objects::nonNull)
+                .anyMatch(
+                        completedInstitution ->
+                                !Objects.equals(
+                                        completedInstitution.getInstitutionType(),
+                                        institution.getInstitutionType()));
     }
 
     @Override
