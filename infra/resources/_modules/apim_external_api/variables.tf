@@ -106,6 +106,12 @@ variable "ca_pnpg_suffix_dns_private_name" {
   description = "CA PNPG suffix private DNS record"
 }
 
+variable "ca_pnpg_name_prefix" {
+  type        = string
+  default     = "pnpg-"
+  description = "Container App name prefix of the PNPG API backends: \"pnpg-\" targets the dedicated PNPG containers, \"\" the AR containers serving both tenants"
+}
+
 
 variable "domain" {
   type = string

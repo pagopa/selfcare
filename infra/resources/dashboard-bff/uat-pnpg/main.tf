@@ -229,7 +229,7 @@ module "apim_api_bff_dashboard_pnpg" {
   api_name                      = "selc-${module.local.config.env_short}-pnpg-api-bff-dashboard"
   display_name                  = "BFF PNPG Dashboard API"
   base_path                     = "imprese/dashboard"
-  private_dns_name              = "selc-${module.local.config.env_short}-pnpg-dashboard-backend-ca.${module.local.config.private_dns_name_domain}"
+  private_dns_name              = "selc-${module.local.config.env_short}-dashboard-backend-ca.mangopond-2a5d4d65.westeurope.azurecontainerapps.io"
   dns_zone_prefix               = module.local.config.dns_zone_prefix
   api_dns_zone_prefix           = module.local.config.api_dns_zone_prefix
   external_domain               = module.local.config.external_domain

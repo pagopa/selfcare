@@ -59,7 +59,7 @@ module "apim_pnpg_external_api_data_vault_v1" {
     "https"
   ]
 
-  service_url = format("https://selc-%s-pnpg-ext-api-backend-ca.%s/v1/", var.env_short, var.ca_pnpg_suffix_dns_private_name)
+  service_url = format("https://selc-%s-%sext-api-backend-ca.%s/v1/", var.env_short, var.ca_pnpg_name_prefix, var.ca_pnpg_suffix_dns_private_name)
 
 
   content_format = "openapi+json"
@@ -90,13 +90,13 @@ module "apim_pnpg_external_api_data_vault_v1" {
     {
       operation_id = "addInstitutionUsingPOST"
       xml_content = templatefile("${path.module}/api/base_ms_url_policy.xml", {
-        MS_BACKEND_URL = "https://selc-${var.env_short}-pnpg-ext-api-backend-ca.${var.ca_pnpg_suffix_dns_private_name}/v1/"
+        MS_BACKEND_URL = "https://selc-${var.env_short}-${var.ca_pnpg_name_prefix}ext-api-backend-ca.${var.ca_pnpg_suffix_dns_private_name}/v1/"
       })
     },
     {
       operation_id = "getInstitution"
       xml_content = templatefile("${path.module}/api/base_ms_url_policy.xml", {
-        MS_BACKEND_URL = "https://selc-${var.env_short}-pnpg-institution-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/"
+        MS_BACKEND_URL = "https://selc-${var.env_short}-${var.ca_pnpg_name_prefix}institution-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/"
       })
     }
   ]
@@ -125,7 +125,7 @@ module "apim_pnpg_external_api_ms_v2" {
     "https"
   ]
 
-  service_url = format("https://selc-%s-pnpg-ext-api-backend-ca.%s/v1/", var.env_short, var.ca_pnpg_suffix_dns_private_name)
+  service_url = format("https://selc-%s-%sext-api-backend-ca.%s/v1/", var.env_short, var.ca_pnpg_name_prefix, var.ca_pnpg_suffix_dns_private_name)
 
   content_format = "openapi+json"
   content_value = templatefile("${path.module}/api_pnpg/external_api_for_pnpg/v2/openapi.${var.env}.json", {
@@ -156,55 +156,55 @@ module "apim_pnpg_external_api_ms_v2" {
     {
       operation_id = "getUserGroupsUsingGET"
       xml_content = templatefile("${path.module}/api/jwt_auth_op_policy_user_group.xml", {
-        MS_BACKEND_URL = "https://selc-${var.env_short}-pnpg-user-group-ca.${var.ca_pnpg_suffix_dns_private_name}/v1/"
+        MS_BACKEND_URL = "https://selc-${var.env_short}-${var.ca_pnpg_name_prefix}user-group-ca.${var.ca_pnpg_suffix_dns_private_name}/v1/"
       })
     },
     {
       operation_id = "retrieveInstitutionByIdUsingGET"
       xml_content = templatefile("${path.module}/api/base_ms_url_product_policy.xml", {
-        MS_BACKEND_URL = "https://selc-${var.env_short}-pnpg-institution-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/"
+        MS_BACKEND_URL = "https://selc-${var.env_short}-${var.ca_pnpg_name_prefix}institution-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/"
       })
     },
     {
       operation_id = "getInstitutionProductsUsingGET"
       xml_content = templatefile("${path.module}/api/base_ms_url_policy.xml", {
-        MS_BACKEND_URL = "https://selc-${var.env_short}-pnpg-ext-api-backend-ca.${var.ca_pnpg_suffix_dns_private_name}/v2/"
+        MS_BACKEND_URL = "https://selc-${var.env_short}-${var.ca_pnpg_name_prefix}ext-api-backend-ca.${var.ca_pnpg_suffix_dns_private_name}/v2/"
       })
     },
     {
       operation_id = "getInstitutionUsersByProductUsingGET"
       xml_content = templatefile("${path.module}/api/base_ms_url_product_policy.xml", {
-        MS_BACKEND_URL = "https://selc-${var.env_short}-pnpg-ext-api-backend-ca.${var.ca_pnpg_suffix_dns_private_name}/v2/"
+        MS_BACKEND_URL = "https://selc-${var.env_short}-${var.ca_pnpg_name_prefix}ext-api-backend-ca.${var.ca_pnpg_suffix_dns_private_name}/v2/"
       })
     },
     {
       operation_id = "v2getUserInstitution"
       xml_content = templatefile("${path.module}/api/base_ms_url_product_policy.xml", {
-        MS_BACKEND_URL = "https://selc-${var.env_short}-pnpg-ext-api-backend-ca.${var.ca_pnpg_suffix_dns_private_name}/v2/"
+        MS_BACKEND_URL = "https://selc-${var.env_short}-${var.ca_pnpg_name_prefix}ext-api-backend-ca.${var.ca_pnpg_suffix_dns_private_name}/v2/"
       })
     },
     {
       operation_id = "getUserInfoUsingGET"
       xml_content = templatefile("${path.module}/api/base_ms_url_policy.xml", {
-        MS_BACKEND_URL = "https://selc-${var.env_short}-pnpg-user-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/"
+        MS_BACKEND_URL = "https://selc-${var.env_short}-${var.ca_pnpg_name_prefix}user-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/"
       })
     },
     {
       operation_id = "createProduct"
       xml_content = templatefile("${path.module}/api/base_ms_url_external_policy_post.xml.tpl", {
-        MS_BACKEND_URL = "https://selc-${var.env_short}-pnpg-product-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/"
+        MS_BACKEND_URL = "https://selc-${var.env_short}-${var.ca_pnpg_name_prefix}product-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/"
       })
     },
     {
       operation_id = "getProductById"
       xml_content = templatefile("${path.module}/api/base_ms_url_external_policy_get.xml.tpl", {
-        MS_BACKEND_URL = "https://selc-${var.env_short}-pnpg-product-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/"
+        MS_BACKEND_URL = "https://selc-${var.env_short}-${var.ca_pnpg_name_prefix}product-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/"
       })
     },
     {
       operation_id = "patchProductById"
       xml_content = templatefile("${path.module}/api/base_ms_url_external_policy_put.xml.tpl", {
-        MS_BACKEND_URL = "https://selc-${var.env_short}-pnpg-product-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/"
+        MS_BACKEND_URL = "https://selc-${var.env_short}-${var.ca_pnpg_name_prefix}product-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/"
       })
     }
   ]
@@ -233,7 +233,7 @@ module "apim_pnpg_support_service_v2" {
     "https"
   ]
 
-  service_url = format("https://selc-%s-pnpg-ext-api-backend-ca.%s/v1/", var.env_short, var.ca_pnpg_suffix_dns_private_name)
+  service_url = format("https://selc-%s-%sext-api-backend-ca.%s/v1/", var.env_short, var.ca_pnpg_name_prefix, var.ca_pnpg_suffix_dns_private_name)
 
   content_format = "openapi+json"
   content_value = templatefile("${path.module}/api_pnpg/pnpg_support_service/v1/openapi.${var.env}.json", {
@@ -255,67 +255,67 @@ module "apim_pnpg_support_service_v2" {
     {
       operation_id = "getInstitutionUsersUsingGET"
       xml_content = templatefile("${path.module}/api/base_ms_url_policy.xml", {
-        MS_BACKEND_URL = "https://selc-${var.env_short}-pnpg-user-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/"
+        MS_BACKEND_URL = "https://selc-${var.env_short}-${var.ca_pnpg_name_prefix}user-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/"
       })
     },
     {
       operation_id = "getUserGroupsUsingGET"
       xml_content = templatefile("${path.module}/api/base_ms_url_policy.xml", {
-        MS_BACKEND_URL = "https://selc-${var.env_short}-pnpg-user-group-ca.${var.ca_pnpg_suffix_dns_private_name}/v1/"
+        MS_BACKEND_URL = "https://selc-${var.env_short}-${var.ca_pnpg_name_prefix}user-group-ca.${var.ca_pnpg_suffix_dns_private_name}/v1/"
       })
     },
     {
       operation_id = "getInstitutionsUsingGET"
       xml_content = templatefile("${path.module}/api/base_ms_url_policy.xml", {
-        MS_BACKEND_URL = "https://selc-${var.env_short}-pnpg-institution-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/"
+        MS_BACKEND_URL = "https://selc-${var.env_short}-${var.ca_pnpg_name_prefix}institution-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/"
       })
     },
     {
       operation_id = "verifyLegalByPOST"
       xml_content = templatefile("${path.module}/api/base_ms_url_policy.xml", {
-        MS_BACKEND_URL = "https://selc-${var.env_short}-pnpg-ext-api-backend-ca.${var.ca_pnpg_suffix_dns_private_name}/v2"
+        MS_BACKEND_URL = "https://selc-${var.env_short}-${var.ca_pnpg_name_prefix}ext-api-backend-ca.${var.ca_pnpg_suffix_dns_private_name}/v2"
       })
     },
     {
       operation_id = "V2getUserInfoUsingGET"
       xml_content = templatefile("${path.module}/api/base_ms_url_policy.xml", {
-        MS_BACKEND_URL = "https://selc-${var.env_short}-pnpg-ext-api-backend-ca.${var.ca_pnpg_suffix_dns_private_name}/v2"
+        MS_BACKEND_URL = "https://selc-${var.env_short}-${var.ca_pnpg_name_prefix}ext-api-backend-ca.${var.ca_pnpg_suffix_dns_private_name}/v2"
       })
     },
     {
       operation_id = "updateUserRegistryAndSendNotification"
       xml_content = templatefile("${path.module}/api/base_ms_url_policy.xml", {
-        MS_BACKEND_URL = "https://selc-${var.env_short}-pnpg-user-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/"
+        MS_BACKEND_URL = "https://selc-${var.env_short}-${var.ca_pnpg_name_prefix}user-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/"
       })
     },
     {
       operation_id = "onboardingInstitutionUsersUsingPOST"
       xml_content = templatefile("${path.module}/api/base_ms_url_policy.xml", {
-        MS_BACKEND_URL = "https://selc-${var.env_short}-pnpg-ext-api-backend-ca.${var.ca_pnpg_suffix_dns_private_name}/v2"
+        MS_BACKEND_URL = "https://selc-${var.env_short}-${var.ca_pnpg_name_prefix}ext-api-backend-ca.${var.ca_pnpg_suffix_dns_private_name}/v2"
       })
     },
     {
       operation_id = "getUserInfoUsingGET"
       xml_content = templatefile("${path.module}/api/base_ms_url_policy.xml", {
-        MS_BACKEND_URL = "https://selc-${var.env_short}-pnpg-user-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/"
+        MS_BACKEND_URL = "https://selc-${var.env_short}-${var.ca_pnpg_name_prefix}user-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/"
       })
     },
     {
       operation_id = "institutionsByLegalTaxIdUsingPOST"
       xml_content = templatefile("${path.module}/api/base_ms_url_policy.xml", {
-        MS_BACKEND_URL = "https://selc-${var.env_short}-pnpg-party-reg-proxy-ca.${var.ca_pnpg_suffix_dns_private_name}/"
+        MS_BACKEND_URL = "https://selc-${var.env_short}-${var.ca_pnpg_name_prefix}party-reg-proxy-ca.${var.ca_pnpg_suffix_dns_private_name}/"
       })
     },
     {
       operation_id = "legalAddress"
       xml_content = templatefile("${path.module}/api/base_ms_url_policy.xml", {
-        MS_BACKEND_URL = "https://selc-${var.env_short}-pnpg-party-reg-proxy-ca.${var.ca_pnpg_suffix_dns_private_name}/"
+        MS_BACKEND_URL = "https://selc-${var.env_short}-${var.ca_pnpg_name_prefix}party-reg-proxy-ca.${var.ca_pnpg_suffix_dns_private_name}/"
       })
     },
     {
       operation_id = "updateInstitutionUsingPUT"
       xml_content = templatefile("${path.module}/api/base_ms_url_policy.xml", {
-        MS_BACKEND_URL = "https://selc-${var.env_short}-pnpg-institution-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/"
+        MS_BACKEND_URL = "https://selc-${var.env_short}-${var.ca_pnpg_name_prefix}institution-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/"
       })
     }
   ]
@@ -344,7 +344,7 @@ module "apim_pnpg_internal_api" {
     "https"
   ]
 
-  service_url = format("https://selc-%s-pnpg-ext-api-backend-ca.%s/v1/", var.env_short, var.ca_pnpg_suffix_dns_private_name)
+  service_url = format("https://selc-%s-%sext-api-backend-ca.%s/v1/", var.env_short, var.ca_pnpg_name_prefix, var.ca_pnpg_suffix_dns_private_name)
 
   content_format = "openapi+json"
   content_value = templatefile("${path.module}/api_pnpg/internal_api_for_pnpg/v1/openapi.${var.env}.json", {
@@ -377,13 +377,13 @@ module "apim_pnpg_internal_api" {
     {
       operation_id = "createOrUpdateByFiscalCode"
       xml_content = templatefile("${path.module}/api/base_ms_url_policy.xml", {
-        MS_BACKEND_URL = "https://selc-${var.env_short}-pnpg-user-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/"
+        MS_BACKEND_URL = "https://selc-${var.env_short}-${var.ca_pnpg_name_prefix}user-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/"
       })
     },
     {
       operation_id = "onboardingPgCompletion"
       xml_content = templatefile("${path.module}/api/base_ms_url_policy.xml", {
-        MS_BACKEND_URL = "https://selc-${var.env_short}-pnpg-onboarding-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/v1/"
+        MS_BACKEND_URL = "https://selc-${var.env_short}-${var.ca_pnpg_name_prefix}onboarding-ms-ca.${var.ca_pnpg_suffix_dns_private_name}/v1/"
       })
     }
   ]
