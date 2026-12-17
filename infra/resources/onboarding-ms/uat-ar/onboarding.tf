@@ -197,7 +197,7 @@ locals {
     },
     {
       name  = "MS_CORE_URL_PNPG"
-      value = "https://selc-${module.local.config.env_short}-pnpg-institution-ms-ca.${local.pnpg_private_dns_domain}"
+      value = "https://selc-${module.local.config.env_short}-institution-ms-ca.${module.local.config.private_dns_name_domain}"
     },
     {
       name  = "MS_PARTY_REGISTRY_URL_AR"
@@ -213,7 +213,7 @@ locals {
     },
     {
       name  = "MS_USER_URL_PNPG"
-      value = "https://selc-${module.local.config.env_short}-pnpg-user-ms-ca.${local.pnpg_private_dns_domain}"
+      value = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}"
     },
     {
       name  = "PAGOPA_SIGNATURE_SOURCE"
@@ -263,7 +263,7 @@ locals {
     },
     {
       name  = "MS_PRODUCT_URL_PNPG"
-      value = "https://selc-${module.local.config.env_short}-pnpg-product-ms-ca.${local.pnpg_private_dns_domain}"
+      value = "https://selc-${module.local.config.env_short}-product-ms-ca.${module.local.config.private_dns_name_domain}"
     },
     {
       name  = "AZURE_STORAGE_ACCOUNT_NAME"

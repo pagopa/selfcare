@@ -216,15 +216,17 @@ locals {
       "NOTIFICATIONS_ENABLED_AR"       = "true"
       "NOTIFICATIONS_ENABLED_PNPG"     = "false"
 
-      # per-tenant URLs required with several tenants: PNPG targets the PNPG CAE services as the legacy PNPG Function (MS_DOCUMENT_URL_PNPG included: PNPG has no document-ms and never calls it)
+      # per-tenant URLs required with several tenants: PNPG is served by the AR CAE services, except
+      # registry-proxy (still AR-only, PNPG CAE). MS_DOCUMENT_URL_PNPG is a placeholder: PNPG has no
+      # document-ms and never calls it
       "MS_CORE_URL_AR"             = "https://selc-${module.local.config.env_short}-institution-ms-ca.${module.local.config.private_dns_name_domain}"
-      "MS_CORE_URL_PNPG"           = "https://selc-${module.local.config.env_short}-pnpg-institution-ms-ca.${local.pnpg_private_dns_name_domain}"
+      "MS_CORE_URL_PNPG"           = "https://selc-${module.local.config.env_short}-institution-ms-ca.${module.local.config.private_dns_name_domain}"
       "MS_USER_URL_AR"             = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}"
-      "MS_USER_URL_PNPG"           = "https://selc-${module.local.config.env_short}-pnpg-user-ms-ca.${local.pnpg_private_dns_name_domain}"
+      "MS_USER_URL_PNPG"           = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}"
       "MS_DOCUMENT_URL_AR"         = "https://selc-${module.local.config.env_short}-document-ms-ca.${module.local.config.private_dns_name_domain}"
       "MS_DOCUMENT_URL_PNPG"       = "https://selc-${module.local.config.env_short}-pnpg-document-ms-ca.${local.pnpg_private_dns_name_domain}"
       "MS_PRODUCT_URL_AR"          = "https://selc-${module.local.config.env_short}-product-ms-ca.${module.local.config.private_dns_name_domain}"
-      "MS_PRODUCT_URL_PNPG"        = "https://selc-${module.local.config.env_short}-pnpg-product-ms-ca.${local.pnpg_private_dns_name_domain}"
+      "MS_PRODUCT_URL_PNPG"        = "https://selc-${module.local.config.env_short}-product-ms-ca.${module.local.config.private_dns_name_domain}"
       "MS_PARTY_REGISTRY_URL_AR"   = "https://selc-${module.local.config.env_short}-party-reg-proxy-ca.${module.local.config.private_dns_name_domain}"
       "MS_PARTY_REGISTRY_URL_PNPG" = "https://selc-${module.local.config.env_short}-pnpg-party-reg-proxy-ca.${local.pnpg_private_dns_name_domain}"
     }
