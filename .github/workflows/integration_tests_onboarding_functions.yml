@@ -73,7 +73,7 @@ jobs:
       - name: Inject and extract onboarding-functions integration Maven cache
         uses: reproducible-containers/buildkit-cache-dance@5422eac04292c961a382e0f584ea0f03ad9da723 # v3.4.0
         with:
-          cache-map: '{"${{ runner.temp }}/onboarding-functions-it-m2": "/root/.m2/repository"}'
+          cache-map: '{"${{ runner.temp }}/onboarding-functions-it-m2": "/root/.m2/repository-cache"}'
           skip-extraction: ${{ steps.maven-cache.outputs.cache-hit == 'true' }}
 
       - name: Cloud Login
