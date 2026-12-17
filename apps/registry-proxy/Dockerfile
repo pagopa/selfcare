@@ -21,7 +21,7 @@ RUN echo "<settings>\n" \
 
 ARG REPO_SELFCARE
 
-RUN --mount=type=secret,id=repo_username --mount=type=secret,id=repo_password mvn --global-settings settings.xml -f apps/registry-proxy/pom.xml -pl app -am \
+RUN --mount=type=cache,target=/root/.m2/repository --mount=type=secret,id=repo_username --mount=type=secret,id=repo_password mvn --global-settings settings.xml -f apps/registry-proxy/pom.xml -pl app -am \
     -DrepositoryId=${REPO_SELFCARE} -DrepoLogin="$(cat /run/secrets/repo_username)" -DrepoPwd="$(cat /run/secrets/repo_password)" \
     clean package -DskipTests
 

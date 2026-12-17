@@ -23,6 +23,7 @@ ARG REPO_SELFCARE
 
 # Credentials come from BuildKit secrets so they do not invalidate this layer's cache
 RUN --mount=type=secret,id=repo_username --mount=type=secret,id=repo_password \
+    --mount=type=cache,target=/root/.m2/repository \
     mvn --global-settings settings.xml -f apps/onboarding-bff/pom.xml -pl app -am \
     -DrepositoryId=${REPO_SELFCARE} -DrepoLogin="$(cat /run/secrets/repo_username)" -DrepoPwd="$(cat /run/secrets/repo_password)" \
     clean package -DskipTests
