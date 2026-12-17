@@ -349,6 +349,86 @@ Feature: Onboarding collection
     When I send a POST request to "" with this request
     Then the response status code should be 409
 
+  Scenario: TSP then PSP onboardings coexist for the same institution and product
+    Given I have a request object named "tsp_first_request"
+    When I send a POST request to "" with this request
+    Then the response status code should be 200
+    Given the "TSP" onboarding for product "prod-rtp" and tax code "12345678904" is marked completed
+    Given I have a request object named "psp_after_tsp_request"
+    When I send a POST request for PSP to "/psp" with this request
+    Then the response status code should be 200
+
+  Scenario: A pending PSP onboarding does not block a TSP onboarding
+    Given I have a request object named "psp_pending_request"
+    When I send a POST request for PSP to "/psp" with this request
+    Then the response status code should be 200
+    Given I have a request object named "tsp_after_pending_psp_request"
+    When I send a POST request to "" with this request
+    Then the response status code should be 200
+    And the "PSP" onboarding for product "prod-rtp" and tax code "12345678905" remains in status "REQUEST"
+
+  Scenario: Can't perform a second PSP onboarding when one is already completed
+    Given I have a request object named "psp_duplicate_request"
+    When I send a POST request for PSP to "/psp" with this request
+    Then the response status code should be 200
+    Given the "PSP" onboarding for product "prod-rtp" and tax code "12345678906" is marked completed
+    Given I have a request object named "psp_duplicate_request"
+    When I send a POST request for PSP to "/psp" with this request
+    Then the response status code should be 409
+
+  Scenario: A completed PSP onboarding blocks a duplicate on a product without a compatibility matrix
+    Given I have a request object named "psp_without_matrix_request"
+    When I send a POST request for PSP to "/psp" with this request
+    Then the response status code should be 200
+    Given the "PSP" onboarding for product "prod-pagopa" and tax code "12345678907" is marked completed
+    Given I have a request object named "psp_without_matrix_request"
+    When I send a POST request for PSP to "/psp" with this request
+    Then the response status code should be 409
+
+  Scenario: HEAD verify allows TSP when PSP is already onboarded on a compatible product
+    Given I have a request object named "verify_psp_request"
+    When I send a POST request for PSP to "/psp" with this request
+    Then the response status code should be 200
+    Given the "PSP" onboarding for product "prod-rtp" and tax code "12345678908" is marked completed
+    When I send a HEAD request to verify product "prod-rtp" for tax code "12345678908" and institution type "TSP"
+    Then the response status code should be 404
+
+  Scenario: HEAD verify blocks the same institution type and preserves no-type behavior
+    Given I have a request object named "verify_psp_same_type_request"
+    When I send a POST request for PSP to "/psp" with this request
+    Then the response status code should be 200
+    Given the "PSP" onboarding for product "prod-rtp" and tax code "12345678909" is marked completed
+    When I send a HEAD request to verify product "prod-rtp" for tax code "12345678909" and institution type "PSP"
+    Then the response status code should be 204
+    When I send a HEAD request to verify product "prod-rtp" for tax code "12345678909" and institution type "NONE"
+    Then the response status code should be 204
+
+  Scenario: HEAD verify blocks both types after PSP and TSP are onboarded
+    Given I have a request object named "verify_both_psp_request"
+    When I send a POST request for PSP to "/psp" with this request
+    Then the response status code should be 200
+    Given the "PSP" onboarding for product "prod-rtp" and tax code "12345678910" is marked completed
+    Given I have a request object named "verify_both_tsp_request"
+    When I send a POST request to "" with this request
+    Then the response status code should be 200
+    Given the "TSP" onboarding for product "prod-rtp" and tax code "12345678910" is marked completed
+    When I send a HEAD request to verify product "prod-rtp" for tax code "12345678910" and institution type "PSP"
+    Then the response status code should be 204
+    When I send a HEAD request to verify product "prod-rtp" for tax code "12345678910" and institution type "TSP"
+    Then the response status code should be 204
+
+  Scenario: HEAD verify keeps legacy behavior for products without a compatibility matrix
+    Given I have a request object named "verify_psp_without_matrix_request"
+    When I send a POST request for PSP to "/psp" with this request
+    Then the response status code should be 200
+    Given the "PSP" onboarding for product "prod-pagopa" and tax code "12345678911" is marked completed
+    When I send a HEAD request to verify product "prod-pagopa" for tax code "12345678911" and institution type "TSP"
+    Then the response status code should be 204
+
+  Scenario: HEAD verify rejects an invalid institution type
+    When I send a HEAD request to verify product "prod-rtp" for tax code "12345678912" and institution type "UNKNOWN"
+    Then the response status code should be 400
+
   Scenario: Can't perform onboarding request for PSP with missing pspData
     Given I have a request object named "invalid_psp_request"
     When I send a POST request for PSP to "/psp" with this request

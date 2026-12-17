@@ -134,6 +134,15 @@ locals {
       "STANDARD_NOTIFICATION_RELATED_DOCUMENTS_ENABLED"    = "true"
       "MINUTES_THRESHOLD_FOR_UPDATE_NOTIFICATION"          = "5"
       "BYPASS_CHECK_ORGANIZATION"                          = "false"
+      # TEMPORARY SELC-9929: remove when institution-ms supports multiple institution types per product.
+      "SKIP_PERSIST_ON_EXISTING_RTP_ONBOARDING" = "true"
+      "PROD_FD_URL"                             = "https://fid00001fe.siachain.sv.sia.eu:30008"
+      "FD_TOKEN_GRANT_TYPE"                     = "@Microsoft.KeyVault(SecretUri=https://selc-d-kv.vault.azure.net/secrets/prod-fd-grant-type/)"
+      "FD_TOKEN_CLIENT_ID"                      = "@Microsoft.KeyVault(SecretUri=https://selc-d-kv.vault.azure.net/secrets/prod-fd-client-id/)"
+      "FD_TOKEN_CLIENT_SECRET"                  = "@Microsoft.KeyVault(SecretUri=https://selc-d-kv.vault.azure.net/secrets/prod-fd-client-secret/)"
+      "EMAIL_SERVICE_AVAILABLE"                 = "true"
+      # service tokens issued by Auth through the M2M proxy of the tenant
+      "M2M_TOKEN_ENDPOINT"                      = data.terraform_remote_state.auth.outputs.m2m_proxy_endpoint
       "PROD_FD_URL"                                        = "https://fid00001fe.siachain.sv.sia.eu:30008"
       "FD_TOKEN_GRANT_TYPE"                                = "@Microsoft.KeyVault(SecretUri=https://selc-d-kv.vault.azure.net/secrets/prod-fd-grant-type/)"
       "FD_TOKEN_CLIENT_ID"                                 = "@Microsoft.KeyVault(SecretUri=https://selc-d-kv.vault.azure.net/secrets/prod-fd-client-id/)"

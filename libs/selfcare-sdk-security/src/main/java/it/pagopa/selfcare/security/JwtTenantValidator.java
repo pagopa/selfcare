@@ -110,6 +110,18 @@ final class JwtTenantValidator {
     }
   }
 
+  /**
+   * Tenant of an SPID token without the {@code tenant_id} claim ({@code DEFAULT_TENANT}), or
+   * {@code null} when {@code JWT_TENANT_CLAIM_REQUIRED=true} or no default is configured.
+   */
+  String defaultTenantForMissingClaim() {
+    try {
+      return resolver.resolve(null).tenantId();
+    } catch (InvalidTenantClaimException e) {
+      return null;
+    }
+  }
+
   void validateHeader(String tenantId, String headerTenantId) {
     if (headerTenantId == null
         || headerTenantId.isBlank()
