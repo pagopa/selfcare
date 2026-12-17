@@ -161,9 +161,6 @@ locals {
       "NAMIRIAL_SIGN_SERVICE_IDENTITY_PASSWORD" = "@Microsoft.KeyVault(SecretUri=https://selc-d-kv.vault.azure.net/secrets/namirial-sign-service-psw/)"
       "TENANT_SUPPORTED_TENANTS"                = "AR,PNPG"
 
-      # PNPG uses the static AR URLs (X-Tenant-Id propagated) except registry-proxy, not yet multitenant on AR
-      "MS_PARTY_REGISTRY_URL_PNPG" = "https://selc-${module.local.config.env_short}-pnpg-party-reg-proxy-ca.${local.pnpg_private_dns_name_domain}"
-
       # mail per tenant (TenantMailSettings): AR values of this stack, PNPG values of the legacy dev-pnpg stack
       "MAIL_SERVER_USERNAME_AR"                               = "@Microsoft.KeyVault(SecretUri=https://selc-d-kv.vault.azure.net/secrets/smtp-usr/)"
       "MAIL_SERVER_USERNAME_PNPG"                             = "@Microsoft.KeyVault(SecretUri=https://selc-d-pnpg-kv.vault.azure.net/secrets/smtp-usr/)"
@@ -274,9 +271,6 @@ data "azurerm_key_vault" "pnpg" {
 }
 
 locals {
-  # private DNS domain of the PNPG Container Apps Environment (same as the legacy dev-pnpg stack)
-  pnpg_private_dns_name_domain = "blackhill-644148c0.westeurope.azurecontainerapps.io"
-
   # contracts storage per tenant, referenced by TENANT_REGISTRY_JSON (PNPG: same as the legacy dev-pnpg stack)
   contract_storages = {
     AR = {

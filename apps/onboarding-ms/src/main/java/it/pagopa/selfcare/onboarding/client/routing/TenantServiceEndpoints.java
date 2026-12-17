@@ -21,7 +21,8 @@ import org.eclipse.microprofile.config.Config;
  * stacks) the static {@code quarkus.rest-client.*.url} values are used as they are. With several
  * tenants the static URL (AR Container Apps) serves every tenant, which is propagated with {@code
  * X-Tenant-Id}; a tenant can override it ({@code onboarding-ms.services.<service>.url.<tenant>}, e.g.
- * {@code MS_PARTY_REGISTRY_URL_PNPG}) only while that service does not serve it on AR yet.
+ * {@code MS_USER_URL_PNPG}) only while the PNPG traffic must still reach the PNPG Container Apps
+ * (PROD until the PNPG cutover).
  */
 @Slf4j
 @Startup

@@ -220,9 +220,6 @@ locals {
       "FORCE_INSTITUTION_PERSIST_PNPG" = "true",
       "NOTIFICATIONS_ENABLED_AR"       = "true",
       "NOTIFICATIONS_ENABLED_PNPG"     = "false",
-
-      # PNPG uses the static AR URLs (X-Tenant-Id propagated) except registry-proxy, not yet multitenant on AR
-      "MS_PARTY_REGISTRY_URL_PNPG" = "https://selc-${module.local.config.env_short}-pnpg-party-reg-proxy-ca.${local.pnpg_private_dns_name_domain}",
     }
   }
 }
@@ -288,9 +285,6 @@ data "azurerm_key_vault" "pnpg" {
 }
 
 locals {
-  # private DNS domain of the PNPG Container Apps Environment (same as the legacy uat-pnpg stack)
-  pnpg_private_dns_name_domain = "thankfulsmoke-f977cdb9.westeurope.azurecontainerapps.io"
-
   # contracts storage per tenant, referenced by TENANT_REGISTRY_JSON (PNPG: same as the legacy uat-pnpg stack)
   contract_storages = {
     AR = {

@@ -20,23 +20,10 @@ module "local" {
 }
 
 locals {
-  # PNPG is also served by this Container App (SELC-9907): downstream services are reached on the static AR URLs,
-  # except iam and registry-proxy (still AR-only) that stay on the PNPG CAE; PNPG secrets come from the PNPG Key Vault.
-  pnpg_private_dns_name_domain = "calmmoss-0be48755.westeurope.azurecontainerapps.io"
-  pnpg_key_vault_uri           = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net"
-
-  tenant_registry_onboarding_bff = {
-    AR   = { jwt = { publicKeyEnvVar = "JWT_PUBLIC_KEY_AR" } }
-    PNPG = { jwt = { publicKeyEnvVar = "JWT_PUBLIC_KEY_PNPG" } }
-  }
-
   app_settings_onboarding_bff = [
     { name = "APPLICATIONINSIGHTS_ROLE_NAME", value = "bff-onboarding" },
-    { name = "TENANT_SUPPORTED_TENANTS", value = join(",", keys(local.tenant_registry_onboarding_bff)) },
-    # SPID tokens without tenant_id (hub-spid-login) belong to PNPG; AR tokens always carry tenant_id
-    { name = "TENANT_DEFAULT", value = "PNPG" },
-    { name = "TENANT_MONGODB_REQUIRED", value = "false" },
-    { name = "TENANT_REGISTRY_JSON", value = jsonencode(local.tenant_registry_onboarding_bff) },
+    { name = "TENANT_SUPPORTED_TENANTS", value = "AR" },
+    { name = "TENANT_DEFAULT", value = "AR" },
     { name = "JAVA_TOOL_OPTIONS", value = "-javaagent:applicationinsights-agent.jar -XX:-UseBASE64Intrinsics" },
     { name = "APPLICATIONINSIGHTS_INSTRUMENTATION_LOGGING_LEVEL", value = "OFF" },
     { name = "B4F_ONBOARDING_LOG_LEVEL", value = "INFO" },
@@ -53,14 +40,7 @@ locals {
     { name = "ONBOARDING_FUNCTIONS_URL", value = "https://selc-${module.local.config.env_short}-onboarding-fn.azurewebsites.net" },
     { name = "MS_USER_INSTITUTION_URL", value = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}" },
     { name = "MS_PRODUCT_URL", value = "https://selc-${module.local.config.env_short}-product-ms-ca.${module.local.config.private_dns_name_domain}" },
-    { name = "MS_DOCUMENT_URL", value = "https://selc-${module.local.config.env_short}-document-ms-ca.${module.local.config.private_dns_name_domain}" },
-    # PNPG uses the static AR URLs above (X-Tenant-Id propagated); overrides only for services not yet multitenant on AR
-    { name = "MS_IAM_URL_PNPG", value = "https://selc-${module.local.config.env_short}-pnpg-iam-ms-ca.${local.pnpg_private_dns_name_domain}" },
-    { name = "USERVICE_PARTY_REGISTRY_PROXY_URL_PNPG", value = "https://selc-${module.local.config.env_short}-pnpg-party-reg-proxy-ca.${local.pnpg_private_dns_name_domain}" },
-    # Tenant secrets referenced by TENANT_REGISTRY_JSON and by the PNPG PDV key
-    { name = "JWT_PUBLIC_KEY_AR", key_vault_secret_id = "https://${module.local.config.key_vault_name}.vault.azure.net/secrets/jwt-public-key" },
-    { name = "JWT_PUBLIC_KEY_PNPG", key_vault_secret_id = "${local.pnpg_key_vault_uri}/secrets/jwt-public-key" },
-    { name = "USERVICE_USER_REGISTRY_API_KEY_PNPG", key_vault_secret_id = "${local.pnpg_key_vault_uri}/secrets/user-registry-api-key" }
+    { name = "MS_DOCUMENT_URL", value = "https://selc-${module.local.config.env_short}-document-ms-ca.${module.local.config.private_dns_name_domain}" }
   ]
 
   secrets_names_onboarding_bff = {
