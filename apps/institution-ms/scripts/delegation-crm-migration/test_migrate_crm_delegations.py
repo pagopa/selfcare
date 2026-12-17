@@ -28,7 +28,8 @@ def row(line, number, membership=None, recipient=None, taxCode=None):
 
 
 def institution(institutionId, idSeq, taxCode=None, tenantId="AR", **fields):
-    return {"_id": institutionId, "idSeq": idSeq, "taxCode": taxCode or f"T{idSeq}",
+    storedIdSeq = MIGRATION.formatIdSeq(idSeq) if isinstance(idSeq, int) else idSeq
+    return {"_id": institutionId, "idSeq": storedIdSeq, "taxCode": taxCode or f"T{idSeq}",
             "tenantId": tenantId, "description": f"Name {institutionId}",
             "onboarding": [{"productId": "prod-pagopa", "institutionType": "PSP"}], **fields}
 
@@ -36,7 +37,7 @@ def institution(institutionId, idSeq, taxCode=None, tenantId="AR", **fields):
 def byIdSeq(*institutions):
     result = {}
     for item in institutions:
-        result.setdefault(item["idSeq"], []).append(item)
+        result.setdefault(MIGRATION.idSeqNumber(item["idSeq"]), []).append(item)
     return result
 
 
@@ -198,9 +199,17 @@ class FormatTest(unittest.TestCase):
     def test_compares_codes_by_number(self):
         self.assertEqual(1, MIGRATION.parseContractNumber("pagopa-psp-01"))
         self.assertEqual("pagopa-psp-1", MIGRATION.canonicalCode(" PAGOPA-PSP-01 "))
-        for code in ("pagopa-psp-0", "pagopa-pa-1", "other-psp-1", "pagopa-psp-", f"pagopa-psp-{2 ** 31}"):
+        for code in ("pagopa-psp-0", "pagopa-pa-1", "other-psp-1", "pagopa-psp-", f"pagopa-psp-{2 ** 63}"):
             self.assertIsNone(MIGRATION.parseContractNumber(code), code)
         self.assertEqual("pagopa-pa-1", MIGRATION.canonicalCode("Pagopa-PA-1"))
+
+    def test_looks_for_the_idseq_as_written_and_with_or_without_padding(self):
+        rows = [row(2, 9), row(3, 9), row(4, 382)]
+        rows[1].rawContractId = "PAGOPA-PSP-009"
+
+        self.assertEqual([{"9", "09"}, {"9", "09", "009"}, {"382"}],
+                         [MIGRATION.idSeqCandidates(r) for r in rows])
+        self.assertEqual([9, None, None], [MIGRATION.idSeqNumber(v) for v in ("09", 9, "a1")])
 
     def test_writes_dates_as_institution_ms(self):
         self.assertEqual("2026-12-16T10:20:30.12Z",
@@ -263,6 +272,24 @@ class MongoMigrationTest(unittest.TestCase):
 
         self.assertEqual(6, sum(1 for o in result.outcomes if o.outcome == MIGRATION.CREATE))
         self.assertEqual(0, self.delegations.count_documents({}))
+
+    def test_finds_the_institutions_by_the_number_of_their_idseq(self):
+        self.institutions.insert_many([institution("p9", "9"), institution("p10", 10)])
+        rows = [row(2, 9, membership=10), row(3, 10)]
+        rows[0].rawContractId = "pagopa-psp-09"
+
+        result = MIGRATION.run(self.institutions, self.delegations, "AR", rows, apply=False)
+
+        self.assertEqual([(2, MEMBERSHIP, MIGRATION.CREATE), (2, RECIPIENT, MIGRATION.CREATE),
+                          (3, MEMBERSHIP, MIGRATION.CREATE), (3, RECIPIENT, MIGRATION.CREATE)],
+                         outcomesOf(result.outcomes))
+        self.assertEqual(("p9", "p10"), (result.outcomes[0].fromId, result.outcomes[0].toId))
+
+        self.institutions.insert_one(institution("other-p9", "09", taxCode="T9"))
+        again = MIGRATION.run(self.institutions, self.delegations, "AR", rows, apply=False)
+
+        self.assertEqual(MIGRATION.UNRESOLVED_FROM, again.outcomes[0].outcome)
+        self.assertIn("idSeq number 9 is on other-p9 ('09'), p9 ('9')", again.outcomes[0].note)
 
     def test_apply_creates_the_delegations_as_the_api_and_a_rerun_creates_nothing(self):
         result = self.apply()

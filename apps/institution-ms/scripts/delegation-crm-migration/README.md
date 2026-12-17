@@ -19,7 +19,10 @@ Care.
 ## Before running it
 
 The codes are linked to institutions through `idSeq`: `pagopa-psp-N` is the institution of the
-tenant with `idSeq` N. Run the [idSeq migration](../id-seq-migration/README.md) (SELC-9790) first,
+tenant with `idSeq` N. `idSeq` is a string (as written in the file by the idSeq migration, or with
+at least two digits when given by institution-ms) and is compared by number: `pagopa-psp-9` and
+`pagopa-psp-09` both match an `idSeq` `"9"` or `"09"`. Run the
+[idSeq migration](../id-seq-migration/README.md) (SELC-9790) first,
 in the same environment, and check it with its `--verify`.
 
 Before that, `--file-only` checks the file alone (references, repeated codes, chains) without
@@ -50,7 +53,7 @@ Every row gives two lines of the report, one per type:
 | `REACTIVATE` | The same delegation exists `DELETED`: it becomes `ACTIVE` again, as `POST /delegations` does | yes |
 | `ALREADY_ACTIVE` | The same delegation is already `ACTIVE` (e.g. re-run) | no |
 | `INVALID_REFERENCE` | The reference is not a `contract_id` of the file (see above) | no |
-| `UNRESOLVED_FROM` / `UNRESOLVED_TO` | The PSP or the referenced institution cannot be found: no institution with that `idSeq` (`CRM_CODE_NOT_ASSIGNED`), more than one (`ID_SEQ_DUPLICATED`), or one with another tax code than the row (`TAX_CODE_MISMATCH`) | no |
+| `UNRESOLVED_FROM` / `UNRESOLVED_TO` | The PSP or the referenced institution cannot be found: no institution with that `idSeq` (`CRM_CODE_NOT_ASSIGNED`), more than one, also with the number written in two ways (`ID_SEQ_DUPLICATED`), or one with another tax code than the row (`TAX_CODE_MISMATCH`) | no |
 | `SAME_INSTITUTION` | Two different codes lead to the same institution | no |
 | `CONFLICT_OTHER_ACTIVE` | The PSP already has an `ACTIVE` delegation of the same type to another institution (also when the expected one is `ACTIVE` too): it is left as it is (the API would answer 409) | no |
 | `CHANGED_SINCE_PLAN` | With `--apply`, the delegations of the PSP changed while the script was running | no |

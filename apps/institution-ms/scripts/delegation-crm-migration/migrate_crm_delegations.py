@@ -11,8 +11,10 @@ Every row becomes two `prod-pagopa` delegations from the PSP (`from`) to the ref
 (`to`): MEMBERSHIP and RECIPIENT. When a reference is the PSP itself (the default), the delegation
 goes from the PSP to itself, so that every PSP has both relations.
 
-A code is linked to its institution through `idSeq` (the N of `pagopa-psp-N`, imported by the
-SELC-9790 migration), and the institution's tax code must be the one of the row.
+A code is linked to its institution through `idSeq` (the progressive of `pagopa-psp-N`, a string
+imported as written by the SELC-9790 migration, or given by institution-ms with at least two
+digits), compared by number ("9" and "09" are the same code), and the institution's tax code must
+be the one of the row.
 
 Safety:
   * dry run by default: nothing is written unless --apply is passed; every run writes a report;
@@ -68,13 +70,14 @@ LOCAL_HOSTS = {"localhost", "127.0.0.1"}
 
 COSMOS_TOO_MANY_REQUESTS = 16500
 MAX_THROTTLE_RETRIES = 10
-# idSeq is a Java Integer in institution-ms
-MAX_ID_SEQ = 2 ** 31 - 1
+# The idSeq counter is a Java Long in institution-ms
+MAX_ID_SEQ = 2 ** 63 - 1
 
 REQUIRED_COLUMNS = ["contract_id", "tax_code", "membership_id", "recipient_id"]
 # The CRM writes the codes below 10 with a leading zero (`pagopa-psp-01`): codes are compared by
 # their number, and two rows with the same number are a problem of the file.
-CONTRACT_ID_NUMBER = re.compile(r"^pagopa-psp-(\d+)$")
+CONTRACT_ID_NUMBER = re.compile(r"^pagopa-psp-(\d+)$", re.ASCII)
+ID_SEQ_DIGITS = re.compile(r"\d+", re.ASCII)
 ID_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "https://selfcare.pagopa.it/delegations/contracts-crm")
 
 # Problems of the file itself: any of them stops --apply
@@ -269,6 +272,30 @@ def canonicalCode(value):
     return code if number is None else f"pagopa-psp-{number}"
 
 
+def formatIdSeq(number):
+    """The idSeq that institution-ms gives to a counter value: at least two digits."""
+    return f"{number:02d}"
+
+
+def idSeqNumber(idSeq):
+    """The number of a stored idSeq (a string of digits), or None."""
+    if isinstance(idSeq, str) and ID_SEQ_DIGITS.fullmatch(idSeq):
+        return int(idSeq)
+    return None
+
+
+def idSeqCandidates(row):
+    """The idSeq values the institution of the row's code can store: the digits as written in the
+    file (imported by the idSeq migration) and the number with and without two-digit padding."""
+    if row.number is None:
+        return set()
+    candidates = {str(row.number), formatIdSeq(row.number)}
+    match = CONTRACT_ID_NUMBER.match(normalizeCode(row.rawContractId))
+    if match:
+        candidates.add(match.group(1))
+    return candidates
+
+
 def readContracts(path, delimiter=",", encoding="utf-8-sig"):
     """Read the rows of the extract, skipping the empty ones (Excel leaves them at the end)."""
     with open(path, newline="", encoding=encoding) as file:
@@ -332,7 +359,9 @@ def institutionType(institution, productId=PRODUCT_ID):
 
 
 def resolveInstitutions(rows, institutionsByIdSeq):
-    """contract_id -> Resolution, linking each code to the institution with its idSeq."""
+    """contract_id -> Resolution, linking each code to the institution with its idSeq.
+
+    institutionsByIdSeq: idSeq number -> institutions with an idSeq of that number."""
     resolutions = {}
     for row in rows:
         if row.number is None:
@@ -341,16 +370,18 @@ def resolveInstitutions(rows, institutionsByIdSeq):
         candidates = institutionsByIdSeq.get(row.number, [])
         if not candidates:
             resolutions[row.contractId] = Resolution(
-                problem=CRM_CODE_NOT_ASSIGNED, note=f"no institution of the tenant has idSeq {row.number}")
+                problem=CRM_CODE_NOT_ASSIGNED,
+                note=f"no institution of the tenant has an idSeq with number {row.number}")
         elif len(candidates) > 1:
             resolutions[row.contractId] = Resolution(
                 problem=ID_SEQ_DUPLICATED,
-                note=f"idSeq {row.number} is on {', '.join(sorted(str(c['_id']) for c in candidates))}")
+                note=f"idSeq number {row.number} is on " + ", ".join(sorted(
+                    f"{c['_id']} ({c.get('idSeq')!r})" for c in candidates)))
         elif normalizeTaxCode(candidates[0].get("taxCode")) != row.taxCode:
             resolutions[row.contractId] = Resolution(
                 institution=candidates[0], problem=TAX_CODE_MISMATCH,
-                note=f"institution {candidates[0]['_id']} with idSeq {row.number} has tax code "
-                     f"{candidates[0].get('taxCode')!r}, the row {row.taxCode!r}")
+                note=f"institution {candidates[0]['_id']} with idSeq {candidates[0].get('idSeq')!r} "
+                     f"has tax code {candidates[0].get('taxCode')!r}, the row {row.taxCode!r}")
         else:
             resolutions[row.contractId] = Resolution(institution=candidates[0])
     return resolutions
@@ -494,14 +525,15 @@ def _batches(values, batchSize):
         yield values[start:start + batchSize]
 
 
-def loadInstitutionsByIdSeq(institutions, tenant, numbers, batchSize):
+def loadInstitutionsByIdSeq(institutions, tenant, idSeqs, batchSize):
+    """idSeq number -> institutions of the tenant whose idSeq is one of idSeqs."""
     result = defaultdict(list)
     projection = {"idSeq": 1, "taxCode": 1, "description": 1, "parentDescription": 1, "isTest": 1,
                   "onboarding.productId": 1, "onboarding.institutionType": 1}
-    for batch in _batches(numbers, batchSize):
+    for batch in _batches(idSeqs, batchSize):
         query = tenantScope(tenant, {"idSeq": {"$in": batch}})
         for institution in withRetry(lambda: list(institutions.find(query, projection))):
-            result[institution["idSeq"]].append(institution)
+            result[idSeqNumber(institution["idSeq"])].append(institution)
     return result
 
 
@@ -520,7 +552,7 @@ def loadDelegationsByFrom(delegations, tenant, fromIds, batchSize):
 def buildPlan(institutions, delegations, tenant, rows, batchSize):
     fileProblems = checkFile(rows)
     institutionsByIdSeq = loadInstitutionsByIdSeq(
-        institutions, tenant, {row.number for row in rows if row.number is not None}, batchSize)
+        institutions, tenant, set().union(*(idSeqCandidates(row) for row in rows)), batchSize)
     resolutions = resolveInstitutions(rows, institutionsByIdSeq)
     fromIds = {resolution.institution["_id"] for resolution in resolutions.values()
                if resolution.institution is not None}
