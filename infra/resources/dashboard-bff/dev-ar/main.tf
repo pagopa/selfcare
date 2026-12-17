@@ -39,6 +39,21 @@ data "azurerm_user_assigned_identity" "web_storage_blob_identity" {
   resource_group_name = "selc-${module.local.config.env_short}-${module.local.config.domain}-user-managed-identity-rg"
 }
 
+data "azurerm_storage_account" "pnpg_checkout_storage" {
+  name                = "selc${module.local.config.env_short}${module.local.config.location_short}pnpgcheckoutst01"
+  resource_group_name = "selc-${module.local.config.env_short}-${module.local.config.location_short}-pnpg-checkout-fe-rg"
+}
+
+data "azurerm_user_assigned_identity" "pnpg_product_storage_blob_identity" {
+  name                = "selc-${module.local.config.env_short}-pnpg-product-storage-blob-managed-identity"
+  resource_group_name = "selc-${module.local.config.env_short}-pnpg-user-managed-identity-rg"
+}
+
+data "azurerm_user_assigned_identity" "pnpg_web_storage_blob_identity" {
+  name                = "selc-${module.local.config.env_short}-pnpg-web-storage-blob-managed-identity"
+  resource_group_name = "selc-${module.local.config.env_short}-pnpg-user-managed-identity-rg"
+}
+
 ###############################################################################
 # Dashboard BFF
 ###############################################################################
@@ -46,11 +61,12 @@ locals {
   app_settings_dashboard_bff = [
     {
       name  = "TENANT_SUPPORTED_TENANTS"
-      value = "AR"
+      value = "AR,PNPG"
     },
     {
+      # SPID tokens without tenant_id (hub-spid-login) belong to PNPG; AR tokens always carry tenant_id
       name  = "TENANT_DEFAULT"
-      value = "AR"
+      value = "PNPG"
     },
     {
       name = "SELFCARE_TENANT_DATA_ISOLATION"
@@ -93,7 +109,75 @@ locals {
             organization = "_users_hc_selfcare"
           }
         }
+        # PNPG tenant: values copied from the dedicated dev-pnpg deploy
+        PNPG = {
+          jwt = {
+            publicKeyEnvVar = "JWT_PUBLIC_KEY_PNPG"
+          }
+          userRegistry = {
+            apiKeyEnvVar = "USER_REGISTRY_API_KEY_PNPG"
+          }
+          storages = {
+            products = {
+              account   = data.azurerm_storage_account.pnpg_checkout_storage.name
+              container = "selc-${module.local.config.env_short}-product"
+              authentication = {
+                type                          = "MANAGED_IDENTITY"
+                managedIdentityClientIdEnvVar = "PRODUCTS_STORAGE_CLIENT_ID_PNPG"
+              }
+            }
+            institution-logos = {
+              account   = data.azurerm_storage_account.pnpg_checkout_storage.name
+              container = "$web"
+              authentication = {
+                type                          = "MANAGED_IDENTITY"
+                managedIdentityClientIdEnvVar = "INSTITUTION_LOGOS_STORAGE_CLIENT_ID_PNPG"
+              }
+            }
+          }
+          tokenExchange = {
+            issuer           = "https://pnpg.dev.selfcare.pagopa.it"
+            privateKeyEnvVar = "JWT_TOKEN_EXCHANGE_PRIVATE_KEY_PNPG"
+            kidEnvVar        = "JWT_TOKEN_EXCHANGE_KID_PNPG"
+            billingUrl       = "https://dev.portalefatturazione.pagopa.it/auth?selfcareToken=<IdentityToken>"
+            billingAudience  = "dev.portalefatturazione.pagopa.it"
+          }
+          support = {
+            apiKeyEnvVar = "SUPPORT_API_KEY_PNPG"
+            redirectUri  = "https://send.assistenza.pagopa.it/hc/it/requests/new"
+            organization = "_users_hc_send"
+          }
+        }
       })
+    },
+    {
+      name  = "PRODUCTS_STORAGE_CLIENT_ID_PNPG"
+      value = data.azurerm_user_assigned_identity.pnpg_product_storage_blob_identity.client_id
+    },
+    {
+      name  = "INSTITUTION_LOGOS_STORAGE_CLIENT_ID_PNPG"
+      value = data.azurerm_user_assigned_identity.pnpg_web_storage_blob_identity.client_id
+    },
+    # PNPG secrets read from the PNPG Key Vault
+    {
+      name                = "JWT_PUBLIC_KEY_PNPG"
+      key_vault_secret_id = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets/jwt-public-key"
+    },
+    {
+      name                = "USER_REGISTRY_API_KEY_PNPG"
+      key_vault_secret_id = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets/user-registry-api-key"
+    },
+    {
+      name                = "SUPPORT_API_KEY_PNPG"
+      key_vault_secret_id = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets/zendesk-support-api-key"
+    },
+    {
+      name                = "JWT_TOKEN_EXCHANGE_PRIVATE_KEY_PNPG"
+      key_vault_secret_id = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets/jwt-exchange-private-key"
+    },
+    {
+      name                = "JWT_TOKEN_EXCHANGE_KID_PNPG"
+      key_vault_secret_id = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets/jwt-exchange-kid"
     },
     {
       name  = "PRODUCTS_STORAGE_CLIENT_ID_AR"
@@ -233,7 +317,9 @@ module "container_app_dashboard_bff" {
   tags                           = module.local.config.tags
   additional_user_assigned_identity_ids = [
     data.azurerm_user_assigned_identity.product_storage_blob_identity.id,
-    data.azurerm_user_assigned_identity.web_storage_blob_identity.id
+    data.azurerm_user_assigned_identity.web_storage_blob_identity.id,
+    data.azurerm_user_assigned_identity.pnpg_product_storage_blob_identity.id,
+    data.azurerm_user_assigned_identity.pnpg_web_storage_blob_identity.id
   ]
 }
 
