@@ -741,6 +741,666 @@
     }
   },
   {
+    "id" : "prod-rtp",
+    "alias" : "prod-rtp",
+    "logo" : "https://selcdcheckoutsa.z6.web.core.windows.net/resources/products/prod-pagopa/logo.svg",
+    "depictImageUrl" : "https://selcdcheckoutsa.z6.web.core.windows.net/resources/products/default/depict-image.jpeg",
+    "title" : "Request to Pay",
+    "logoBgColor" : "#0066CC",
+    "description" : "RTP description TODO",
+    "urlPublic" : "https://www.pagopa.it/it/prodotti-e-servizi/piattaforma-notifiche-digitali",
+    "urlBO" : "https://selfcare.dev.platform.pagopa.it/ui#id=<IdentityToken>",
+    "createdAt" : "2026-11-19T09:13:25.590Z",
+    "modifiedAt" : "2026-11-19T09:13:25.590Z",
+    "roleMappings" : {
+      "ADMIN_EA" : {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "onboarding" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "productLabel" : "Amministratore",
+          "description" : "Ha tutti i permessi e gestisce gli utenti"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      },
+      "SUB_DELEGATE" : {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "dashboard" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "productLabel" : "Amministratore",
+          "description" : "Ha tutti i permessi e gestisce gli utenti"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      },
+      "MANAGER" : {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "onboarding" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "productLabel" : "Amministratore",
+          "description" : "Stipula il contratto e identifica gli amministratori"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      },
+      "DELEGATE" : {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "onboarding" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "productLabel" : "Amministratore",
+          "description" : "Ha tutti i permessi e gestisce gli utenti"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      },
+      "OPERATOR" : {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "dashboard" ],
+        "roles" : [ {
+          "code" : "operator",
+          "label" : "Operatore",
+          "productLabel" : "Referente Tecnico",
+          "description" : "Gestisce l’integrazione tecnologica e/o l'operatività dei servizi"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }
+    },
+    "roleMappingsByInstitutionType" : {
+      "PA" : {
+        "ADMIN_EA" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "onboarding" ],
+          "roles" : [ {
+            "code" : "admin",
+            "label" : "Referente dei Pagamenti",
+            "description" : "Ha tutti i permessi e gestisce gli utenti"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        },
+        "SUB_DELEGATE" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "dashboard-async" ],
+          "roles" : [ {
+            "code" : "admin",
+            "label" : "Referente dei Pagamenti",
+            "description" : "Ha tutti i permessi e gestisce gli utenti"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        },
+        "MANAGER" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "onboarding" ],
+          "roles" : [ {
+            "code" : "admin",
+            "label" : "Referente dei Pagamenti",
+            "description" : "Stipula il contratto e identifica gli amministratori"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        },
+        "DELEGATE" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "onboarding" ],
+          "roles" : [ {
+            "code" : "admin",
+            "label" : "Referente dei Pagamenti",
+            "description" : "Ha tutti i permessi e gestisce gli utenti"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        },
+        "OPERATOR" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "dashboard" ],
+          "roles" : [ {
+            "code" : "operator",
+            "label" : "Operatore",
+            "productLabel" : "Referente Tecnico",
+            "description" : "Gestisce l’integrazione tecnologica e/o l'operatività dei servizi"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        }
+      },
+      "PRV" : {
+        "ADMIN_EA" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "onboarding" ],
+          "roles" : [ {
+            "code" : "admin",
+            "label" : "Referente dei Pagamenti",
+            "description" : "Ha tutti i permessi e gestisce gli utenti"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        },
+        "SUB_DELEGATE" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "dashboard-async", "dashboard-aggregator" ],
+          "roles" : [ {
+            "code" : "admin",
+            "label" : "Referente dei Pagamenti",
+            "description" : "Ha tutti i permessi e gestisce gli utenti"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        },
+        "MANAGER" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "onboarding" ],
+          "roles" : [ {
+            "code" : "admin",
+            "label" : "Referente dei Pagamenti",
+            "description" : "Stipula il contratto e identifica gli amministratori"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        },
+        "DELEGATE" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "onboarding" ],
+          "roles" : [ {
+            "code" : "admin",
+            "label" : "Referente dei Pagamenti",
+            "description" : "Ha tutti i permessi e gestisce gli utenti"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        },
+        "OPERATOR" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "dashboard" ],
+          "roles" : [ {
+            "code" : "operator",
+            "label" : "Operatore",
+            "productLabel" : "Referente Tecnico",
+            "description" : "Gestisce l’integrazione tecnologica e/o l'operatività dei servizi"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        }
+      },
+      "GSP" : {
+        "ADMIN_EA" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "onboarding" ],
+          "roles" : [ {
+            "code" : "admin",
+            "label" : "Referente dei Pagamenti",
+            "description" : "Ha tutti i permessi e gestisce gli utenti"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        },
+        "SUB_DELEGATE" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "dashboard-async" ],
+          "roles" : [ {
+            "code" : "admin",
+            "label" : "Referente dei Pagamenti",
+            "description" : "Ha tutti i permessi e gestisce gli utenti"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        },
+        "MANAGER" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "onboarding" ],
+          "roles" : [ {
+            "code" : "admin",
+            "label" : "Referente dei Pagamenti",
+            "description" : "Stipula il contratto e identifica gli amministratori"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        },
+        "DELEGATE" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "onboarding" ],
+          "roles" : [ {
+            "code" : "admin",
+            "label" : "Referente dei Pagamenti",
+            "description" : "Ha tutti i permessi e gestisce gli utenti"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        },
+        "OPERATOR" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "dashboard" ],
+          "roles" : [ {
+            "code" : "operator",
+            "label" : "Operatore",
+            "productLabel" : "Referente Tecnico",
+            "description" : "Gestisce l’integrazione tecnologica e/o l'operatività dei servizi"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        }
+      },
+      "PSP" : {
+        "ADMIN_EA" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "onboarding" ],
+          "roles" : [ {
+            "code" : "admin",
+            "label" : "Referente dei Pagamenti",
+            "description" : "Ha tutti i permessi e gestisce gli utenti"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        },
+        "SUB_DELEGATE" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "dashboard-async" ],
+          "roles" : [ {
+            "code" : "admin",
+            "label" : "Referente dei Pagamenti",
+            "description" : "Ha tutti i permessi e gestisce gli utenti"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        },
+        "MANAGER" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "onboarding" ],
+          "roles" : [ {
+            "code" : "admin",
+            "label" : "Referente dei Pagamenti",
+            "description" : "Stipula il contratto e identifica gli amministratori"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        },
+        "DELEGATE" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "onboarding" ],
+          "roles" : [ {
+            "code" : "admin",
+            "label" : "Referente dei Pagamenti",
+            "description" : "Ha tutti i permessi e gestisce gli utenti"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        },
+        "OPERATOR" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "dashboard" ],
+          "roles" : [ {
+            "code" : "operator",
+            "label" : "Operatore",
+            "productLabel" : "Referente Tecnico",
+            "description" : "Gestisce l’integrazione tecnologica e/o l'operatività dei servizi"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        }
+      },
+      "GPU" : {
+        "ADMIN_EA" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "onboarding" ],
+          "roles" : [ {
+            "code" : "admin",
+            "label" : "Referente dei Pagamenti",
+            "description" : "Ha tutti i permessi e gestisce gli utenti"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        },
+        "SUB_DELEGATE" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "dashboard-async" ],
+          "roles" : [ {
+            "code" : "admin",
+            "label" : "Referente dei Pagamenti",
+            "description" : "Ha tutti i permessi e gestisce gli utenti"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        },
+        "MANAGER" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "onboarding" ],
+          "roles" : [ {
+            "code" : "admin",
+            "label" : "Referente dei Pagamenti",
+            "description" : "Stipula il contratto e identifica gli amministratori"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        },
+        "DELEGATE" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "onboarding" ],
+          "roles" : [ {
+            "code" : "admin",
+            "label" : "Referente dei Pagamenti",
+            "description" : "Ha tutti i permessi e gestisce gli utenti"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        },
+        "OPERATOR" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "dashboard" ],
+          "roles" : [ {
+            "code" : "operator",
+            "label" : "Operatore",
+            "productLabel" : "Referente Tecnico",
+            "description" : "Gestisce l’integrazione tecnologica e/o l'operatività dei servizi"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        }
+      }
+    },
+    "enabled" : true,
+    "delegable" : true,
+    "invoiceable" : true,
+    "requiresParentOnboarding" : false,
+    "status" : "ACTIVE",
+    "compatibleInstitutionTypes" : [ [ "PSP", "TSP" ] ],
+    "identityTokenAudience" : "api.platform.pagopa.it",
+    "backOfficeEnvironmentConfigurations" : {
+      "Collaudo" : {
+        "url" : "https://selfcare.dev.platform.pagopa.it/ui#id=<IdentityToken>",
+        "identityTokenAudience" : "api.platform.pagopa.it"
+      }
+    },
+    "consumers" : [ "Standard" ],
+    "institutionContractMappings" : {
+      "DEFAULT" : {
+        "contractTemplatePath" : "contracts/template/rtp/1.0.0/rtp-accordo_di_adesione-v.1.0.0.html",
+        "contractTemplateVersion" : "1.0.0",
+        "attachments" : [ ]
+      }
+    },
+    "institutionAggregatorContractMappings" : { },
+    "userContractMappings" : { },
+    "userAggregatorContractMappings" : { },
+    "emailTemplates" : { },
+    "allowedInstitutionTaxCode" : [ ],
+    "expirationDate" : 30,
+    "institutionOrigins" : [ {
+      "institutionType" : "PSP",
+      "origin" : "SELC",
+      "labelKey" : "psp"
+    } ],
+    "allowIndividualOnboarding" : false,
+    "allowCompanyOnboarding" : true,
+    "contractEnabled" : true,
+    "allRoleMappings" : {
+      "ADMIN_EA" : [ {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "onboarding" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "productLabel" : "Amministratore",
+          "description" : "Ha tutti i permessi e gestisce gli utenti"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }, {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "onboarding" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "description" : "Ha tutti i permessi e gestisce gli utenti"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }, {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "onboarding" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "description" : "Ha tutti i permessi e gestisce gli utenti"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }, {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "onboarding" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "description" : "Ha tutti i permessi e gestisce gli utenti"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }, {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "onboarding" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "description" : "Ha tutti i permessi e gestisce gli utenti"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }, {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "onboarding" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "description" : "Ha tutti i permessi e gestisce gli utenti"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      } ],
+      "SUB_DELEGATE" : [ {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "dashboard" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "productLabel" : "Amministratore",
+          "description" : "Ha tutti i permessi e gestisce gli utenti"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }, {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "dashboard-async" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "description" : "Ha tutti i permessi e gestisce gli utenti"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }, {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "dashboard-async", "dashboard-aggregator" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "description" : "Ha tutti i permessi e gestisce gli utenti"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }, {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "dashboard-async" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "description" : "Ha tutti i permessi e gestisce gli utenti"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }, {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "dashboard-async" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "description" : "Ha tutti i permessi e gestisce gli utenti"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }, {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "dashboard-async" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "description" : "Ha tutti i permessi e gestisce gli utenti"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      } ],
+      "MANAGER" : [ {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "onboarding" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "productLabel" : "Amministratore",
+          "description" : "Stipula il contratto e identifica gli amministratori"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }, {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "onboarding" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "description" : "Stipula il contratto e identifica gli amministratori"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }, {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "onboarding" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "description" : "Stipula il contratto e identifica gli amministratori"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }, {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "onboarding" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "description" : "Stipula il contratto e identifica gli amministratori"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }, {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "onboarding" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "description" : "Stipula il contratto e identifica gli amministratori"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }, {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "onboarding" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "description" : "Stipula il contratto e identifica gli amministratori"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      } ],
+      "DELEGATE" : [ {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "onboarding" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "productLabel" : "Amministratore",
+          "description" : "Ha tutti i permessi e gestisce gli utenti"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }, {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "onboarding" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "description" : "Ha tutti i permessi e gestisce gli utenti"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }, {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "onboarding" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "description" : "Ha tutti i permessi e gestisce gli utenti"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }, {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "onboarding" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "description" : "Ha tutti i permessi e gestisce gli utenti"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }, {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "onboarding" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "description" : "Ha tutti i permessi e gestisce gli utenti"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }, {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "onboarding" ],
+        "roles" : [ {
+          "code" : "admin",
+          "label" : "Referente dei Pagamenti",
+          "description" : "Ha tutti i permessi e gestisce gli utenti"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      } ],
+      "OPERATOR" : [ {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "dashboard" ],
+        "roles" : [ {
+          "code" : "operator",
+          "label" : "Operatore",
+          "productLabel" : "Referente Tecnico",
+          "description" : "Gestisce l’integrazione tecnologica e/o l'operatività dei servizi"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }, {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "dashboard" ],
+        "roles" : [ {
+          "code" : "operator",
+          "label" : "Operatore",
+          "productLabel" : "Referente Tecnico",
+          "description" : "Gestisce l’integrazione tecnologica e/o l'operatività dei servizi"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }, {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "dashboard" ],
+        "roles" : [ {
+          "code" : "operator",
+          "label" : "Operatore",
+          "productLabel" : "Referente Tecnico",
+          "description" : "Gestisce l’integrazione tecnologica e/o l'operatività dei servizi"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }, {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "dashboard" ],
+        "roles" : [ {
+          "code" : "operator",
+          "label" : "Operatore",
+          "productLabel" : "Referente Tecnico",
+          "description" : "Gestisce l’integrazione tecnologica e/o l'operatività dei servizi"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }, {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "dashboard" ],
+        "roles" : [ {
+          "code" : "operator",
+          "label" : "Operatore",
+          "productLabel" : "Referente Tecnico",
+          "description" : "Gestisce l’integrazione tecnologica e/o l'operatività dei servizi"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      }, {
+        "skipUserCreation" : false,
+        "phasesAdditionAllowed" : [ "dashboard" ],
+        "roles" : [ {
+          "code" : "operator",
+          "label" : "Operatore",
+          "productLabel" : "Referente Tecnico",
+          "description" : "Gestisce l’integrazione tecnologica e/o l'operatività dei servizi"
+        } ],
+        "excludeRoleFromUserGroups" : false
+      } ]
+    },
+    "allPartnerTechRoleMappings" : { }
+  },
+  {
     "alias": "prod-dashboard-psp",
     "backOfficeEnvironmentConfigurations": {
       "Collaudo": {
