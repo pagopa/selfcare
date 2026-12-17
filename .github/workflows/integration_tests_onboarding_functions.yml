@@ -65,7 +65,7 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/onboarding-functions-it-m2
-          key: ${{ runner.os }}-onboarding-functions-it-m2-v1-${{ hashFiles('pom.xml', 'apps/pom.xml', 'apps/onboarding-functions/**/pom.xml', 'apps/onboarding-functions/src/test/resources/Dockerfile-fn') }}-${{ github.sha }}
+          key: ${{ runner.os }}-onboarding-functions-it-m2-v1-${{ hashFiles('pom.xml', 'apps/pom.xml', 'apps/onboarding-functions/**/pom.xml', 'apps/onboarding-functions/src/test/resources/Dockerfile-fn') }}
           restore-keys: |
             ${{ runner.os }}-onboarding-functions-it-m2-v1-${{ hashFiles('pom.xml', 'apps/pom.xml', 'apps/onboarding-functions/**/pom.xml', 'apps/onboarding-functions/src/test/resources/Dockerfile-fn') }}-
             ${{ runner.os }}-onboarding-functions-it-m2-v1-
