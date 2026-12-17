@@ -96,10 +96,15 @@ locals {
     }
   ]
 
+  contracts_storage_accounts = {
+    AR   = "sc${module.local.config.env_short}${module.local.config.location_short}ardocumentsst01"
+    PNPG = "selc${module.local.config.env_short}${module.local.config.location_short}pnpgcheckoutst01"
+  }
+
   app_settings = [
     {
       name  = "TENANT_SUPPORTED_TENANTS"
-      value = "AR"
+      value = join(",", keys(module.local.config.tenant_registry))
     },
     {
       name  = "JWT_TENANT_CLAIM_REQUIRED"
@@ -108,22 +113,21 @@ locals {
     {
       name = "SELFCARE_TENANT_DATA_ISOLATION"
       value = jsonencode({
-        AR = {
+        for tenant_id, tenant in module.local.config.tenant_registry :
+        tenant_id => {
           jwt = {
-            publicKeyEnvVar = "JWT_PUBLIC_KEY_AR"
+            publicKeyEnvVar = "JWT_PUBLIC_KEY_${tenant_id}"
             issuers         = ["SPID", "PAGOPA"]
-            audiences       = ["api.uat.selfcare.pagopa.it"]
+            audiences       = distinct([tenant.jwt_audience, trimprefix(tenant.api_uri, "https://")])
           }
-          userRegistry = {
-            apiKeyEnvVar = "USER_REGISTRY_API_KEY_AR"
-          }
+          userRegistry = module.local.config.tenant_credential_resources[tenant_id].userRegistry
           storages = {
             contracts = {
-              account   = "sc${module.local.config.env_short}${module.local.config.location_short}ardocumentsst01"
+              account   = local.contracts_storage_accounts[tenant_id]
               container = "sc-${module.local.config.env_short}-documents-blob"
               authentication = {
                 type                   = "CONNECTION_STRING"
-                connectionStringEnvVar = "CONTRACTS_STORAGE_CONNECTION_STRING_AR"
+                connectionStringEnvVar = "CONTRACTS_STORAGE_CONNECTION_STRING_${tenant_id}"
               }
             }
           }
@@ -197,6 +201,18 @@ locals {
     {
       name  = "KONECTA_RAW_CONTRACT"
       value = "true"
+    },
+    {
+      name                = "USER_REGISTRY_API_KEY_PNPG"
+      key_vault_secret_id = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets/user-registry-api-key"
+    },
+    {
+      name                = "JWT_PUBLIC_KEY_PNPG"
+      key_vault_secret_id = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets/jwt-public-key"
+    },
+    {
+      name                = "CONTRACTS_STORAGE_CONNECTION_STRING_PNPG"
+      key_vault_secret_id = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets/web-storage-connection-string"
     }
   ]
 

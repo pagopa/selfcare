@@ -1,6 +1,7 @@
 package it.pagopa.selfcare.mscore.core;
 
 import it.pagopa.selfcare.commons.base.security.SelfCareUser;
+import it.pagopa.selfcare.commons.tenant.TenantContext;
 import it.pagopa.selfcare.mscore.api.DelegationConnector;
 import it.pagopa.selfcare.mscore.api.InstitutionConnector;
 import it.pagopa.selfcare.mscore.api.PartyRegistryProxyConnector;
@@ -41,13 +42,15 @@ public class InstitutionServiceImpl implements InstitutionService {
     private final CoreConfig coreConfig;
     private final InstitutionMapper institutionMapper;
     private final CreateInstitutionStrategyFactory createInstitutionStrategyFactory;
+    private final TenantContext tenantContext;
 
     public InstitutionServiceImpl(PartyRegistryProxyConnector partyRegistryProxyConnector,
                                   InstitutionConnector institutionConnector,
                                   UserApiConnector userApiConnector, DelegationConnector delegationConnector,
                                   CoreConfig coreConfig,
                                   InstitutionMapper institutionMapper,
-                                  CreateInstitutionStrategyFactory createInstitutionStrategyFactory) {
+                                  CreateInstitutionStrategyFactory createInstitutionStrategyFactory,
+                                  TenantContext tenantContext) {
         this.partyRegistryProxyConnector = partyRegistryProxyConnector;
         this.institutionConnector = institutionConnector;
         this.userApiConnector = userApiConnector;
@@ -55,6 +58,7 @@ public class InstitutionServiceImpl implements InstitutionService {
         this.coreConfig = coreConfig;
         this.institutionMapper = institutionMapper;
         this.createInstitutionStrategyFactory = createInstitutionStrategyFactory;
+        this.tenantContext = tenantContext;
     }
 
     @Override
@@ -445,6 +449,10 @@ public class InstitutionServiceImpl implements InstitutionService {
 
     @Override
     public String getLogo(String institutionId) {
-        return coreConfig.getLogoUrl().concat(institutionId).concat("/logo.png");
+        String logoUrl = tenantContext.tenantId()
+                .map(coreConfig.getLogoUrlByTenant()::get)
+                .filter(StringUtils::hasText)
+                .orElse(coreConfig.getLogoUrl());
+        return logoUrl.concat(institutionId).concat("/logo.png");
     }
 }

@@ -142,6 +142,138 @@ public class CompletionServiceDefaultTest {
         }
     }
 
+    // TEMPORARY SELC-9929: remove these tests with the flag and check when institution-ms supports
+    // multiple institution types per product.
+    @Nested
+    @TestProfile(CompletionServiceDefaultTest.SkipPersistOnExistingRtpOnboardingProfile.class)
+    class SkipPersistOnExistingRtpOnboardingProfileTests {
+
+        @Test
+        void persistOnboarding_skipsWhenCompletedRtpOnboardingHasDifferentInstitutionType() {
+            // TEMPORARY: verifies the enabled flag skips institution-ms persistence for a different completed type.
+            Onboarding onboarding = createRtpOnboarding("current", InstitutionType.TSP);
+            Onboarding completedPsp = createRtpOnboarding("completed-psp", InstitutionType.PSP);
+            when(onboardingRepository.findByFilters("tax-code", null, "SELC", "origin-id", "prod-rtp"))
+                    .thenReturn(List.of(completedPsp));
+
+            completionServiceDefault.persistOnboarding(onboarding);
+
+            verify(onboardingRepository).findByFilters("tax-code", null, "SELC", "origin-id", "prod-rtp");
+            verify(institutionApi, never()).onboardingInstitutionUsingPOST(any(), any());
+            verify(documentService, never()).getDocumentByOnboardingIdOrNull(any());
+        }
+
+        @Test
+        void persistOnboarding_persistsWhenCompletedRtpOnboardingHasSameInstitutionType() {
+            // TEMPORARY: verifies a completed onboarding of the same type does not trigger the skip.
+            Onboarding onboarding = createRtpOnboarding("current", InstitutionType.TSP);
+            Onboarding completedTsp = createRtpOnboarding("completed-tsp", InstitutionType.TSP);
+            when(onboardingRepository.findByFilters("tax-code", null, "SELC", "origin-id", "prod-rtp"))
+                    .thenReturn(List.of(completedTsp));
+
+            persistAndVerify(onboarding);
+
+            verify(onboardingRepository).findByFilters("tax-code", null, "SELC", "origin-id", "prod-rtp");
+        }
+
+        @Test
+        void persistOnboarding_persistsWhenThereIsNoCompletedRtpOnboarding() {
+            // TEMPORARY: verifies the enabled flag preserves persistence when no completed onboarding matches.
+            Onboarding onboarding = createRtpOnboarding("current", InstitutionType.TSP);
+            when(onboardingRepository.findByFilters("tax-code", null, "SELC", "origin-id", "prod-rtp"))
+                    .thenReturn(List.of());
+
+            persistAndVerify(onboarding);
+        }
+
+        @Test
+        void persistOnboarding_persistsOtherProductsWithoutCheckingForExistingRtpOnboarding() {
+            // TEMPORARY: verifies the enabled flag affects only prod-rtp.
+            Onboarding onboarding = createRtpOnboarding("current", InstitutionType.TSP);
+            onboarding.setProductId("another-product");
+
+            persistAndVerify(onboarding);
+
+            verify(onboardingRepository, never()).findByFilters(any(), any(), any(), any(), any());
+        }
+
+        private void persistAndVerify(Onboarding onboarding) {
+            when(documentService.getDocumentByOnboardingIdOrNull(onboarding.getId())).thenReturn(null);
+            when(institutionApi.onboardingInstitutionUsingPOST(any(), any()))
+                    .thenReturn(new InstitutionResponse());
+
+            completionServiceDefault.persistOnboarding(onboarding);
+
+            verify(institutionApi).onboardingInstitutionUsingPOST(any(), any());
+        }
+
+        @Test
+        void persistUsers_skipsWhenCompletedRtpOnboardingHasDifferentInstitutionType() {
+            // TEMPORARY SELC-9932: verifies the enabled flag skips user-ms calls for a different completed type.
+            Onboarding onboarding = createRtpOnboarding("current", InstitutionType.TSP);
+            createDummyUser(onboarding);
+            when(onboardingRepository.findByFilters("tax-code", null, "SELC", "origin-id", "prod-rtp"))
+                    .thenReturn(List.of(createRtpOnboarding("completed-psp", InstitutionType.PSP)));
+
+            completionServiceDefault.persistUsers(onboarding);
+
+            verifyNoInteractions(userControllerApi);
+            verify(productService, never()).getProduct(any());
+        }
+
+        @Test
+        void persistUsers_createsUsersWhenCompletedRtpOnboardingHasSameInstitutionType() {
+            // TEMPORARY SELC-9932: verifies a completed onboarding of the same type does not trigger the skip.
+            Onboarding onboarding = createRtpOnboarding("current", InstitutionType.TSP);
+            createDummyUser(onboarding);
+            when(onboardingRepository.findByFilters("tax-code", null, "SELC", "origin-id", "prod-rtp"))
+                    .thenReturn(List.of(createRtpOnboarding("completed-tsp", InstitutionType.TSP)));
+
+            persistUsersAndVerify(onboarding);
+        }
+
+        @Test
+        void persistUsers_createsUsersWhenThereIsNoCompletedRtpOnboarding() {
+            // TEMPORARY SELC-9932: verifies the enabled flag preserves user creation when nothing matches.
+            Onboarding onboarding = createRtpOnboarding("current", InstitutionType.TSP);
+            createDummyUser(onboarding);
+            when(onboardingRepository.findByFilters("tax-code", null, "SELC", "origin-id", "prod-rtp"))
+                    .thenReturn(List.of());
+
+            persistUsersAndVerify(onboarding);
+        }
+
+        @Test
+        void persistUsers_createsUsersForOtherProductsWithoutCheckingForExistingRtpOnboarding() {
+            // TEMPORARY SELC-9932: verifies the enabled flag affects only prod-rtp.
+            Onboarding onboarding = createRtpOnboarding("current", InstitutionType.TSP);
+            onboarding.setProductId("another-product");
+            createDummyUser(onboarding);
+
+            persistUsersAndVerify(onboarding);
+
+            verify(onboardingRepository, never()).findByFilters(any(), any(), any(), any(), any());
+        }
+
+        private void persistUsersAndVerify(Onboarding onboarding) {
+            when(userControllerApi.createUserByUserId(any(), any())).thenReturn(new ServerResponse(null, 200, null));
+            when(productService.getProduct(any())).thenReturn(createProductWithRoleMapping(false));
+
+            try (TenantContext.Scope ignored = TenantContext.open("AR")) {
+                completionServiceDefault.persistUsers(onboarding);
+            }
+
+            verify(userControllerApi).createUserByUserId(any(), any());
+        }
+    }
+
+    public static class SkipPersistOnExistingRtpOnboardingProfile implements QuarkusTestProfile {
+        @Override
+        public Map<String, String> getConfigOverrides() {
+            return Map.of("onboarding-functions.skip-persist-on-existing-rtp-onboarding", "true");
+        }
+    }
+
     @Test
     void createInstitutionWithExistingInstitutionId() {
         // given
@@ -992,6 +1124,36 @@ public class CompletionServiceDefaultTest {
         assertEquals(document.getContractSigned(), actual.getContractPath());
         assertEquals(onboarding.getIsAggregator(), actual.getIsAggregator());
         assertEquals(actual.getActivatedAt().getDayOfYear(), onboarding.getActivatedAt().getDayOfYear());
+    }
+
+    @Test
+    void persistOnboarding_flagDisabledPreservesPersistenceForConflictingCompletedOnboarding() {
+        // TEMPORARY SELC-9929: verifies the default-disabled flag preserves existing persistence behavior.
+        Onboarding onboarding = createRtpOnboarding("current", InstitutionType.TSP);
+        when(institutionApi.onboardingInstitutionUsingPOST(any(), any()))
+                .thenReturn(new InstitutionResponse());
+        when(documentService.getDocumentByOnboardingIdOrNull(onboarding.getId())).thenReturn(null);
+
+        completionServiceDefault.persistOnboarding(onboarding);
+
+        verify(onboardingRepository, never()).findByFilters(any(), any(), any(), any(), any());
+        verify(institutionApi).onboardingInstitutionUsingPOST(any(), any());
+    }
+
+    @Test
+    void persistUsers_flagDisabledPreservesUserCreationForConflictingCompletedOnboarding() {
+        // TEMPORARY SELC-9932: verifies the default-disabled flag preserves existing user creation behavior.
+        Onboarding onboarding = createRtpOnboarding("current", InstitutionType.TSP);
+        createDummyUser(onboarding);
+        when(userControllerApi.createUserByUserId(any(), any())).thenReturn(new ServerResponse(null, 200, null));
+        when(productService.getProduct(any())).thenReturn(createProductWithRoleMapping(false));
+
+        try (TenantContext.Scope ignored = TenantContext.open("AR")) {
+            completionServiceDefault.persistUsers(onboarding);
+        }
+
+        verify(onboardingRepository, never()).findByFilters(any(), any(), any(), any(), any());
+        verify(userControllerApi).createUserByUserId(any(), any());
     }
 
     @Test
@@ -1896,6 +2058,19 @@ public class CompletionServiceDefaultTest {
         billing.setVatNumber("example");
         billing.setTaxCodeInvoicing("taxCodeInvoicing");
         onboarding.setBilling(billing);
+        return onboarding;
+    }
+
+    private Onboarding createRtpOnboarding(String id, InstitutionType institutionType) {
+        Onboarding onboarding = createOnboarding();
+        onboarding.setId(id);
+        onboarding.setProductId("prod-rtp");
+        Institution institution = onboarding.getInstitution();
+        institution.setTaxCode("tax-code");
+        institution.setOrigin(Origin.SELC);
+        institution.setOriginId("origin-id");
+        institution.setId("institution-id");
+        institution.setInstitutionType(institutionType);
         return onboarding;
     }
 
