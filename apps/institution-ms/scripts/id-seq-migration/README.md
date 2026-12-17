@@ -4,22 +4,28 @@
 assignment (SELC-9789), keeping the CRM codes already issued.
 
 `idSeq` is the progressive number of the CRM code: `contracts-crm-ms` builds the full code from
-product, institution type and `idSeq` (`pagopa-psp-382` has `idSeq` 382). institution-ms gives the
-next value of the tenant counter to every new institution once the tenant is listed in
-`INSTITUTION_ID_SEQ_TENANTS`; this script must run first, otherwise new numbers would overlap the
-issued ones.
+product, institution type and `idSeq` (`pagopa-psp-382` has `idSeq` `"382"`, `pagopa-psp-09` has
+`"09"`). `idSeq` is a string, so that the code can be rebuilt as it is. institution-ms gives the
+next value of the tenant counter, with at least two digits (`"09"`, `"10"`), to every new
+institution once the tenant is listed in `INSTITUTION_ID_SEQ_TENANTS`; this script must run first,
+otherwise new numbers would overlap the issued ones.
 
 ## What it does
 
 For one tenant (one Cosmos account and its `selcMsCore` database):
 
-1. **Imports the issued codes** from a `contracts_crm` extract (CSV): the number after the last `-`
-   of `contract_id` becomes the `idSeq` of the pagoPA PSP with the row's `tax_code`.
+1. **Imports the issued codes** from a `contracts_crm` extract (CSV): the digits after the last `-`
+   of `contract_id`, as written (`pagopa-psp-09` gives `"09"`), become the `idSeq` of the pagoPA
+   PSP with the row's `tax_code`.
 2. **Initializes the counter** `InstitutionCounters` / `{ _id: "idSeq", tenantId, value }` to the
    highest number found in the CSV or already stored. Numbers of rows without a matching
    institution count too: they are issued CRM codes and must never be given again.
 3. **Numbers the other institutions** of the tenant that still have no `idSeq`, taking the next
-   values of the counter.
+   values of the counter, written with at least two digits like institution-ms (`"09"`, `"10"`).
+
+Numbers are compared by value (`"9"` and `"09"` are the same number): the counter, the highest
+number and the checks on numbers already used. The codes of the same institution are compared as
+written (`pagopa-psp-9` and `pagopa-psp-09` are two different CRM codes).
 
 ### Matching a CSV row to an institution
 
@@ -48,20 +54,20 @@ institution ids and a note. Only `contract_id`, `tax_code` and `name` are copied
 
 | Outcome | Meaning | Written |
 | --- | --- | --- |
-| `IMPORT` | The row's number becomes the institution's `idSeq` | yes |
-| `ALREADY_SET` | The institution already has that `idSeq` (e.g. re-run) | no |
+| `IMPORT` | The row's code becomes the institution's `idSeq` | yes |
+| `ALREADY_SET` | The institution already has that `idSeq`, written the same way (e.g. re-run) | no |
 | `NOT_FOUND` | No institution of the tenant has that tax code; the number is still reserved | no |
 | `NO_PAGOPA_PSP` | Institutions have that tax code, but none is a pagoPA PSP; the number is still reserved | no |
 | `TAX_CODE_MISMATCH` | No pagoPA PSP has that exact tax code, but some institution stores it with lower case letters or spaces; the number is still reserved | no |
 | `MISSING_TAX_CODE` / `INVALID_CONTRACT_ID` | The row has no tax code / no number after the last `-` | no |
 | `CONFLICT_AMBIGUOUS_TAX_CODE` | Several pagoPA PSPs with the tax code and no single parent among them | no |
-| `CONFLICT_SAME_INSTITUTION_DIFFERENT_CODES` | The CSV gives different numbers to the same institution (or tax code) | no |
+| `CONFLICT_SAME_INSTITUTION_DIFFERENT_CODES` | The CSV gives different codes to the same institution (or tax code), also the same number written differently (`09` and `9`) | no |
 | `CONFLICT_SAME_NUMBER_DIFFERENT_INSTITUTIONS` | The CSV gives the same number to different institutions (or tax codes) | no |
-| `CONFLICT_EXISTING_DIFFERENT_ID_SEQ` | The institution already has another `idSeq` | no |
+| `CONFLICT_EXISTING_DIFFERENT_ID_SEQ` | The institution already has another `idSeq`, also the same number written differently or stored as a number | no |
 | `CONFLICT_NUMBER_ALREADY_USED` | Another institution already stores that number (also for rows without a matching institution) | no |
 
 `MISSING_TAX_CODE` and `INVALID_CONTRACT_ID` also cover numbers outside the range of the
-institution-ms `Integer` (1 to 2147483647).
+institution-ms counter, a Java `Long` (1 to 9223372036854775807).
 
 The institutions involved in a conflict are not numbered in step 3: they keep no `idSeq` until the
 conflict is solved (in the CSV or in the data) and the script is run again.
@@ -85,7 +91,7 @@ of the repository (`.gitignore` ignores `*.csv` in this folder).
   leave gaps in the sequence (numbers reserved but not written), never duplicates.
 * **The counter only grows.** It is set with `$max` and advanced with `$inc`, the same atomic
   operation used by the service. The run stops before writing if the numbering would go beyond
-  the institution-ms `Integer` range.
+  the range of the institution-ms counter (a Java `Long`).
 * **Tenant checks.** `--account-name` must match `MONGO_HOST` and belong to `--tenant`; every query
   is restricted to the tenant's institutions. The run stops before writing if some institution has
   no `tenantId` (run `backfill_tenant_id.py` first) or if the counter belongs to another tenant.
@@ -108,8 +114,8 @@ python3 migrate_id_seq.py --tenant AR --account-name "$ACCOUNT_NAME" --csv contr
 # 2. Write
 python3 migrate_id_seq.py --tenant AR --account-name "$ACCOUNT_NAME" --csv contracts_crm.csv --apply
 
-# 3. Check that every institution has a unique idSeq, that no CSV conflict is left and that the
-#    counter is not behind the CSV or the stored values
+# 3. Check that every institution has a unique idSeq, stored as a string of digits, that no CSV
+#    conflict is left and that the counter is not behind the CSV or the stored values
 python3 migrate_id_seq.py --tenant AR --account-name "$ACCOUNT_NAME" --csv contracts_crm.csv --verify
 ```
 

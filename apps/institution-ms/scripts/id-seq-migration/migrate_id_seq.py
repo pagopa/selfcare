@@ -6,11 +6,16 @@ contracts-crm-ms). institution-ms gives it to new institutions from the `Institu
 counter once their tenant is listed in INSTITUTION_ID_SEQ_TENANTS. This script prepares the
 existing data before the tenant is added to that list:
 
-  1. imports the numeric part of the CRM codes already issued, read from a contracts_crm extract
-     (CSV: `contract_id` like `pagopa-psp-382` gives 382), matching each row by tax code to a
-     pagoPA PSP of the tenant (the parent, without subunitCode, when several share the tax code);
+  1. imports the progressive of the CRM codes already issued, read from a contracts_crm extract
+     (CSV: `contract_id` like `pagopa-psp-09` gives "09"), as written in the code, matching each
+     row by tax code to a pagoPA PSP of the tenant (the parent, without subunitCode, when several
+     share the tax code);
   2. initializes the tenant counter to the highest number found, in the CSV or already stored;
-  3. gives the next numbers of the counter to the institutions that still have no `idSeq`.
+  3. gives the next numbers of the counter to the institutions that still have no `idSeq`, with at
+     least two digits like institution-ms ("09", "10").
+
+`idSeq` is a string, so that the CRM code can be rebuilt as it is; numbers are compared by value
+("9" and "09" are the same number), and the counter stays numeric.
 
 Safety:
   * dry run by default: nothing is written unless --apply is passed; every run writes a report;
@@ -55,11 +60,12 @@ LOCAL_HOSTS = {"localhost", "127.0.0.1"}
 
 COSMOS_TOO_MANY_REQUESTS = 16500
 MAX_THROTTLE_RETRIES = 10
-# idSeq is a Java Integer in institution-ms
-MAX_ID_SEQ = 2 ** 31 - 1
+# The counter is a Java Long in institution-ms
+MAX_ID_SEQ = 2 ** 63 - 1
 
 REQUIRED_COLUMNS = ["contract_id", "tax_code"]
-CONTRACT_ID_NUMBER = re.compile(r"^.+-(\d+)$")
+CONTRACT_ID_NUMBER = re.compile(r"^.+-(\d+)$", re.ASCII)
+ID_SEQ_DIGITS = re.compile(r"\d+", re.ASCII)
 
 # `{field: null}` matches both a missing field and an explicit null. Avoid `$expr`: on Cosmos DB
 # for MongoDB, find/update with it can silently match fewer documents than count.
@@ -109,6 +115,12 @@ class ContractRow:
     taxCode: str
     name: str
     number: Optional[int]
+    # the progressive as written in contract_id (e.g. "09"): the value to store
+    idSeq: Optional[str] = None
+
+    def __post_init__(self):
+        if self.idSeq is None and self.number is not None:
+            self.idSeq = formatIdSeq(self.number)
 
     def isValid(self):
         return bool(self.taxCode) and self.number is not None
@@ -131,8 +143,8 @@ class RowOutcome:
 @dataclass
 class ImportPlan:
     outcomes: List[RowOutcome]
-    # institution id -> number to import
-    imports: Dict[str, int]
+    # institution id -> idSeq to import
+    imports: Dict[str, str]
     # institutions involved in a conflict: they must not get a new number
     excluded: Set[str]
     # highest valid number in the CSV and in the database
@@ -174,9 +186,10 @@ def parseArguments():
                         help="Institutions read or updated per request (default: 500). Lower it if "
                              "Cosmos DB keeps throttling.")
     parser.add_argument("--verify", action="store_true",
-                        help="Check that every institution has a unique idSeq, that no CSV conflict "
-                             "is left and that the counter is not behind, then exit. Use it before "
-                             "adding the tenant to INSTITUTION_ID_SEQ_TENANTS.")
+                        help="Check that every institution has a unique idSeq, stored as a string "
+                             "of digits, that no CSV conflict is left and that the counter is not "
+                             "behind, then exit. Use it before adding the tenant to "
+                             "INSTITUTION_ID_SEQ_TENANTS.")
     return parser.parse_args()
 
 
@@ -215,12 +228,38 @@ def validateAccount(mongoHost, expectedAccountName, tenant):
             f"not requested tenant {tenant}")
 
 
-def parseContractNumber(contractId):
+def parseContractIdSeq(contractId):
+    """The progressive of the CRM code as written (e.g. "09"), or None if it is not a valid number."""
     match = CONTRACT_ID_NUMBER.match(contractId)
-    if not match:
+    if not match or not 0 < int(match.group(1)) <= MAX_ID_SEQ:
         return None
-    number = int(match.group(1))
-    return number if 0 < number <= MAX_ID_SEQ else None
+    return match.group(1)
+
+
+def parseContractNumber(contractId):
+    idSeq = parseContractIdSeq(contractId)
+    return None if idSeq is None else int(idSeq)
+
+
+def formatIdSeq(number):
+    """The idSeq that institution-ms gives to the counter value: at least two digits."""
+    return f"{number:02d}"
+
+
+def idSeqNumber(idSeq):
+    """The number of a stored idSeq, also of a value stored as a number; None if it is not one."""
+    if isinstance(idSeq, bool):
+        return None
+    if isinstance(idSeq, int):
+        return idSeq
+    if isinstance(idSeq, str) and ID_SEQ_DIGITS.fullmatch(idSeq):
+        return int(idSeq)
+    return None
+
+
+def isValidIdSeq(idSeq):
+    """institution-ms stores idSeq as a string of digits."""
+    return isinstance(idSeq, str) and 0 < (idSeqNumber(idSeq) or 0) <= MAX_ID_SEQ
 
 
 def normalizeTaxCode(taxCode):
@@ -236,12 +275,14 @@ def readContracts(path, delimiter=","):
         rows = []
         for line, record in enumerate(reader, start=2):
             contractId = (record.get("contract_id") or "").strip()
+            idSeq = parseContractIdSeq(contractId)
             rows.append(ContractRow(
                 line=line,
                 contractId=contractId,
                 taxCode=normalizeTaxCode(record.get("tax_code")),
                 name=(record.get("name") or "").strip(),
-                number=parseContractNumber(contractId)))
+                number=None if idSeq is None else int(idSeq),
+                idSeq=idSeq))
         return rows
 
 
@@ -335,14 +376,17 @@ def planImport(rows, institutionsByTaxCode, existingIdSeqs, mismatchedByTaxCode=
         return matched[row.line][0] if row.line in matched else f"tax code {row.taxCode}"
 
     validRows = [row for row in rows if row.isValid()]
-    numbersByEntity = defaultdict(set)
+    # Codes are compared as written ("09" and "9" are different CRM codes), numbers by value.
+    idSeqsByEntity = defaultdict(set)
     entitiesByNumber = defaultdict(set)
     for row in validRows:
-        numbersByEntity[entityOf(row)].add(row.number)
+        idSeqsByEntity[entityOf(row)].add(row.idSeq)
         entitiesByNumber[row.number].add(entityOf(row))
     ownersByNumber = defaultdict(set)
     for institutionId, idSeq in existingIdSeqs.items():
-        ownersByNumber[idSeq].add(institutionId)
+        number = idSeqNumber(idSeq)
+        if number is not None:
+            ownersByNumber[number].add(institutionId)
 
     outcomes = []
     imports = {}
@@ -351,10 +395,10 @@ def planImport(rows, institutionsByTaxCode, existingIdSeqs, mismatchedByTaxCode=
         matchedId = matched[row.line][0] if row.line in matched else None
         if row.isValid():
             entity = entityOf(row)
-            if len(numbersByEntity[entity]) > 1:
+            if len(idSeqsByEntity[entity]) > 1:
                 conflicts.append(DIFFERENT_CODES)
                 notes.append("numbers in the CSV for the same institution: " + ", ".join(
-                    str(number) for number in sorted(numbersByEntity[entity])))
+                    sorted(idSeqsByEntity[entity], key=lambda idSeq: (int(idSeq), idSeq))))
             if len(entitiesByNumber[row.number]) > 1:
                 conflicts.append(SAME_NUMBER)
                 notes.append("same number on: " + ", ".join(sorted(entitiesByNumber[row.number])))
@@ -375,22 +419,23 @@ def planImport(rows, institutionsByTaxCode, existingIdSeqs, mismatchedByTaxCode=
 
         institutionId, note = matched[row.line]
         existing = existingIdSeqs.get(institutionId)
-        if existing is not None and existing != row.number:
+        if existing is not None and existing != row.idSeq:
             conflicts.insert(0, EXISTING_DIFFERENT_ID_SEQ)
-            notes.insert(0, f"stored idSeq: {existing}")
+            notes.insert(0, f"stored idSeq: {existing!r}")
         if conflicts:
             outcomes.append(RowOutcome(row, ";".join(conflicts), [institutionId],
                                        _joinNotes(note, *notes)))
             if existing is None:
                 excluded.add(institutionId)
-        elif existing == row.number:
+        elif existing == row.idSeq:
             outcomes.append(RowOutcome(row, ALREADY_SET, [institutionId], note))
         else:
             outcomes.append(RowOutcome(row, IMPORT, [institutionId], note))
-            imports[institutionId] = row.number
+            imports[institutionId] = row.idSeq
 
+    storedNumbers = [idSeqNumber(idSeq) for idSeq in existingIdSeqs.values()]
     maxNumber = max([row.number for row in rows if row.number is not None]
-                    + [idSeq for idSeq in existingIdSeqs.values() if isinstance(idSeq, int)] + [0])
+                    + [number for number in storedNumbers if number is not None] + [0])
     return ImportPlan(outcomes=outcomes, imports=imports, excluded=excluded, maxNumber=maxNumber)
 
 
@@ -511,7 +556,8 @@ def numberInstitutions(institutions, counters, tenant, ids, batchSize):
             raise RuntimeError(f"The {COUNTER_COLLECTION} document {COUNTER_ID!r} disappeared")
         first = int(counter["value"]) - len(batch) + 1
         writeIdSeqs(institutions, tenant,
-                    [(institutionId, first + index) for index, institutionId in enumerate(batch)],
+                    [(institutionId, formatIdSeq(first + index))
+                     for index, institutionId in enumerate(batch)],
                     batchSize)
 
 
@@ -566,15 +612,19 @@ def verify(institutions, counters, tenant, rows, batchSize=500):
     if withoutIdSeq:
         problems.append(f"{len(withoutIdSeq)} institution(s) have no idSeq, e.g. "
                         + ", ".join(withoutIdSeq[:5]))
-    institutionsByIdSeq = defaultdict(list)
+    institutionsByNumber = defaultdict(list)
+    invalidIdSeqs = defaultdict(list)
     for institutionId, idSeq in loadExistingIdSeqs(institutions, tenant, batchSize).items():
-        institutionsByIdSeq[idSeq].append(institutionId)
-    for idSeq, ids in sorted(institutionsByIdSeq.items(), key=lambda item: str(item[0])):
-        if not isinstance(idSeq, int) or not 0 < idSeq <= MAX_ID_SEQ:
-            problems.append(f"idSeq {idSeq!r} is not a valid institution-ms integer: "
-                            + ", ".join(sorted(ids)))
-        elif len(ids) > 1:
-            problems.append(f"idSeq {idSeq} is used by {len(ids)} institutions: "
+        if isValidIdSeq(idSeq):
+            institutionsByNumber[int(idSeq)].append(f"{institutionId} ({idSeq!r})")
+        else:
+            invalidIdSeqs[repr(idSeq)].append(institutionId)
+    for idSeq, ids in sorted(invalidIdSeqs.items()):
+        problems.append(f"idSeq {idSeq} is not a string of digits between 1 and {MAX_ID_SEQ}: "
+                        + ", ".join(sorted(ids)))
+    for number, ids in sorted(institutionsByNumber.items()):
+        if len(ids) > 1:
+            problems.append(f"idSeq number {number} is used by {len(ids)} institutions: "
                             + ", ".join(sorted(ids)))
 
     # The CSV conflicts are checked again: a conflict on an institution that already has an
@@ -604,7 +654,7 @@ def writeReport(path, outcomes):
         for outcome in outcomes:
             row = outcome.row
             writer.writerow([row.line, row.contractId, row.taxCode, row.name,
-                             "" if row.number is None else row.number, outcome.outcome,
+                             row.idSeq or "", outcome.outcome,
                              " ".join(outcome.institutionIds), outcome.note])
 
 
@@ -659,7 +709,8 @@ def printSummary(result, apply, reportPath):
         count = len(result.toNumber)
         target = result.counterTarget
         print(f"Would import {len(result.plan.imports)} idSeq from the CSV and number {count} "
-              "institution(s)" + (f" from {target + 1} to {target + count}" if count else "")
+              "institution(s)"
+              + (f" from {formatIdSeq(target + 1)} to {formatIdSeq(target + count)}" if count else "")
               + ". Re-run with --apply to write.")
     print(f"Report: {reportPath}")
 
