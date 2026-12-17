@@ -44,14 +44,17 @@ public class InstitutionConnectorImpl implements InstitutionConnector {
     private final InstitutionRepository repository;
     private final InstitutionEntityMapper institutionMapper;
     private final TenantAwareEntityWriter entityWriter;
+    private final InstitutionIdSeqGenerator idSeqGenerator;
 
     public InstitutionConnectorImpl(
             InstitutionRepository repository,
             InstitutionEntityMapper institutionMapper,
-            TenantAwareEntityWriter entityWriter) {
+            TenantAwareEntityWriter entityWriter,
+            InstitutionIdSeqGenerator idSeqGenerator) {
         this.repository = repository;
         this.institutionMapper = institutionMapper;
         this.entityWriter = entityWriter;
+        this.idSeqGenerator = idSeqGenerator;
     }
 
     @Override
@@ -64,6 +67,7 @@ public class InstitutionConnectorImpl implements InstitutionConnector {
     @Override
     public Institution save(Institution institution) {
         final InstitutionEntity entity = institutionMapper.convertToInstitutionEntity(institution);
+        assignIdSeqToNewInstitution(entity);
         try {
             return institutionMapper.convertToInstitution(entityWriter.replace(
                     entity.getId(),
@@ -80,6 +84,19 @@ public class InstitutionConnectorImpl implements InstitutionConnector {
                     entity,
                     InstitutionEntity.class,
                     InstitutionEntity::setTenantId));
+        }
+    }
+
+    /**
+     * Only new institutions get an idSeq: existing institutions without one are handled by the migration.
+     */
+    private void assignIdSeqToNewInstitution(InstitutionEntity entity) {
+        if (!idSeqGenerator.isEnabled() || Objects.nonNull(entity.getIdSeq())) {
+            return;
+        }
+        Query existingInstitution = Query.query(Criteria.where(InstitutionEntity.Fields.id.name()).is(entity.getId()));
+        if (!repository.exists(existingInstitution, InstitutionEntity.class)) {
+            idSeqGenerator.assignNext(entity);
         }
     }
 

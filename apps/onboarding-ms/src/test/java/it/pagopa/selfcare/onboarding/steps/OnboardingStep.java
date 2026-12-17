@@ -321,6 +321,33 @@ public class OnboardingStep extends CucumberQuarkusTest {
     assertEquals(recipientCode, stored.get("billing", Document.class).getString("recipientCode"));
   }
 
+  @Then("the {string} onboarding for product {string} and tax code {string} remains in status {string}")
+  public void verifyOnboardingStatus(String institutionType, String productId, String taxCode, String status) {
+    long count = mongoDatabase.getCollection("onboardings")
+            .countDocuments(Filters.and(
+                    Filters.eq("tenantId", TENANT_ID),
+                    Filters.eq("productId", productId),
+                    Filters.eq("institution.taxCode", taxCode),
+                    Filters.eq("institution.institutionType", institutionType),
+                    Filters.eq("status", status)));
+    assertEquals(1, count,
+            "Expected one " + institutionType + " onboarding to remain in status " + status
+                    + " for product " + productId + " and taxCode " + taxCode);
+  }
+
+  @When("I send a HEAD request to verify product {string} for tax code {string} and institution type {string}")
+  public void verifyOnboardingByInstitutionType(String productId, String taxCode, String institutionType) {
+    RequestSpecification requestSpecification = authenticatedRequest()
+            .queryParam("productId", productId)
+            .queryParam("taxCode", taxCode)
+            .queryParam("origin", "SELC")
+            .queryParam("originId", taxCode);
+    if (!"NONE".equals(institutionType)) {
+      requestSpecification.queryParam("institutionType", institutionType);
+    }
+    validatableResponse = requestSpecification.head("/verify").then();
+  }
+
   @When("I request product {string} for tenant {string}")
   public void requestProduct(String productId, String tenantId) {
     validatableResponse = authenticatedRequest(tenantId).basePath("")
@@ -333,6 +360,21 @@ public class OnboardingStep extends CucumberQuarkusTest {
     validatableResponse = authenticatedRequest(tenantId).basePath("")
             .pathParam("productId", productId)
             .get("/product-http-contract/expiration/{productId}").then();
+  }
+
+  @Then("the product-ms calls of tenant {string} were sent to host {string}")
+  public void verifyProductRouting(String tenant, String host) throws JsonProcessingException {
+    String exchanges = given().baseUri(MOCK_SERVER_URL).port(1080).basePath("")
+            .contentType(MediaType.APPLICATION_JSON).body(PRODUCT_REQUEST_MATCHER)
+            .put("/mockserver/retrieve?type=REQUEST_RESPONSES")
+            .then().statusCode(200).extract().asString();
+    JsonNode recorded = objectMapper.readTree(exchanges);
+    assertFalse(recorded.isEmpty(), "product-ms was not called");
+    for (JsonNode exchange : recorded) {
+      JsonNode headers = exchange.path("httpRequest").path("headers");
+      assertEquals(tenant, firstHeader(headers, "X-Tenant-Id"));
+      assertEquals(host, firstHeader(headers, "Host"));
+    }
   }
 
   @Then("the product expiration is {int} days")

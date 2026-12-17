@@ -27,11 +27,13 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.bson.Document;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
+import it.pagopa.selfcare.onboarding.config.TenantBehaviourSettings;
+import it.pagopa.selfcare.onboarding.config.TenantMailSettings;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.openapi.quarkus.core_json.api.DelegationApi;
 import org.openapi.quarkus.core_json.api.InstitutionApi;
@@ -57,6 +59,7 @@ import static it.pagopa.selfcare.onboarding.common.OnboardingStatus.REJECTED;
 import static it.pagopa.selfcare.onboarding.common.PartyRole.MANAGER;
 import static it.pagopa.selfcare.onboarding.common.ProductId.PROD_CED;
 import static it.pagopa.selfcare.onboarding.common.ProductId.PROD_PN;
+import static it.pagopa.selfcare.onboarding.common.ProductId.PROD_RTP;
 import static it.pagopa.selfcare.onboarding.common.WorkflowType.*;
 import static jakarta.ws.rs.core.Response.Status.Family.SUCCESSFUL;
 import static org.openapi.quarkus.core_json.model.DelegationResponse.StatusEnum.ACTIVE;
@@ -66,6 +69,8 @@ import static org.openapi.quarkus.core_json.model.DelegationResponse.StatusEnum.
 @SuppressWarnings({"java:S6813", "java:S107"})
 public class CompletionServiceImpl implements CompletionService {
 
+    private static final String SKIP_PERSIST_ON_EXISTING_RTP_ONBOARDING =
+            "onboarding-functions.skip-persist-on-existing-rtp-onboarding";
 
     private static final String USERS_FIELD_LIST = "fiscalCode,familyName,name";
   private static final String STATUS = "status";
@@ -79,8 +84,10 @@ public class CompletionServiceImpl implements CompletionService {
     private final ProductService productService;
     private final OnboardingMapper onboardingMapper;
     private final OnboardingService onboardingService;
-    private final boolean hasToSendEmail;
-    private final boolean forceInstitutionCreation;
+    private final TenantMailSettings mailSettings;
+    private final TenantBehaviourSettings behaviourSettings;
+    @ConfigProperty(name = SKIP_PERSIST_ON_EXISTING_RTP_ONBOARDING, defaultValue = "false")
+    boolean skipPersistOnExistingRtpOnboarding;
     @RestClient
     @Inject
     InstitutionApi institutionApi;
@@ -121,8 +128,8 @@ public class CompletionServiceImpl implements CompletionService {
                                  ProductMapper productMapper,
                                  InstitutionMapper institutionMapper,
                                  OnboardingRepository onboardingRepository, ObjectMapper objectMapper, OnboardingService onboardingService,
-                                 @ConfigProperty(name = "onboarding-functions.persist-users.send-mail") boolean hasToSendEmail,
-                                 @ConfigProperty(name = "onboarding-functions.force-institution-persist") boolean forceInstitutionCreation) {
+                                 TenantMailSettings mailSettings,
+                                 TenantBehaviourSettings behaviourSettings) {
         this.institutionMapper = institutionMapper;
         this.onboardingRepository = onboardingRepository;
         this.objectMapper = objectMapper;
@@ -132,8 +139,8 @@ public class CompletionServiceImpl implements CompletionService {
         this.userMapper = userMapper;
         this.productMapper = productMapper;
         this.onboardingService = onboardingService;
-        this.hasToSendEmail = hasToSendEmail;
-        this.forceInstitutionCreation = forceInstitutionCreation;
+        this.mailSettings = mailSettings;
+        this.behaviourSettings = behaviourSettings;
     }
 
     private static DelegationRequest getDelegationRequest(Onboarding onboarding) {
@@ -169,7 +176,7 @@ public class CompletionServiceImpl implements CompletionService {
     }
 
     public InstitutionResponse createOrRetrieveInstitution(Onboarding onboarding) {
-        if (forceInstitutionCreation) {
+        if (behaviourSettings.current().forceInstitutionPersist()) {
             //When onboarding a pg institution this condition ensures that the institution's information are persisted correctly
             return createInstitution(onboarding.getInstitution());
         }
@@ -254,6 +261,14 @@ public class CompletionServiceImpl implements CompletionService {
 
     @Override
     public void persistUsers(Onboarding onboarding) {
+        // TEMPORARY SELC-9932: same condition as the SELC-9929 persistOnboarding skip; remove with it.
+        if (isConflictingRtpOnboardingToSkip(onboarding)) {
+            log.warn(
+                    "TEMPORARY SELC-9932: skipping user creation for prod-rtp onboarding {} "
+                            + "because this institution already has a completed onboarding with a different type",
+                    onboarding.getId());
+            return;
+        }
         ProductResponse product = productService.getProduct(onboarding.getProductId());
         if (Boolean.TRUE.equals(onboarding.getIsAggregator()) && !PROD_PN.getValue().equals(onboarding.getProductId()) && verifyAllowedOnboardingByWorkflowType(onboarding.getWorkflowType())) {
             onboarding.setToAddOnAggregates(Boolean.TRUE);
@@ -265,7 +280,7 @@ public class CompletionServiceImpl implements CompletionService {
             if (!Boolean.TRUE.equals(roleMapping != null ? roleMapping.getSkipUserCreation() : null)) {
 
                 AddUserRoleDto userRoleDto = userMapper.toUserRole(onboarding);
-                userRoleDto.hasToSendEmail(hasToSendEmail);
+                userRoleDto.hasToSendEmail(mailSettings.current().persistUsersSendMail());
                 userRoleDto.setUserMailUuid(user.getUserMailUuid());
                 userRoleDto.setProduct(productMapper.toProduct(onboarding, user));
                 userRoleDto.getProduct().setTokenId(onboarding.getId());
@@ -308,6 +323,15 @@ public class CompletionServiceImpl implements CompletionService {
 
     @Override
     public void persistOnboarding(Onboarding onboarding) {
+        // TEMPORARY SELC-9929: remove when institution-ms supports multiple institution types per product.
+        if (isConflictingRtpOnboardingToSkip(onboarding)) {
+            log.warn(
+                    "TEMPORARY SELC-9929: skipping institution-ms persistence for prod-rtp onboarding {} "
+                            + "because this institution already has a completed onboarding with a different type",
+                    onboarding.getId());
+            return;
+        }
+
         //Prepare data for request
         InstitutionOnboardingRequest onboardingRequest = new InstitutionOnboardingRequest();
         onboardingRequest.pricingPlan(onboarding.getPricingPlan());
@@ -341,6 +365,34 @@ public class CompletionServiceImpl implements CompletionService {
         institutionApi.onboardingInstitutionUsingPOST(onboarding.getInstitution().getId(), onboardingRequest);
     }
 
+    // TEMPORARY SELC-9929/SELC-9932: shared by persistOnboarding and persistUsers; remove with the flag.
+    private boolean isConflictingRtpOnboardingToSkip(Onboarding onboarding) {
+        return skipPersistOnExistingRtpOnboarding
+                && PROD_RTP.getValue().equals(onboarding.getProductId())
+                && hasCompletedOnboardingWithDifferentInstitutionType(onboarding);
+    }
+
+    // TEMPORARY SELC-9929: remove when institution-ms supports multiple institution types per product.
+    private boolean hasCompletedOnboardingWithDifferentInstitutionType(Onboarding onboarding) {
+        Institution institution = onboarding.getInstitution();
+        return onboardingRepository
+                .findByFilters(
+                        institution.getTaxCode(),
+                        institution.getSubunitCode(),
+                        institution.getOrigin().name(),
+                        institution.getOriginId(),
+                        onboarding.getProductId())
+                .stream()
+                .filter(completed -> !Objects.equals(completed.getId(), onboarding.getId()))
+                .map(Onboarding::getInstitution)
+                .filter(Objects::nonNull)
+                .anyMatch(
+                        completedInstitution ->
+                                !Objects.equals(
+                                        completedInstitution.getInstitutionType(),
+                                        institution.getInstitutionType()));
+    }
+
     @Override
     public void persistActivatedAt(Onboarding onboarding) {
         if (Objects.isNull(onboarding.getActivatedAt())) {
@@ -365,6 +417,9 @@ public class CompletionServiceImpl implements CompletionService {
                 .append(STATUS, new Document("$in", List.of(
                         OnboardingStatus.PENDING.name(),
                         OnboardingStatus.TOBEVALIDATED.name())));
+        if (Objects.nonNull(onboarding.getInstitution().getInstitutionType())) {
+            query.append("institution.institutionType", onboarding.getInstitution().getInstitutionType().name());
+        }
 
         onboardingRepository.mongoCollection().updateMany(query, update);
     }
@@ -383,6 +438,9 @@ public class CompletionServiceImpl implements CompletionService {
                     .append("_id", new Document("$ne", onboarding.getId()))
                     .append(STATUS, new Document("$in", List.of(
                             OnboardingStatus.REQUEST.name(), OnboardingStatus.PENDING.name())));
+            if (Objects.nonNull(onboarding.getInstitution().getInstitutionType())) {
+                contractUpdateQuery.append("institution.institutionType", onboarding.getInstitution().getInstitutionType().name());
+            }
             onboardingRepository.mongoCollection().updateMany(contractUpdateQuery, update);
             return;
         }
@@ -404,6 +462,9 @@ public class CompletionServiceImpl implements CompletionService {
 
         if (StringUtils.isNotBlank(institution.getSubunitCode())) {
             query.append("institution.subunitCode", institution.getSubunitCode());
+        }
+        if (Objects.nonNull(institution.getInstitutionType())) {
+            query.append("institution.institutionType", institution.getInstitutionType().name());
         }
 
         onboardingRepository.mongoCollection().updateMany(query, update);

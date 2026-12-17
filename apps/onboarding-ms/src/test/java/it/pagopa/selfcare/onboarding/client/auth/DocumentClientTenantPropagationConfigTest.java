@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 import java.util.stream.Stream;
+import it.pagopa.selfcare.onboarding.client.routing.TenantRoutingFilter;
 import org.eclipse.microprofile.rest.client.annotation.RegisterClientHeaders;
 import org.junit.jupiter.api.Test;
 
@@ -46,7 +47,9 @@ class DocumentClientTenantPropagationConfigTest {
 
         assertEquals(
                 "@org.eclipse.microprofile.rest.client.annotation.RegisterClientHeaders("
-                        + AuthenticationPropagationHeadersFactory.class.getName() + ".class)",
+                        + AuthenticationPropagationHeadersFactory.class.getName() + ".class)"
+                        + " @org.eclipse.microprofile.rest.client.annotation.RegisterProvider("
+                        + TenantRoutingFilter.DocumentMs.class.getCanonicalName() + ".class)",
                 properties.getProperty("quarkus.openapi-generator.codegen.spec.document_json.additional-api-type-annotations"));
     }
 

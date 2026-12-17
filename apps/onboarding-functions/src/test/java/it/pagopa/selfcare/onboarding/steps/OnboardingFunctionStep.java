@@ -44,6 +44,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -85,13 +86,11 @@ public class OnboardingFunctionStep extends CucumberQuarkusTest {
     private static final String SERVICE_TOKEN_UID = "4ba2832d-9c4c-40f3-9126-e1c72905ef14";
     private static final Pattern JWT_PATTERN =
             Pattern.compile("eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+");
-    private static final Map<String, Object> SERVICE_TOKEN_REQUEST = Map.of(
-            "method", "POST",
-            "path", "/token/service",
-            "body", Map.of(
-                    "type", "JSON",
-                    "json", "{\"tenantId\":\"" + INTEGRATION_TEST_TENANT + "\"}",
-                    "matchType", "STRICT"));
+    private static final Map<String, Object> SERVICE_TOKEN_REQUEST =
+            serviceTokenRequest("/token/service", INTEGRATION_TEST_TENANT);
+    // M2M_TOKEN_ENDPOINT_PNPG: the PNPG M2M proxy is mocked on a dedicated path.
+    private static final Map<String, Object> PNPG_SERVICE_TOKEN_REQUEST =
+            serviceTokenRequest("/pnpg/token/service", "PNPG");
     // document-ms blob paths (document-ms.blob-storage.path-contracts / path-deleted)
     private static final String CONTRACTS_PATH = "parties/docs/";
     private static final String DELETED_CONTRACTS_PATH = "parties/deleted/";
@@ -124,18 +123,30 @@ public class OnboardingFunctionStep extends CucumberQuarkusTest {
         runMain(OnboardingFunctionStep.class, args);
     }
 
+    private static Map<String, Object> serviceTokenRequest(String path, String tenant) {
+        return Map.of(
+                "method", "POST",
+                "path", path,
+                "body", Map.of(
+                        "type", "JSON",
+                        "json", "{\"tenantId\":\"" + tenant + "\"}",
+                        "matchType", "STRICT"));
+    }
+
     @BeforeAll
     void setup() throws Exception {
         initDb();
-        registerServiceTokenExpectation();
+        registerServiceTokenExpectation(SERVICE_TOKEN_REQUEST, INTEGRATION_TEST_TENANT, "api.dev.selfcare.pagopa.it");
+        registerServiceTokenExpectation(PNPG_SERVICE_TOKEN_REQUEST, "PNPG", "pnpg.dev.selfcare.pagopa.it");
         log.debug("Init completed");
     }
 
     /**
-     * Mocks Auth {@code POST /token/service} on mock-server with a service token generated now
+     * Mocks the Auth M2M proxy of {@code tenant} on mock-server with a service token generated now
      * with the test key, so no token is stored in the repository.
      */
-    private void registerServiceTokenExpectation() throws Exception {
+    private void registerServiceTokenExpectation(
+            Map<String, Object> request, String tenant, String audience) throws Exception {
         Instant now = Instant.now();
         String token = JWT.create()
                 .withHeader(Map.of("alg", "RS256", "typ", "JWT"))
@@ -144,16 +155,16 @@ public class OnboardingFunctionStep extends CucumberQuarkusTest {
                 .withClaim("uid", SERVICE_TOKEN_UID)
                 .withClaim("name", "auth")
                 .withClaim("client_id", "selfcare-m2m")
-                .withClaim(TenantContext.TENANT_CLAIM, INTEGRATION_TEST_TENANT)
+                .withClaim(TenantContext.TENANT_CLAIM, tenant)
                 .withClaim("token_use", "service")
-                .withAudience("api.dev.selfcare.pagopa.it")
+                .withAudience(audience)
                 .withJWTId(UUID.randomUUID().toString())
                 .withIssuedAt(now)
                 .withExpiresAt(now.plus(Duration.ofDays(1)))
                 .sign(Algorithm.RSA256(JwtUtils.getPrivateKey(
                         Files.readString(Path.of("src/test/resources/certs/sk-key.pem")))));
         registerMockExpectation(Map.of(
-                "httpRequest", SERVICE_TOKEN_REQUEST,
+                "httpRequest", request,
                 "httpResponse", Map.of(
                         "statusCode", 200,
                         "headers", Map.of("Content-Type", List.of("application/json")),
@@ -210,8 +221,36 @@ public class OnboardingFunctionStep extends CucumberQuarkusTest {
         RestAssured.baseURI = "http://localhost:8090";
         RestAssured.basePath = String.format("/api/%s", functionName);
 
+        integrationOperationUtils.useDataTenant(INTEGRATION_TEST_TENANT);
         onboarding = loadOnboarding(onboardingId);
         setOnboardingId(onboarding.getId());
+    }
+
+    @Given("Preparing the invocation of {string} HTTP call with onboardingId {string} for tenant {string}")
+    public void setupCallForTenant(String functionName, String onboardingId, String tenant) {
+        setupCallForTenant(functionName, tenant);
+        statusBeforeRequest = null;
+        integrationOperationUtils.useDataTenant(tenant);
+        onboarding = loadOnboarding(onboardingId);
+        setOnboardingId(onboarding.getId());
+    }
+
+    @Then("the onboarding is not present in the {string} database")
+    public void verifyOnboardingNotPresent(String tenant) {
+        assertNull(
+                integrationOperationUtils.findIntoMongoOnboarding(getOnboardingId(), tenant),
+                "Onboarding unexpectedly found in the database of tenant " + tenant);
+    }
+
+    @Then("the service token for tenant {string} has been requested to its M2M proxy")
+    public void verifyServiceTokenRequested(String tenant) {
+        Map<String, Object> request = "PNPG".equals(tenant) ? PNPG_SERVICE_TOKEN_REQUEST : SERVICE_TOKEN_REQUEST;
+        given().baseUri(MOCK_SERVER_URL).basePath("")
+                .contentType("application/json")
+                .body(Map.of("httpRequest", request, "times", Map.of("atLeast", 1)))
+                .put("/mockserver/verify")
+                .then()
+                .statusCode(202);
     }
 
     @Given("Preparing the invocation of {string} HTTP call for tenant {string}")
@@ -235,7 +274,7 @@ public class OnboardingFunctionStep extends CucumberQuarkusTest {
 
             if (!Objects.isNull(current)) {
                 if (current.getTenantId() == null || current.getTenantId().isBlank()) {
-                    current.setTenantId(INTEGRATION_TEST_TENANT);
+                    current.setTenantId(tenantHeader == null ? INTEGRATION_TEST_TENANT : tenantHeader);
                 }
                 integrationOperationUtils.persistIntoMongo(current);
             } else {
@@ -329,6 +368,42 @@ public class OnboardingFunctionStep extends CucumberQuarkusTest {
                                 Filters.eq("status", "ACTIVE")))))
                 .first();
         assertNotNull(institution, "Active product onboarding not found for institution " + institutionId);
+    }
+
+    @Given("the institution {string} has an active {string} onboarding for product {string} with token {string}")
+    public void seedActiveInstitutionOnboarding(String institutionId, String institutionType, String productId, String tokenId) {
+        loadOnboarding(tokenId);
+        Document institutionOnboarding = new Document("productId", productId)
+                .append("tokenId", tokenId)
+                .append("status", "ACTIVE")
+                .append("institutionType", institutionType)
+                .append("createdAt", "2025-05-13T12:37:49.054Z");
+        Bson institutionFilter = Filters.and(Filters.eq("_id", institutionId), Filters.eq("tenantId", INTEGRATION_TEST_TENANT));
+        institutionCollection().updateOne(institutionFilter, Updates.pull("onboarding", new Document("tokenId", tokenId)));
+        long matched = institutionCollection()
+                .updateOne(institutionFilter, Updates.push("onboarding", institutionOnboarding))
+                .getMatchedCount();
+        assertEquals(1, matched, "Institution not found: " + institutionId);
+    }
+
+    @Then("the institution {string} has active onboardings for product {string} with institution types {string}")
+    public void verifyInstitutionOnboardingTypes(String institutionId, String productId, String institutionTypes) {
+        Document institution = institutionCollection()
+                .find(Filters.and(Filters.eq("_id", institutionId), Filters.eq("tenantId", INTEGRATION_TEST_TENANT)))
+                .first();
+        assertNotNull(institution, "Institution not found: " + institutionId);
+        List<String> activeTypes = institution.getList("onboarding", Document.class, List.of()).stream()
+                .filter(current -> productId.equals(current.getString("productId")))
+                .filter(current -> "ACTIVE".equals(current.getString("status")))
+                .map(current -> current.getString("institutionType"))
+                .sorted()
+                .toList();
+        assertEquals(Arrays.stream(institutionTypes.split(",")).map(String::trim).sorted().toList(), activeTypes,
+                "Unexpected active onboardings for product " + productId);
+    }
+
+    private MongoCollection<Document> institutionCollection() {
+        return IntegrationFunctionProfile.getInstitutionDatabase(mongoConnection()).getCollection("Institution");
     }
 
     @Then("the aggregate user is active for the product")
@@ -504,6 +579,10 @@ public class OnboardingFunctionStep extends CucumberQuarkusTest {
     }
 
     private void rememberOnboardingStatus() {
+        if (getOnboardingId() == null) {
+            statusBeforeRequest = null;
+            return;
+        }
         Onboarding current = integrationOperationUtils.findIntoMongoOnboarding(getOnboardingId());
         statusBeforeRequest = current == null || current.getStatus() == null
                 ? null

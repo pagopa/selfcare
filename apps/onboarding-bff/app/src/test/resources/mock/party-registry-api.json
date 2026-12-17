@@ -303,5 +303,37 @@
       },
       "body": "{\"items\":[{\"id\":\"ipa-c-d548\",\"originId\":\"c_d548\",\"taxCode\":\"00297110389\",\"category\":\"L6\",\"description\":\"Comune di Ferrara\",\"digitalAddress\":\"comune.ferrara@cert.comune.fe.it\",\"address\":\"Piazza del Municipio, 2\",\"zipCode\":\"44121\",\"origin\":\"IPA\",\"istatCode\":\"038008\"}],\"count\":1}"
     }
+  },
+  {
+    "httpRequest": {
+      "method": "GET",
+      "path": "/party-registry-mock-pnpg/institutions/ipa",
+      "headers": {
+        "X-Tenant-Id": [
+          "PNPG"
+        ]
+      },
+      "queryStringParameters": {
+        "search": [
+          "Ferrara"
+        ],
+        "category": [
+          "L6"
+        ],
+        "page": [
+          "0"
+        ],
+        "pageSize": [
+          "20"
+        ]
+      }
+    },
+    "httpResponse": {
+      "statusCode": 200,
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": "{\"items\":[{\"id\":\"ipa-c-d548-pnpg\",\"originId\":\"c_d548\",\"taxCode\":\"00297110389\",\"category\":\"L6\",\"description\":\"Comune di Ferrara (PNPG)\",\"digitalAddress\":\"comune.ferrara@cert.comune.fe.it\",\"address\":\"Piazza del Municipio, 2\",\"zipCode\":\"44121\",\"origin\":\"IPA\",\"istatCode\":\"038008\"}],\"count\":1}"
+    }
   }
 ]

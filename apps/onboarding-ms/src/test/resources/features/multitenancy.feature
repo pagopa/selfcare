@@ -58,3 +58,14 @@ Feature: Tenant isolation AR / PNPG
       | id                                   | token | status |
       | 5d1f6c7e-3b2a-4e8f-9a10-0c2b3d4e5f60 | PNPG  | 400    |
       | 5d1f6c7e-3b2a-4e8f-9a10-0c2b3d4e5f60 | AR    | 400    |
+
+  Scenario Outline: A request is routed to the downstream services of its own tenant
+    When I request product "prod-io" for tenant "<tenant>"
+    Then the response status code should be 200
+    And the response should have field "tenantId" with value "<tenant>"
+    And the product-ms calls of tenant "<tenant>" were sent to host "<host>"
+
+    Examples:
+      | tenant | host           |
+      | AR     | localhost:1080 |
+      | PNPG   | 127.0.0.1:1080 |

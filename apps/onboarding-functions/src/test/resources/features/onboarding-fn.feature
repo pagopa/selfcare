@@ -320,6 +320,20 @@ Feature: Onboarding collection
     And the contract of the onboarding "5f1c7e2a-9b3d-4c8e-a1f0-2d6b8c4e9c02" has been moved to the deleted storage
     And the contract of the onboarding "5f1c7e2a-9b3d-4c8e-a1f0-2d6b8c4e9c03" has been moved to the deleted storage
 
+  Scenario: Complete a TSP onboarding on an institution already onboarded as PSP on the same product
+    Given the institution "1a320016-2dfa-4dd8-a063-969592456d79" has an active "PSP" onboarding for product "prod-rtp" with token "89ad7142-24bb-48ad-8502-9c9232137e98"
+    And Preparing the invocation of "StartOnboardingOrchestration" HTTP call with onboardingId "89ad7142-24bb-48ad-8502-9c9232137e96"
+    When I send a GET request with given onboardingId
+    Then the response should have status code 202
+    And there is a document for onboarding with status "PENDING"
+    And the contract document of the onboarding is created
+    When I send a GET request with given onboardingId
+    Then the response should have status code 202
+    And there is a document for onboarding with status "COMPLETED"
+    And the onboarding "89ad7142-24bb-48ad-8502-9c9232137e98" has status "COMPLETED"
+    # TEMPORARY SELC-9929: restore to "PSP,TSP" when removing the workaround.
+    And the institution "1a320016-2dfa-4dd8-a063-969592456d79" has active onboardings for product "prod-rtp" with institution types "PSP"
+
   Scenario: Reject StartOnboardingOrchestration without Authorization
     Given Preparing the invocation of "StartOnboardingOrchestration" HTTP call with onboardingId "89ad7142-24bb-48ad-8504-9c9231137e85"
     And the request has no Authorization header
@@ -358,12 +372,29 @@ Feature: Onboarding collection
     Then the response should have status code 400
     And the onboarding status should not change
 
-  Scenario: Accept StartOnboardingOrchestration with a token without tenant_id claim attributed to the default tenant
+  Scenario: Accept StartOnboardingOrchestration with a token without tenant_id claim attributed to the header tenant
     Given Preparing the invocation of "StartOnboardingOrchestration" HTTP call with onboardingId "89ad7142-24bb-48ad-8504-9c9231137e85"
     And the request token has no tenant_id claim
     When I send a GET request with given onboardingId
     Then the response should have status code 202
     And the answer should contain "id,purgeHistoryDeleteUri,restartPostUri"
+
+  @tenant-isolation
+  Scenario: Accept a PNPG token without tenant_id claim attributed to the header tenant
+    Given Preparing the invocation of "webhookTest" HTTP call for tenant "PNPG"
+    And the request token has no tenant_id claim
+    When I send a POST request with a valid JSON body
+    Then the response should have status code 200
+
+  @tenant-isolation
+  Scenario: Route a PNPG onboarding to the PNPG Mongo database and M2M proxy
+    Given Preparing the invocation of "StartOnboardingOrchestration" HTTP call with onboardingId "7d3b1e4c-2f6a-4c1e-9b8d-5a0e6f7c9d21" for tenant "PNPG"
+    When I send a GET request with given onboardingId
+    Then the response should have status code 202
+    And the answer should contain "id,purgeHistoryDeleteUri,restartPostUri"
+    And there is a document for onboarding with status "COMPLETED"
+    And the onboarding is not present in the "AR" database
+    And the service token for tenant "PNPG" has been requested to its M2M proxy
 
   @tenant-isolation
   Scenario: Accept an authenticated HTTP function request for PNPG

@@ -1,6 +1,8 @@
 package it.pagopa.selfcare.onboarding.functions;
 
 import static it.pagopa.selfcare.onboarding.functions.utils.ActivityName.*;
+import static it.pagopa.selfcare.onboarding.utils.Utils.getOnboardingOrchestrationInputString;
+import static it.pagopa.selfcare.onboarding.utils.Utils.readOnboardingOrchestrationInputValue;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -16,7 +18,9 @@ import com.microsoft.durabletask.azurefunctions.DurableClientInput;
 import com.microsoft.durabletask.azurefunctions.DurableOrchestrationTrigger;
 import it.pagopa.selfcare.onboarding.config.RetryPolicyConfig;
 import it.pagopa.selfcare.onboarding.context.TenantContext;
+import it.pagopa.selfcare.onboarding.context.TenantDataIsolation;
 import it.pagopa.selfcare.onboarding.dto.EntityFilter;
+import it.pagopa.selfcare.onboarding.dto.OnboardingOrchestrationInput;
 import it.pagopa.selfcare.onboarding.dto.UserInstitutionFilters;
 import it.pagopa.selfcare.onboarding.entity.Onboarding;
 import it.pagopa.selfcare.onboarding.exception.ResourceNotFoundException;
@@ -40,6 +44,7 @@ public class InstitutionFunctions {
   private final ObjectMapper objectMapper;
   private final FunctionInvocationLogger functionInvocationLogger;
   private final HttpFunctionGuard httpFunctionGuard;
+  private final TenantDataIsolation tenantDataIsolation;
   private final TaskOptions optionsRetry;
 
   public InstitutionFunctions(ObjectMapper objectMapper,
@@ -48,13 +53,15 @@ public class InstitutionFunctions {
                               OnboardingService onboardingService,
                               RetryPolicyConfig retryPolicyConfig,
                               FunctionInvocationLogger functionInvocationLogger,
-                              HttpFunctionGuard httpFunctionGuard) {
+                              HttpFunctionGuard httpFunctionGuard,
+                              TenantDataIsolation tenantDataIsolation) {
     this.objectMapper = objectMapper;
     this.institutionService = institutionService;
     this.userService = userService;
     this.onboardingService = onboardingService;
     this.functionInvocationLogger = functionInvocationLogger;
     this.httpFunctionGuard = httpFunctionGuard;
+    this.tenantDataIsolation = tenantDataIsolation;
     final int maxAttempts = retryPolicyConfig.maxAttempts();
     final Duration firstRetryInterval = Duration.ofSeconds(retryPolicyConfig.firstRetryInterval());
     RetryPolicy retryPolicy = new RetryPolicy(maxAttempts, firstRetryInterval);
@@ -85,8 +92,21 @@ public class InstitutionFunctions {
         .body("onboardingId can't be null or empty")
         .build();
     }
+
+    final String tenantId;
+    try {
+      tenantId = TenantContext.resolve(TenantContext.tenantHeader(request));
+    } catch (IllegalArgumentException exception) {
+      context.getLogger().warning("Rejected delete orchestration start with invalid tenant");
+      return request.createResponseBuilder(HttpStatus.BAD_REQUEST).body("Invalid tenant context").build();
+    }
+
     try (DurableTaskClient client = durableContext.getClient()) {
-      String instanceId = client.scheduleNewOrchestrationInstance("DeleteInstitutionAndUserOnboarding", onboardingId);
+      String instanceId =
+          client.scheduleNewOrchestrationInstance(
+              "DeleteInstitutionAndUserOnboarding",
+              getOnboardingOrchestrationInputString(
+                  objectMapper, new OnboardingOrchestrationInput(onboardingId, tenantId)));
       functionInvocationLogger.logOrchestrationStarted(
         "TriggerDeleteInstitutionAndUser", userId, instanceId);
 
@@ -102,12 +122,23 @@ public class InstitutionFunctions {
     @DurableOrchestrationTrigger(name = "taskOrchestrationContext") TaskOrchestrationContext ctx,
     ExecutionContext functionContext) throws JsonProcessingException {
 
-    String onboardingId = ctx.getInput(String.class);
+    OnboardingOrchestrationInput input =
+        readOnboardingOrchestrationInputValue(objectMapper, ctx.getInput(String.class));
+    String onboardingId = input.getOnboardingId();
     if (functionContext.getLogger().isLoggable(Level.INFO)) {
       functionContext.getLogger().info("DeleteInstitutionAndUser orchestration started with input: " + onboardingId);
     }
 
-    Onboarding onboarding = getOnboarding(onboardingId);
+    Onboarding onboarding;
+    try (TenantContext.Scope ignored = TenantContext.open(input.getTenantId())) {
+      onboarding = getOnboarding(onboardingId);
+      // without strict isolation, onboardings created before tenantId belong to the input tenant
+      String ownerTenant = tenantDataIsolation.ownerTenant(onboarding.getTenantId());
+      if (!ownerTenant.equals(TenantContext.requiredTenant())) {
+        throw new IllegalArgumentException("Conflicting tenant context");
+      }
+      onboarding.setTenantId(ownerTenant);
+    }
     UserInstitutionFilters filters = getUserInstitutionFilters(onboarding);
     String filtersString = objectMapper.writeValueAsString(filters);
 
@@ -115,7 +146,7 @@ public class InstitutionFunctions {
     processContractUpdatesDeletions(ctx, onboarding);
     processOnboardingDeletions(ctx, filtersString);
     processUserDeletions(ctx, filters);
-    processSendEmailDeletions(ctx, onboarding.getId());
+    processSendEmailDeletions(ctx, onboarding);
     functionContext.getLogger().info("DeleteInstitutionAndUser orchestration completed");
   }
 
@@ -243,12 +274,15 @@ public class InstitutionFunctions {
     }
   }
 
-  private void processSendEmailDeletions(TaskOrchestrationContext ctx, String onboardingId) {
-    logger.info("processSendEmailDeletions started with id: {}", onboardingId);
+  private void processSendEmailDeletions(TaskOrchestrationContext ctx, Onboarding onboarding)
+      throws JsonProcessingException {
+    logger.info("processSendEmailDeletions started with id: {}", onboarding.getId());
+    String entityFilter = objectMapper.writeValueAsString(
+        EntityFilter.builder().value(onboarding.getId()).tenantId(onboarding.getTenantId()).build());
 
     ctx.callActivity(
                     SEND_MAIL_DELETE_ACTIVITY,
-                    onboardingId,
+                    entityFilter,
                     optionsRetry,
                     String.class)
             .await();

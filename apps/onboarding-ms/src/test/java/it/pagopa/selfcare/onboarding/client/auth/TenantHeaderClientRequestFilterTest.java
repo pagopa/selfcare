@@ -15,12 +15,16 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class TenantHeaderClientRequestFilterTest {
+
+  private static final Function<String, Optional<String>> NO_TENANT_TOKENS = tenant -> Optional.empty();
 
   private AuthenticationPropagationHeadersFactory headersFactory;
   private Instance<JsonWebToken> tokenInstance;
@@ -46,7 +50,7 @@ class TenantHeaderClientRequestFilterTest {
     when(token.getRawToken()).thenReturn("session-jwt");
     TenantHeaderClientRequestFilter filter =
         new TenantHeaderClientRequestFilter(
-            headersFactory, tokenInstance, Optional.of(technicalJwt("AR")), "function-key");
+            headersFactory, tokenInstance, Optional.of(technicalJwt("AR")), "function-key", NO_TENANT_TOKENS);
     MultivaluedMap<String, Object> outgoing = new MultivaluedHashMap<>();
 
     // when
@@ -65,7 +69,7 @@ class TenantHeaderClientRequestFilterTest {
     String technicalToken = technicalJwt("AR");
     TenantHeaderClientRequestFilter filter =
         new TenantHeaderClientRequestFilter(
-            headersFactory, tokenInstance, Optional.of(technicalToken), "function-key");
+            headersFactory, tokenInstance, Optional.of(technicalToken), "function-key", NO_TENANT_TOKENS);
     MultivaluedMap<String, Object> outgoing = new MultivaluedHashMap<>();
 
     // when
@@ -82,7 +86,7 @@ class TenantHeaderClientRequestFilterTest {
     when(tokenInstance.isResolvable()).thenReturn(false);
     TenantHeaderClientRequestFilter filter =
         new TenantHeaderClientRequestFilter(
-            headersFactory, tokenInstance, Optional.empty(), "function-key");
+            headersFactory, tokenInstance, Optional.empty(), "function-key", NO_TENANT_TOKENS);
 
     // when
     IllegalStateException exception =
@@ -92,6 +96,42 @@ class TenantHeaderClientRequestFilterTest {
 
     // then
     assertEquals("No bearer token available for onboarding-functions", exception.getMessage());
+  }
+
+  @Test
+  void usesTheTechnicalTokenOfTheTenantWithoutHttpSecurityContext() {
+    // given
+    when(tokenInstance.isResolvable()).thenReturn(false);
+    String arToken = technicalJwt("AR");
+    Map<String, String> tenantTokens = Map.of("AR", arToken, "PNPG", technicalJwt("PNPG"));
+    TenantHeaderClientRequestFilter filter =
+        new TenantHeaderClientRequestFilter(
+            headersFactory, tokenInstance, Optional.of("global-token"), "function-key",
+            tenant -> Optional.ofNullable(tenantTokens.get(tenant)));
+    MultivaluedMap<String, Object> outgoing = new MultivaluedHashMap<>();
+
+    // when
+    filter.filter(requestContext(outgoing));
+
+    // then
+    assertEquals(List.of("Bearer " + arToken), outgoing.get("Authorization"));
+  }
+
+  @Test
+  void fallsBackToTheGlobalTechnicalTokenWhenTheTenantHasNone() {
+    // given
+    when(tokenInstance.isResolvable()).thenReturn(false);
+    TenantHeaderClientRequestFilter filter =
+        new TenantHeaderClientRequestFilter(
+            headersFactory, tokenInstance, Optional.of("global-token"), "function-key",
+            tenant -> Optional.of(" "));
+    MultivaluedMap<String, Object> outgoing = new MultivaluedHashMap<>();
+
+    // when
+    filter.filter(requestContext(outgoing));
+
+    // then
+    assertEquals(List.of("Bearer global-token"), outgoing.get("Authorization"));
   }
 
   private static ClientRequestContext requestContext(MultivaluedMap<String, Object> outgoing) {

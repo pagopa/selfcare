@@ -15,7 +15,8 @@ Auth now issues short-lived service tokens through `POST /token/service` (PR #11
 - Listener on port 8082 with `external=false`, reachable only from inside the Auth Container Apps
   Environment (CAE). No caller authentication.
 - M2M proxy (`selc-<env>-auth-m2m-proxy-ca`), a Container App in the same CAE that forwards only
-  `POST /token/service` to port 8082. Its ingress is restricted to the Functions subnet.
+  `POST /token/service` to port 8082. Its ingress is restricted to the Functions subnet, plus the
+  subnets in `additional_function_subnet_names` (e.g. PNPG allows the AR Function, which also serves PNPG).
 - Token claims: `iss=PAGOPA`, `token_use=service`, `client_id=selfcare-m2m`, `tenant_id`, `aud`
   (per tenant when `SESSION_TOKEN_TENANT_AUDIENCE_ENABLED=true`), `uid` = the IAM user configured
   per tenant (`TENANT_<TENANT>_M2M_IAM_UID`), TTL 300 s.

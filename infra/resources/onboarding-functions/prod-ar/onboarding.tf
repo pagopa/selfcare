@@ -42,6 +42,7 @@ locals {
       "JAVA_OPTS"                                       = "-XX:-UseBASE64Intrinsics"
       "USER_REGISTRY_URL"                               = "https://api.pdv.pagopa.it/user-registry/v1"
       "MONGODB_CONNECTION_URI"                          = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/mongodb-connection-string/)"
+      "MONGODB_CONNECTION_STRING_AR"                    = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/mongodb-connection-string/)"
       "USER_REGISTRY_API_KEY"                           = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/user-registry-api-key/)"
       "BLOB_STORAGE_ACCOUNT_NAME_PRODUCT"               = data.azurerm_storage_account.product_storage.name
       "BLOB_STORAGE_MANAGED_IDENTITY_CLIENT_ID_PRODUCT" = data.azurerm_user_assigned_identity.product_storage_blob_identity.client_id
@@ -50,10 +51,15 @@ locals {
       # managed identity referenced by TENANT_REGISTRY_JSON storages.contracts
       "BLOB_STORAGE_MANAGED_IDENTITY_CLIENT_ID_CONTRACT_AR" = data.azurerm_user_assigned_identity.documents_storage_blob_identity.client_id
 
-      # tenant registry consumed by selfcare-sdk-tenant (SELC-9668): JWT key/audience and contracts storage
+      # tenant registry consumed by selfcare-sdk-tenant (SELC-9668): Mongo, JWT key/audience and contracts storage
       "TENANT_REGISTRY_JSON" = jsonencode({
         for tenant_id, tenant in module.local.config.tenant_registry :
         tenant_id => {
+          mongo = {
+            account                = "cosmos-${lower(tenant_id)}"
+            database               = "selcOnboarding"
+            connectionStringEnvVar = "MONGODB_CONNECTION_STRING_${tenant_id}"
+          }
           jwt = {
             publicKeyEnvVar = "JWT_PUBLIC_KEY_${tenant_id}"
             session = {
@@ -129,30 +135,31 @@ locals {
       "STANDARD_NOTIFICATION_RELATED_DOCUMENTS_ENABLED"    = "true"
       "MINUTES_THRESHOLD_FOR_UPDATE_NOTIFICATION"          = "5"
       "BYPASS_CHECK_ORGANIZATION"                          = "false"
-      "PROD_FD_URL"                                        = "https://portale.fideiussionidigitali.it"
-      "FD_TOKEN_GRANT_TYPE"                                = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/prod-fd-grant-type/)"
-      "FD_TOKEN_CLIENT_ID"                                 = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/prod-fd-client-id/)"
-      "FD_TOKEN_CLIENT_SECRET"                             = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/prod-fd-client-secret/)"
-      "PAGOPA_SIGNATURE_SOURCE"                            = "namirial"
-      "ARUBA_SIGN_SERVICE_IDENTITY_TYPE_OTP_AUTH"          = "faPagoPa"
-      "ARUBA_SIGN_SERVICE_IDENTITY_OTP_PWD"                = "dsign"
-      "ARUBA_SIGN_SERVICE_IDENTITY_USER"                   = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/aruba-sign-service-user/)"
-      "ARUBA_SIGN_SERVICE_IDENTITY_DELEGATED_USER"         = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/aruba-sign-service-delegated-user/)"
-      "ARUBA_SIGN_SERVICE_IDENTITY_DELEGATED_PASSWORD"     = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/aruba-sign-service-delegated-psw/)"
-      "ARUBA_SIGN_SERVICE_IDENTITY_DELEGATED_DOMAIN"       = "faPagoPa"
-      "ARUBA_SIGN_SERVICE_BASE_URL"                        = "https://asbr-pagopa.arubapec.it/ArubaSignService/ArubaSignService"
-      "ARUBA_SIGN_SERVICE_REQUEST_TIMEOUT_MS"              = "60000"
-      "ARUBA_SIGN_SERVICE_CONNECT_TIMEOUT_MS"              = "60000"
-      "NAMIRIAL_BASE_URL"                                  = "https://selc-p-namirial-sws-ca.lemonpond-bb0b750e.westeurope.azurecontainerapps.io"
-      "NAMIRIAL_SIGN_SERVICE_IDENTITY_USER"                = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/namirial-sign-service-user/)"
-      "NAMIRIAL_SIGN_SERVICE_IDENTITY_PASSWORD"            = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/namirial-sign-service-psw/)"
-      "EMAIL_SERVICE_AVAILABLE"                            = "true"
+      # TEMPORARY SELC-9929: remove when institution-ms supports multiple institution types per product.
+      "SKIP_PERSIST_ON_EXISTING_RTP_ONBOARDING"        = "false"
+      "PROD_FD_URL"                                    = "https://portale.fideiussionidigitali.it"
+      "FD_TOKEN_GRANT_TYPE"                            = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/prod-fd-grant-type/)"
+      "FD_TOKEN_CLIENT_ID"                             = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/prod-fd-client-id/)"
+      "FD_TOKEN_CLIENT_SECRET"                         = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/prod-fd-client-secret/)"
+      "PAGOPA_SIGNATURE_SOURCE"                        = "namirial"
+      "ARUBA_SIGN_SERVICE_IDENTITY_TYPE_OTP_AUTH"      = "faPagoPa"
+      "ARUBA_SIGN_SERVICE_IDENTITY_OTP_PWD"            = "dsign"
+      "ARUBA_SIGN_SERVICE_IDENTITY_USER"               = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/aruba-sign-service-user/)"
+      "ARUBA_SIGN_SERVICE_IDENTITY_DELEGATED_USER"     = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/aruba-sign-service-delegated-user/)"
+      "ARUBA_SIGN_SERVICE_IDENTITY_DELEGATED_PASSWORD" = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/aruba-sign-service-delegated-psw/)"
+      "ARUBA_SIGN_SERVICE_IDENTITY_DELEGATED_DOMAIN"   = "faPagoPa"
+      "ARUBA_SIGN_SERVICE_BASE_URL"                    = "https://asbr-pagopa.arubapec.it/ArubaSignService/ArubaSignService"
+      "ARUBA_SIGN_SERVICE_REQUEST_TIMEOUT_MS"          = "60000"
+      "ARUBA_SIGN_SERVICE_CONNECT_TIMEOUT_MS"          = "60000"
+      "NAMIRIAL_BASE_URL"                              = "https://selc-p-namirial-sws-ca.lemonpond-bb0b750e.westeurope.azurecontainerapps.io"
+      "NAMIRIAL_SIGN_SERVICE_IDENTITY_USER"            = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/namirial-sign-service-user/)"
+      "NAMIRIAL_SIGN_SERVICE_IDENTITY_PASSWORD"        = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/namirial-sign-service-psw/)"
+      "EMAIL_SERVICE_AVAILABLE"                        = "true"
       # service tokens issued by Auth through the M2M proxy of the tenant
       "M2M_TOKEN_ENDPOINT"       = data.terraform_remote_state.auth.outputs.m2m_proxy_endpoint
       "M2M_ALLOW_INSECURE_HTTP"  = "true"
       "JWT_PUBLIC_KEY_AR"        = "@Microsoft.KeyVault(SecretUri=https://selc-p-kv.vault.azure.net/secrets/jwt-public-key/)"
       "WEBHOOK_BASE_PATH"        = "https://selc-p-webhook-ms-ca.lemonpond-bb0b750e.westeurope.azurecontainerapps.io"
-      "JWT_DEFAULT_TENANT"       = "AR"
       "TENANT_SUPPORTED_TENANTS" = "AR"
     }
   }

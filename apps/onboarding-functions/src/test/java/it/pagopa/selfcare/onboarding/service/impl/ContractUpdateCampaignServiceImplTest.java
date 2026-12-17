@@ -12,6 +12,7 @@ import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import it.pagopa.selfcare.onboarding.config.MailTemplatePathConfig;
 import it.pagopa.selfcare.onboarding.config.MailTemplatePlaceholdersConfig;
+import it.pagopa.selfcare.onboarding.context.TenantContext;
 import it.pagopa.selfcare.onboarding.dto.ContractUpdateCampaignRequest;
 import it.pagopa.selfcare.onboarding.dto.ContractUpdateCampaignResponse;
 import it.pagopa.selfcare.onboarding.dto.NotificationMailRequest;
@@ -26,6 +27,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 import org.bson.Document;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.openapi.quarkus.core_json.api.InstitutionApi;
@@ -54,6 +57,18 @@ class ContractUpdateCampaignServiceImplTest {
     @RestClient
     @InjectMock
     InstitutionApi institutionApi;
+
+    private TenantContext.Scope tenantScope;
+
+    @BeforeEach
+    void openTenantContext() {
+        tenantScope = TenantContext.open("AR");
+    }
+
+    @AfterEach
+    void closeTenantContext() {
+        tenantScope.close();
+    }
 
     @Test
     void send_shouldSendPecAndFlagAdhesion() {
