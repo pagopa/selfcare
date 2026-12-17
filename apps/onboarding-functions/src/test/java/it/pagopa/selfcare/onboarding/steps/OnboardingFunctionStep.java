@@ -44,6 +44,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -367,6 +368,42 @@ public class OnboardingFunctionStep extends CucumberQuarkusTest {
                                 Filters.eq("status", "ACTIVE")))))
                 .first();
         assertNotNull(institution, "Active product onboarding not found for institution " + institutionId);
+    }
+
+    @Given("the institution {string} has an active {string} onboarding for product {string} with token {string}")
+    public void seedActiveInstitutionOnboarding(String institutionId, String institutionType, String productId, String tokenId) {
+        loadOnboarding(tokenId);
+        Document institutionOnboarding = new Document("productId", productId)
+                .append("tokenId", tokenId)
+                .append("status", "ACTIVE")
+                .append("institutionType", institutionType)
+                .append("createdAt", "2025-05-13T12:37:49.054Z");
+        Bson institutionFilter = Filters.and(Filters.eq("_id", institutionId), Filters.eq("tenantId", INTEGRATION_TEST_TENANT));
+        institutionCollection().updateOne(institutionFilter, Updates.pull("onboarding", new Document("tokenId", tokenId)));
+        long matched = institutionCollection()
+                .updateOne(institutionFilter, Updates.push("onboarding", institutionOnboarding))
+                .getMatchedCount();
+        assertEquals(1, matched, "Institution not found: " + institutionId);
+    }
+
+    @Then("the institution {string} has active onboardings for product {string} with institution types {string}")
+    public void verifyInstitutionOnboardingTypes(String institutionId, String productId, String institutionTypes) {
+        Document institution = institutionCollection()
+                .find(Filters.and(Filters.eq("_id", institutionId), Filters.eq("tenantId", INTEGRATION_TEST_TENANT)))
+                .first();
+        assertNotNull(institution, "Institution not found: " + institutionId);
+        List<String> activeTypes = institution.getList("onboarding", Document.class, List.of()).stream()
+                .filter(current -> productId.equals(current.getString("productId")))
+                .filter(current -> "ACTIVE".equals(current.getString("status")))
+                .map(current -> current.getString("institutionType"))
+                .sorted()
+                .toList();
+        assertEquals(Arrays.stream(institutionTypes.split(",")).map(String::trim).sorted().toList(), activeTypes,
+                "Unexpected active onboardings for product " + productId);
+    }
+
+    private MongoCollection<Document> institutionCollection() {
+        return IntegrationFunctionProfile.getInstitutionDatabase(mongoConnection()).getCollection("Institution");
     }
 
     @Then("the aggregate user is active for the product")

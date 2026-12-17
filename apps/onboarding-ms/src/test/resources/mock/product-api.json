@@ -156,6 +156,32 @@
   {
     "httpRequest": {
       "method": "GET",
+      "path": "/product/prod-pagopa",
+      "headers": {
+        "X-Tenant-Id": [
+          "AR"
+        ],
+        "Authorization": [
+          "Bearer .+"
+        ]
+      }
+    },
+    "httpResponse": {
+      "statusCode": 200,
+      "headers": {
+        "X-Product-Mock": [
+          "matched"
+        ],
+        "Content-Type": [
+          "application/json"
+        ]
+      },
+      "body": "{\"productId\":\"prod-pagopa\",\"title\":\"PagoPA\",\"status\":\"ACTIVE\",\"tenantId\":\"AR\",\"roleMappings\":[],\"contracts\":[]}"
+    }
+  },
+  {
+    "httpRequest": {
+      "method": "GET",
       "path": "/product/prod-pagopa/valid",
       "headers": {
         "X-Tenant-Id": [
