@@ -1,7 +1,11 @@
 package it.pagopa.selfcare.document.config;
 
 import eu.europa.esig.dss.alert.LogOnStatusAlert;
-import eu.europa.esig.dss.service.http.commons.CommonsDataLoader;
+import eu.europa.esig.dss.model.job.InfoRecord;
+import eu.europa.esig.dss.model.tsl.LOTLInfo;
+import eu.europa.esig.dss.model.tsl.TLInfo;
+import eu.europa.esig.dss.model.tsl.TLParsingInfoRecord;
+import eu.europa.esig.dss.model.tsl.TLValidationJobSummary;
 import eu.europa.esig.dss.service.http.commons.FileCacheDataLoader;
 import eu.europa.esig.dss.spi.client.http.DSSCacheFileLoader;
 import eu.europa.esig.dss.spi.client.http.DSSFileLoader;
@@ -41,6 +45,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.concurrent.Executors;
@@ -75,11 +80,57 @@ public class TrustedListsCertificateSourceConfig {
                         .onItem().invoke(TLValidationJob::onlineRefresh)
                         .runSubscriptionOn(Executors.newSingleThreadExecutor())
                         .subscribe().with(
-                            result -> log.info("TrustedListsCertificateSource online refresh success!!"),
+                            result -> {
+                                log.info("TrustedListsCertificateSource online refresh success!!");
+                                logTrustedListsSummary(result.getSummary());
+                            },
                             failure -> log.error("Error on TrustedListsCertificateSource online refresh, message:{}", failure.getMessage())
                         );
 
         return trustedListsCertificateSource;
+    }
+
+    /* Logs the outcome of each trusted list, since DSS errors do not identify the failing TL */
+    static int logTrustedListsSummary(TLValidationJobSummary summary) {
+        try {
+            List<TLInfo> tlInfos = new ArrayList<>();
+            for (LOTLInfo lotlInfo : summary.getLOTLInfos()) {
+                tlInfos.add(lotlInfo);
+                tlInfos.addAll(lotlInfo.getTLInfos());
+            }
+            tlInfos.addAll(summary.getOtherTLInfos());
+
+            int failed = 0;
+            int certificates = 0;
+            for (TLInfo tlInfo : tlInfos) {
+                TLParsingInfoRecord parsing = tlInfo.getParsingCacheInfo();
+                String territory = parsing != null && parsing.getTerritory() != null ? parsing.getTerritory() : "N/A";
+                if (parsing != null && parsing.isResultExist()) {
+                    certificates += parsing.getCertNumber();
+                }
+                String error = getErrorMessage(tlInfo);
+                if (error != null) {
+                    failed++;
+                    log.warn("Trusted list sync failed, territory: {}, url: {}, error: {}", territory, tlInfo.getUrl(), error);
+                }
+            }
+            log.info("Trusted lists sync summary: total: {}, ok: {}, failed: {}, certificates: {}",
+                    tlInfos.size(), tlInfos.size() - failed, failed, certificates);
+            return failed;
+        } catch (Exception e) {
+            log.warn("Unable to log trusted lists sync summary, message: {}", e.getMessage());
+            return -1;
+        }
+    }
+
+    private static String getErrorMessage(TLInfo tlInfo) {
+        InfoRecord[] records = {tlInfo.getDownloadCacheInfo(), tlInfo.getParsingCacheInfo(), tlInfo.getValidationCacheInfo()};
+        for (InfoRecord infoRecord : records) {
+            if (infoRecord != null && infoRecord.isError()) {
+                return infoRecord.getExceptionMessage() != null ? infoRecord.getExceptionMessage() : infoRecord.getStatusName();
+            }
+        }
+        return null;
     }
 
     /* It is used for unit test, it does not perform onlineRefresh */
@@ -144,7 +195,7 @@ public class TrustedListsCertificateSourceConfig {
     private DSSFileLoader onlineLoader() {
         FileCacheDataLoader onlineFileLoader = new FileCacheDataLoader();
         onlineFileLoader.setCacheExpirationTime(0);
-        onlineFileLoader.setDataLoader(new CommonsDataLoader());
+        onlineFileLoader.setDataLoader(new UncompressedDataLoader());
         onlineFileLoader.setFileCacheDirectory(tlCacheDirectory());
         return onlineFileLoader;
     }
