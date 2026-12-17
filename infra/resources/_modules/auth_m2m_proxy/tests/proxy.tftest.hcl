@@ -134,3 +134,16 @@ run "reject_public_environment" {
 
   expect_failures = [azurerm_container_app.proxy]
 }
+
+run "omit_workload_profile_in_consumption_only_environment" {
+  command = plan
+
+  variables {
+    workload_profile_name = null
+  }
+
+  assert {
+    condition     = azurerm_container_app.proxy.workload_profile_name == null
+    error_message = "Consumption-only environments must not receive a workload profile name."
+  }
+}

@@ -122,7 +122,6 @@ class PdfMapperDataTest {
         // Given
         InstitutionPdfData institution = InstitutionPdfData.builder()
                 .description("Test Institution")
-                .address("Via Roma 1")
                 .digitalAddress("test@pec.it")
                 .institutionType(InstitutionType.PA)
                 .build();
@@ -147,6 +146,7 @@ class PdfMapperDataTest {
         Map<String, Object> result = PdfMapperData.setUpCommonData(request);
 
         // Then
+        assertEquals("_______________", result.get("address"));
         assertEquals("_______________", result.get("institutionTaxCode"));
         assertEquals("", result.get("zipCode"));
         assertEquals("__", result.get("institutionCity"));

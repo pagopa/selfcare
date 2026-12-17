@@ -4,7 +4,11 @@ import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.security.TestSecurity;
 import io.smallrye.mutiny.Uni;
+import it.pagopa.selfcare.azurestorage.error.SelfcareAzureStorageException;
+import it.pagopa.selfcare.azurestorage.error.SelfcareAzureStorageNotFoundException;
+import it.pagopa.selfcare.document.exception.InternalException;
 import it.pagopa.selfcare.document.exception.InvalidRequestException;
+import it.pagopa.selfcare.document.exception.ResourceNotFoundException;
 import it.pagopa.selfcare.document.exception.UpdateNotAllowedException;
 import it.pagopa.selfcare.document.model.FormItem;
 import it.pagopa.selfcare.document.model.dto.request.*;
@@ -15,6 +19,9 @@ import it.pagopa.selfcare.onboarding.common.PartyRole;
 import jakarta.ws.rs.core.MediaType;
 import org.jboss.resteasy.reactive.RestResponse;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mockito;
 
 import java.io.File;
@@ -23,6 +30,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.util.Collections;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.equalTo;
@@ -66,18 +74,28 @@ class DocumentContentControllerTest {
                 .statusCode(200);
     }
 
-    @Test
-    void getContractSigned_shouldReturnInternalServerError_whenServiceFails() {
-        // given
+    @ParameterizedTest
+    @MethodSource("signedContractFailures")
+    void getContractSigned_shouldReturnAppropriateError(RuntimeException failure, int status, String detail) {
         when(documentContentService.retrieveSignedFile(DOCUMENT_ID, false))
-                .thenReturn(Uni.createFrom().failure(new RuntimeException("Storage error")));
+                .thenReturn(Uni.createFrom().failure(failure));
 
-        // when / then
         given()
                 .when()
                 .get(BASE_PATH + DOCUMENT_ID + "/contract-signed")
                 .then()
-                .statusCode(500);
+                .statusCode(status)
+                .contentType("application/problem+json")
+                .body("status", equalTo(status))
+                .body("detail", equalTo(detail));
+    }
+
+    static Stream<Arguments> signedContractFailures() {
+        return Stream.of(
+                Arguments.of(new ResourceNotFoundException("Signed contract not found"), 404, "Signed contract not found"),
+                Arguments.of(new SelfcareAzureStorageNotFoundException("Blob not found", "0000", null), 404, "Blob not found"),
+                Arguments.of(new InternalException("Stored signed contract cannot be processed"), 500, "Stored signed contract cannot be processed"),
+                Arguments.of(new SelfcareAzureStorageException("Storage error", "500"), 500, "Something has gone wrong in the server"));
     }
 
     @Test

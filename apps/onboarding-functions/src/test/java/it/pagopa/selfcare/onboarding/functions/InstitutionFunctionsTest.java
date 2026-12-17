@@ -5,6 +5,7 @@ import static it.pagopa.selfcare.onboarding.functions.utils.ActivityName.DELETE_
 import static it.pagopa.selfcare.onboarding.functions.utils.ActivityName.DELETE_USER_ONBOARDING_ACTIVITY_NAME;
 import static it.pagopa.selfcare.onboarding.functions.utils.ActivityName.GET_CONTRACT_UPDATE_ONBOARDING_IDS_ACTIVITY;
 import static it.pagopa.selfcare.onboarding.functions.utils.ActivityName.REJECT_PENDING_CONTRACT_UPDATES_ACTIVITY;
+import static it.pagopa.selfcare.onboarding.functions.utils.ActivityName.SEND_MAIL_DELETE_ACTIVITY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -65,7 +66,7 @@ public class InstitutionFunctionsTest {
 
   @BeforeEach
   void allowAuthenticatedRequests() {
-    when(httpJwtValidator.authenticate(any(), any()))
+    when(httpJwtValidator.authenticate(any(), any(), org.mockito.ArgumentMatchers.anyString()))
         .thenReturn(
             HttpAuthorization.authorized(
                 new CallerIdentity("requester-id", "SPID", null, null, null, null, null)));
@@ -85,7 +86,7 @@ public class InstitutionFunctionsTest {
   void deleteInstitutionAndUser_validRequest_returnsAccepted() {
     // given
     final HttpRequestMessage<Optional<String>> req = mock(HttpRequestMessage.class);
-    doReturn(Map.of("x-selfcare-uid", "requester-id")).when(req).getHeaders();
+    doReturn(Map.of("x-selfcare-uid", "requester-id", "x-tenant-id", "pnpg")).when(req).getHeaders();
 
     final Map<String, String> queryParams = new HashMap<>();
     final String onboardingId = "onboardingId";
@@ -107,7 +108,7 @@ public class InstitutionFunctionsTest {
     doReturn(client).when(durableContext).getClient();
     doReturn(instanceId)
       .when(client)
-      .scheduleNewOrchestrationInstance("DeleteInstitutionAndUserOnboarding", onboardingId);
+      .scheduleNewOrchestrationInstance(eq("DeleteInstitutionAndUserOnboarding"), any(Object.class));
     when(durableContext.createCheckStatusResponse(any(), any()))
       .thenReturn(
         new HttpResponseMessageMock.HttpResponseMessageBuilderMock()
@@ -121,6 +122,28 @@ public class InstitutionFunctionsTest {
     // then
     verify(client).close();
     assertEquals(HttpStatus.ACCEPTED.value(), responseMessage.getStatusCode());
+    verify(client)
+      .scheduleNewOrchestrationInstance(
+        "DeleteInstitutionAndUserOnboarding",
+        "{\"onboardingId\":\"onboardingId\",\"tenantId\":\"PNPG\"}");
+  }
+
+  @Test
+  void deleteInstitutionAndUser_missingTenant_returnsBadRequest() {
+    final HttpRequestMessage<Optional<String>> req = mock(HttpRequestMessage.class);
+    doReturn(Map.of("x-selfcare-uid", "requester-id")).when(req).getHeaders();
+    doReturn(Map.of("onboardingId", "onboardingId")).when(req).getQueryParameters();
+    doAnswer((Answer<HttpResponseMessage.Builder>) invocation -> {
+      HttpStatus status = (HttpStatus) invocation.getArguments()[0];
+      return new HttpResponseMessageMock.HttpResponseMessageBuilderMock().status(status);
+    }).when(req).createResponseBuilder(any(HttpStatus.class));
+    final DurableClientContext durableContext = mock(DurableClientContext.class);
+
+    HttpResponseMessage responseMessage =
+      function.deleteInstitutionAndUserTrigger(req, durableContext, executionContext);
+
+    assertEquals(HttpStatus.BAD_REQUEST.value(), responseMessage.getStatusCode());
+    verifyNoInteractions(durableContext);
   }
 
   @Test
@@ -176,7 +199,7 @@ public class InstitutionFunctionsTest {
     final String onboardingId = "onboardingId";
     final String productId = "productId";
     TaskOrchestrationContext orchestrationContext = mock(TaskOrchestrationContext.class);
-    when(orchestrationContext.getInput(String.class)).thenReturn(onboardingId);
+    when(orchestrationContext.getInput(String.class)).thenReturn(orchestrationInput(onboardingId, "PNPG"));
 
     Task task = mock(Task.class);
     when(orchestrationContext.callActivity(any(), any(), any(), any())).thenReturn(task);
@@ -192,7 +215,11 @@ public class InstitutionFunctionsTest {
     User user = new User();
     user.setId("userId");
     onboarding.setUsers(List.of(user));
-    when(onboardingService.getOnboarding(onboardingId)).thenReturn(Optional.of(onboarding));
+    List<String> readTenants = new ArrayList<>();
+    when(onboardingService.getOnboarding(onboardingId)).thenAnswer(invocation -> {
+      readTenants.add(TenantContext.currentTenant());
+      return Optional.of(onboarding);
+    });
     mockContractUpdateIds(orchestrationContext, "[]");
 
     // when
@@ -209,12 +236,64 @@ public class InstitutionFunctionsTest {
     verify(orchestrationContext)
         .callActivity(eq(DELETE_USER_ONBOARDING_ACTIVITY_NAME), userPayload.capture(), any(), any());
     assertTrue(userPayload.getValue().toString().contains("\"tenantId\":\"PNPG\""));
+    verify(orchestrationContext)
+        .callActivity(
+            eq(SEND_MAIL_DELETE_ACTIVITY),
+            eq("{\"value\":\"onboardingId\",\"tenantId\":\"PNPG\"}"),
+            any(),
+            any());
+    assertEquals(List.of("PNPG"), readTenants);
+    assertNull(TenantContext.currentTenant());
+  }
+
+  @Test
+  void deleteInstitutionAndUser_onboardingWithoutTenant_usesInputTenant() throws JsonProcessingException {
+    TaskOrchestrationContext orchestrationContext = mock(TaskOrchestrationContext.class);
+    when(orchestrationContext.getInput(String.class)).thenReturn(orchestrationInput("onboardingId", "AR"));
+    Task task = mock(Task.class);
+    when(orchestrationContext.callActivity(any(), any(), any(), any())).thenReturn(task);
+    when(onboardingService.getOnboarding("onboardingId")).thenReturn(Optional.of(onboarding(null)));
+    mockContractUpdateIds(orchestrationContext, "[]");
+
+    function.deleteInstitutionAndUserOnboarding(orchestrationContext, executionContext);
+
+    ArgumentCaptor<Object> userPayload = ArgumentCaptor.forClass(Object.class);
+    verify(orchestrationContext)
+        .callActivity(eq(DELETE_USER_ONBOARDING_ACTIVITY_NAME), userPayload.capture(), any(), any());
+    assertTrue(userPayload.getValue().toString().contains("\"tenantId\":\"AR\""));
+  }
+
+  @Test
+  void deleteInstitutionAndUser_conflictingTenant_doesNotDelete() {
+    TaskOrchestrationContext orchestrationContext = mock(TaskOrchestrationContext.class);
+    when(orchestrationContext.getInput(String.class)).thenReturn(orchestrationInput("onboardingId", "AR"));
+    when(onboardingService.getOnboarding("onboardingId")).thenReturn(Optional.of(onboarding("PNPG")));
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> function.deleteInstitutionAndUserOnboarding(orchestrationContext, executionContext));
+    verify(orchestrationContext, never()).callActivity(any(), any(), any(), any());
+  }
+
+  private static String orchestrationInput(String onboardingId, String tenantId) {
+    return "{\"onboardingId\":\"" + onboardingId + "\",\"tenantId\":\"" + tenantId + "\"}";
+  }
+
+  private static Onboarding onboarding(String tenantId) {
+    Onboarding onboarding = new Onboarding();
+    onboarding.setId("onboardingId");
+    Institution institution = new Institution();
+    institution.setId("institutionId");
+    onboarding.setInstitution(institution);
+    onboarding.setProductId("productId");
+    onboarding.setTenantId(tenantId);
+    return onboarding;
   }
 
   @Test
   void deleteInstitutionAndUser_deletesContractUpdatesTokens() throws JsonProcessingException {
     TaskOrchestrationContext orchestrationContext = mock(TaskOrchestrationContext.class);
-    when(orchestrationContext.getInput(String.class)).thenReturn("onboardingId");
+    when(orchestrationContext.getInput(String.class)).thenReturn(orchestrationInput("onboardingId", "AR"));
     Task task = mock(Task.class);
     when(orchestrationContext.callActivity(any(), any(), any(), any())).thenReturn(task);
     Onboarding onboarding = new Onboarding();
@@ -268,7 +347,7 @@ public class InstitutionFunctionsTest {
     // given
     final String onboardingId = "onboardingId";
     TaskOrchestrationContext orchestrationContext = mock(TaskOrchestrationContext.class);
-    when(orchestrationContext.getInput(String.class)).thenReturn(onboardingId);
+    when(orchestrationContext.getInput(String.class)).thenReturn(orchestrationInput(onboardingId, "AR"));
 
     Task task = mock(Task.class);
     when(orchestrationContext.callActivity(any(), any(), any(), any())).thenReturn(task);

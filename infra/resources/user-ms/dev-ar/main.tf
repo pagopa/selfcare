@@ -92,7 +92,7 @@ locals {
         database               = module.cosmosdb.database_name
         connectionStringEnvVar = "MONGODB_CONNECTION_STRING_AR"
       }
-      jwt          = { publicKeyEnvVar = "JWT_PUBLIC_KEY_AR" }
+      jwt          = { publicKeyEnvVar = "JWT_PUBLIC_KEY_AR", session = { audience = module.local.config.tenant_registry["AR"].jwt_audience } }
       userRegistry = { apiKeyEnvVar = "USER_REGISTRY_API_KEY_AR" }
       storages = {
         products = {
@@ -107,10 +107,14 @@ locals {
     }
   }
   app_settings_user_ms = [
+    {
+      name  = "SERVICE_TOKEN_ENFORCE"
+      value = "true"
+    },
     { name = "TENANT_SUPPORTED_TENANTS", value = local.tenant_id },
     { name = "TENANT_ENFORCEMENT_ENABLED", value = "true" },
     { name = "TENANT_REGISTRY_JSON", value = jsonencode(local.tenant_registry) },
-    { name = "SELFCARE_TENANT_STRICT_DATA_ISOLATION", value = tostring(module.local.config.strict_tenant_data_isolation) },
+    { name = "SELFCARE_TENANT_STRICT_DATA_ISOLATION", value = "true" }, # selcUser.userInstitutions fully tagged; independent of the shared flag
     {
       name  = "JAVA_TOOL_OPTIONS"
       value = "-javaagent:applicationinsights-agent.jar -XX:-UseBASE64Intrinsics",
@@ -205,31 +209,31 @@ locals {
     },
     {
       name  = "TENANT_AR_ACTIVATE_TEMPLATE_ID"
-      value = "selfcare_user_activated"
+      value = "selfcare_user-activated_v1"
     },
     {
       name  = "TENANT_AR_DELETE_TEMPLATE_ID"
-      value = "selfcare_user_deleted"
+      value = "selfcare_user-deleted_v1"
     },
     {
       name  = "TENANT_AR_SUSPEND_TEMPLATE_ID"
-      value = "selfcare_user_suspended"
+      value = "selfcare_user-suspended_v1"
     },
     {
       name  = "TENANT_AR_REQUEST_TEMPLATE_ID"
-      value = "selfcare_user_request"
+      value = "selfcare_user-request_v1"
     },
     {
       name  = "TENANT_AR_CONVENTION_TEMPLATE_ID"
-      value = "selfcare_convention_request"
+      value = "selfcare_convention-request_v1"
     },
     {
       name  = "TENANT_AR_CREATE_MULTI_ROLE_TEMPLATE_ID"
-      value = "selfcare_user_added_multi_role"
+      value = "selfcare_user-added-multi-role_v1"
     },
     {
       name  = "TENANT_AR_CREATE_SINGLE_ROLE_TEMPLATE_ID"
-      value = "selfcare_user_added_single_role"
+      value = "selfcare_user-added-single-role_v1"
     },
     {
       name  = "ONE_MAIL_URL"

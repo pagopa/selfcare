@@ -76,10 +76,21 @@ public class DelegationConnectorImpl implements DelegationConnector {
         return !repository.find(query, DelegationEntity.class).isEmpty();
     }
 
+    @Override
+    public boolean checkIfActiveExistsToAnotherInstitution(Delegation delegation) {
+        Query query = Query.query(Criteria.where(DelegationEntity.Fields.from.name()).is(delegation.getFrom())
+                .and(DelegationEntity.Fields.to.name()).ne(delegation.getTo())
+                .and(DelegationEntity.Fields.productId.name()).is(delegation.getProductId())
+                .and(DelegationEntity.Fields.type.name()).is(delegation.getType())
+                .and(DelegationEntity.Fields.status.name()).is(DelegationState.ACTIVE));
+        return mongoTemplate.exists(query, DelegationEntity.class);
+    }
+
     private List<Criteria> getCriterias(String from, String to, String productId, String search, String taxCode) {
         List<Criteria> criterias = new ArrayList<>();
 
         criterias.add(Criteria.where(DelegationEntity.Fields.status.name()).is(DelegationState.ACTIVE.name()));
+        criterias.add(Criteria.where(DelegationEntity.Fields.type.name()).in(DelegationType.VISIBLE_TYPES));
 
         if (Objects.nonNull(from)) {
             criterias.add(Criteria.where(DelegationEntity.Fields.from.name()).is(from));
@@ -202,13 +213,29 @@ public class DelegationConnectorImpl implements DelegationConnector {
     }
 
     @Override
-    public Delegation findAndActivate(String from, String to, String productId, Boolean isTest) {
-        Query query = Query.query(Criteria.where(DelegationEntity.Fields.from.name()).is(from).and(DelegationEntity.Fields.to.name()).is(to).and(DelegationEntity.Fields.productId.name()).is(productId));
+    public Set<String> findInstitutionIdsWithActiveDelegations(Collection<String> institutionIds) {
+        if (Objects.isNull(institutionIds) || institutionIds.isEmpty()) {
+            return Collections.emptySet();
+        }
+        Query query = Query.query(ownershipPolicy.and(Criteria.where(DelegationEntity.Fields.to.name()).in(institutionIds)
+                .and(DelegationEntity.Fields.status.name()).is(DelegationState.ACTIVE)
+                .and(DelegationEntity.Fields.type.name()).in(DelegationType.VISIBLE_TYPES)));
+        return new HashSet<>(mongoTemplate.findDistinct(query, DelegationEntity.Fields.to.name(), DelegationEntity.class, String.class));
+    }
+
+    @Override
+    public Delegation findAndActivate(Delegation delegation) {
+        Query query = Query.query(Criteria.where(DelegationEntity.Fields.from.name()).is(delegation.getFrom())
+                .and(DelegationEntity.Fields.to.name()).is(delegation.getTo())
+                .and(DelegationEntity.Fields.productId.name()).is(delegation.getProductId())
+                .and(DelegationEntity.Fields.type.name()).is(delegation.getType()));
         Update update = new Update();
         update.set(DelegationEntity.Fields.updatedAt.name(), OffsetDateTime.now());
         update.set(DelegationEntity.Fields.closedAt.name(), null);
         update.set(DelegationEntity.Fields.status.name(), DelegationState.ACTIVE);
-        if(Boolean.TRUE.equals(isTest)){
+        update.set(DelegationEntity.Fields.institutionFromName.name(), delegation.getInstitutionFromName());
+        update.set(DelegationEntity.Fields.institutionToName.name(), delegation.getInstitutionToName());
+        if(Boolean.TRUE.equals(delegation.getIsTest())){
             update.set(DelegationEntity.Fields.isTest.name(), true);
         }
         FindAndModifyOptions findAndModifyOptions = FindAndModifyOptions.options().upsert(false).returnNew(true);
@@ -218,14 +245,11 @@ public class DelegationConnectorImpl implements DelegationConnector {
     @Override
     public void updateDelegation(Institution institutionUpdate) {
 
-        // If institution own some delegations, we also update "to" reference
-        // isDelegation is true if institution own some delegations
-        if (institutionUpdate.isDelegation()) {
-            Update updateFrom = new Update();
-            Query queryFrom = Query.query(Criteria.where(DelegationEntity.Fields.to.name()).is(institutionUpdate.getId()));
-            updateFrom.set(DelegationEntity.Fields.institutionToName.name(), institutionUpdate.getDescription());
-            repository.updateMulti(queryFrom, updateFrom, DelegationEntity.class);
-        }
+        // The institution may be the delegate ("to") of some delegations: update also the "to" reference
+        Update updateFrom = new Update();
+        Query queryFrom = Query.query(Criteria.where(DelegationEntity.Fields.to.name()).is(institutionUpdate.getId()));
+        updateFrom.set(DelegationEntity.Fields.institutionToName.name(), institutionUpdate.getDescription());
+        repository.updateMulti(queryFrom, updateFrom, DelegationEntity.class);
 
         Update updateTo = new Update();
         Query queryTo = Query.query(Criteria.where(DelegationEntity.Fields.from.name()).is(institutionUpdate.getId()));
@@ -297,6 +321,7 @@ public class DelegationConnectorImpl implements DelegationConnector {
   @Override
   public List<DelegationCount> countDelegations(OffsetDateTime from, OffsetDateTime to, String productId) {
 
+    // No type filter: the count is used by the data lake, which also reads MEMBERSHIP and RECIPIENT delegations
     Criteria criteria = Criteria.where(DelegationEntity.Fields.createdAt.name())
       .gte(from)
       .lte(to);

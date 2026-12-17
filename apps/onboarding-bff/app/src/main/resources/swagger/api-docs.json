@@ -4648,6 +4648,11 @@
             "type" : "string",
             "description" : "Onboarding request expiring date",
             "format" : "date-time"
+          },
+          "expirationDays" : {
+            "type" : "integer",
+            "description" : "Days allowed to upload the signed contract, from product configuration",
+            "format" : "int32"
           }
         }
       },

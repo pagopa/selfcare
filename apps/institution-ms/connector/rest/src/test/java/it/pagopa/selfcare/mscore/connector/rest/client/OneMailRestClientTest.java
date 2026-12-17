@@ -97,7 +97,7 @@ class OneMailRestClientTest extends BaseFeignRestClientTest {
                 .from(new EmailAddress().email("noreply@test.it"))
                 .to(new EmailAddress().email("user@test.it"))
                 .templateContent(Map.of(
-                        "templateId", "selfcare_user_pt_delegation",
+                        "templateId", "selfcare_user-pt-delegation_v1",
                         "templateAttributes", Map.of("productName", "product")))
                 .build();
 
@@ -113,7 +113,7 @@ class OneMailRestClientTest extends BaseFeignRestClientTest {
                           "from": {"email": "noreply@test.it"},
                           "to": {"email": "user@test.it"},
                           "templateContent": {
-                            "templateId": "selfcare_user_pt_delegation",
+                            "templateId": "selfcare_user-pt-delegation_v1",
                             "templateAttributes": {"productName": "product"}
                           }
                         }

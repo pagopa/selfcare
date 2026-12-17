@@ -76,6 +76,19 @@ class RegistryResourceProviderTest {
     }
 
     @Test
+    void getRegistryTspUsesSelcAndSetsOriginFromTaxCode() {
+        Onboarding onboarding = createOnboarding(Origin.SELC);
+        onboarding.getInstitution().setInstitutionType(InstitutionType.TSP);
+        onboarding.getInstitution().setTaxCode("TSP-TAX-CODE");
+
+        RegistryManager<?> registryManager = registryResourceProvider.createAndRetrieveInstitution(onboarding, MANAGER_TAX_CODE);
+
+        assertTrue(registryManager instanceof RegistryManagerSELC);
+        assertEquals(Origin.SELC, onboarding.getInstitution().getOrigin());
+        assertEquals("TSP-TAX-CODE", onboarding.getInstitution().getOriginId());
+    }
+
+    @Test
     void getRegistryIPAGps() {
         Onboarding onboarding = createOnboarding(Origin.IPA);
         onboarding.getInstitution().setInstitutionType(InstitutionType.GSP);

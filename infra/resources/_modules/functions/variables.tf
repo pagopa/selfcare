@@ -88,6 +88,24 @@ variable "key_vault_id" {
   type = string
 }
 
+variable "additional_key_vault_ids" {
+  type        = map(string)
+  description = "Extra Key Vaults (map key => ID) the function system identity can read secrets from, e.g. one per tenant"
+  default     = {}
+}
+
+variable "storage_account_name" {
+  type        = string
+  description = "Override of the Function storage account name (3-24 lowercase alphanumeric); defaults to the functions name without dashes plus 'sa'"
+  default     = null
+}
+
+variable "function_key_secret_name" {
+  type        = string
+  description = "Name of the Key Vault secret that stores the function primary key; must be unique per Key Vault"
+  default     = "fn-onboarding-primary-key"
+}
+
 variable "tenant_id" {
   description = "Azure tenant ID"
   type        = string

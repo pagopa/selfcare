@@ -5,9 +5,9 @@
 | | |
 |---|---|
 | Path | `libs/selfcare-commons` |
-| Artifact | `it.pagopa.selfcare:selc-commons:2.25.0` (packaging `pom`); modules listed below |
+| Artifact | `it.pagopa.selfcare:selc-commons:2.26.0` (packaging `pom`); modules listed below |
 | Stack | Spring Boot (parent [`selc-starter-parent:0.3.3`](selfcare-starter-parent.md), Spring Boot 3.3.0), Spring Cloud OpenFeign, Java 17, blocking |
-| Used by | `dashboard-bff` (2.10.0), `external-api` (2.25.0), `institution-ms` (2.24.0), `onboarding-bff` (2.10.0), `registry-proxy` (2.23.0), `user-group-ms` (2.20.0) — versions from the `selc-commons.version` property of each app POM |
+| Used by | `dashboard-bff` (2.10.0), `external-api` (2.25.0), `institution-ms` (2.26.0), `onboarding-bff` (2.10.0), `registry-proxy` (2.26.0), `user-group-ms` (2.20.0) — versions from the `selc-commons.version` property of each app POM |
 
 ## Modules
 
@@ -34,6 +34,17 @@ the security classes: `jwt.issuer`, `jwt.audience`, `jwt.tenant-claim-required` 
 The tenant module reads `tenant.registry.json`, `tenant.supported-tenants`, `tenant.storage.mandatory-keys`,
 `tenant.one-identity.mandatory-tenants`, `tenant.user-registry.mandatory-tenants`, `tenant.mongodb.application-name`.
 
+Since 2.26.0, `token_use=service` additionally requires `iss=PAGOPA`, RS256, `exp`,
+nonblank `uid` and explicit `tenant_id`, bound to the header tenant and its registry key.
+The tenant registry `jwt.session.audience` (`TenantDefinition.JwtSessionDefinition`) is
+that tenant's accepted service audience (string or array claim); when set it is enforced even during audit rollout.
+`ServiceTokenAuthorizationInterceptor`, registered by `BaseWebConfig`, restricts
+authenticated service tokens to Java handler names in
+`selfcare.security.service-token.allowed-operations`. Violations are logged by default;
+`selfcare.security.service-token.enforce=true` returns `403` (empty list denies all).
+Only verified authentication carries the service-token marker. Legacy tokens keep their
+existing checks. Recipient lists and rollout are in the [ADR](../specs/SERVICE_TOKEN/ADR.md).
+
 ### Non-Java content
 
 - `github-actions-template/` — composite actions `create-release`, `promote-release`, `swagger-detect-conflict-quarkus`,
@@ -47,7 +58,7 @@ The tenant module reads `tenant.registry.json`, `tenant.supported-tenants`, `ten
 
 ```xml
 <properties>
-  <selc-commons.version>2.25.0</selc-commons.version>
+  <selc-commons.version>2.26.0</selc-commons.version>
 </properties>
 <dependency>
   <groupId>it.pagopa.selfcare</groupId>
@@ -68,7 +79,7 @@ Release: `.github/workflows/release_selfcare_commons.yml` ("Release Selfcare Com
 `https://maven.pkg.github.com/pagopa/selfcare` (`distributionManagement` in `libs/selfcare-commons/pom.xml`).
 The job only runs on `main`, so published artifacts always match the merged source: bump the version in the PR, the
 release happens after merge (GitHub Packages rejects redeploying an existing version).
-All modules share the version of the root POM (`2.25.0`).
+All modules share the version of the root POM (`2.26.0`).
 
 `selc-commons-web` targets `io.kubernetes:client-java` 19.0.1, the version managed by the Spring Cloud BOM imported by
 `selc-starter-parent`, so `K8sJwtAuthenticationStrategy` is binary compatible with what the apps resolve at runtime.

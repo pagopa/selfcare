@@ -30,6 +30,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ContextConfiguration;
+import it.pagopa.selfcare.commons.tenant.TenantContext;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -63,6 +64,9 @@ class TokenV2ControllerTest {
 
     @MockBean
     private TokenService tokenService;
+
+    @MockBean
+    private TenantContext tenantContext;
 
     @Autowired
     protected ObjectMapper objectMapper;
@@ -445,12 +449,13 @@ class TokenV2ControllerTest {
     }
 
     /**
-     * Method under test: {@link TokenV2Controller#uploadAttachment(String, String, String, String, MultipartFile, jakarta.servlet.http.HttpServletRequest)}
+     * Method under test: {@link TokenV2Controller#uploadAttachment(String, String, String, String, MultipartFile)}
      */
     @Test
     void uploadAttachment() throws Exception {
         final String onboardingId = "onboardingId";
         final String filename = "filename";
+        when(tenantContext.tenantId()).thenReturn(java.util.Optional.of("AR"));
 
         MockMultipartFile file = new MockMultipartFile(
                 "attachment",
@@ -462,7 +467,7 @@ class TokenV2ControllerTest {
         MockHttpServletRequestBuilder requestBuilder = MockMvcRequestBuilders
                 .multipart("/v2/tokens/{onboardingId}/attachment", onboardingId)
                 .file(file)
-                .header("X-Tenant-Id", "AR")
+                .header("X-Tenant-Id", "PNPG")
                 .queryParam("attachmentName", filename);
 
         mvc.perform(requestBuilder)
@@ -470,6 +475,22 @@ class TokenV2ControllerTest {
 
         verify(tokenService, times(1))
                 .uploadAttachment("AR", onboardingId, file, filename, null, null);
+    }
+
+    @Test
+    void uploadAttachment_withoutValidatedTenant_badRequest() throws Exception {
+        when(tenantContext.tenantId()).thenReturn(java.util.Optional.empty());
+        MockMultipartFile file = new MockMultipartFile(
+                "attachment", "hello.pdf", MediaType.APPLICATION_PDF_VALUE, "Hello, World!".getBytes());
+
+        mvc.perform(MockMvcRequestBuilders
+                        .multipart("/v2/tokens/{onboardingId}/attachment", "onboardingId")
+                        .file(file)
+                        .header("X-Tenant-Id", "AR")
+                        .queryParam("attachmentName", "filename"))
+                .andExpect(MockMvcResultMatchers.status().isBadRequest());
+
+        verifyNoInteractions(tokenService);
     }
 
 

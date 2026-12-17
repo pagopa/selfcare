@@ -8,6 +8,9 @@ import org.jose4j.jwk.JsonWebKey;
 import org.jose4j.jwk.JsonWebKeySet;
 import org.jose4j.jwk.RsaJsonWebKey;
 import org.jose4j.jwk.RsaJwkGenerator;
+import org.jose4j.jws.AlgorithmIdentifiers;
+import org.jose4j.jws.JsonWebSignature;
+import org.jose4j.jwt.JwtClaims;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -338,6 +341,175 @@ class JWTCallerPrincipalFactoryTest {
 
     assertEquals(1, keys.size());
     assertTrue(keys.containsKey(null));
+  }
+
+  @Test
+  void parse_serviceToken_acceptsAudienceOfTokenTenant() throws Exception {
+    RsaJsonWebKey arJwk = jwk("ar");
+    JWTCallerPrincipalFactory serviceFactory =
+        tenantFactory(Map.of("AR", arJwk), Map.of("AR", "api.ar", "PNPG", "api.pnpg"));
+
+    String token = signedToken(arJwk, "AR", "api.ar", "service");
+
+    assertEquals("api.ar", serviceFactory.parse(token, authContextInfo).getAudience().iterator().next());
+  }
+
+  @Test
+  void parse_serviceToken_audienceOfAnyRegistryTenantWithoutProperties() throws Exception {
+    RsaJsonWebKey xyJwk = jwk("xy");
+    JWTCallerPrincipalFactory serviceFactory =
+        tenantFactory(Map.of("XY", xyJwk), Map.of("XY", "api.xy"));
+
+    assertNotNull(serviceFactory.parse(signedToken(xyJwk, "XY", "api.xy", "service"), authContextInfo));
+    assertThrows(ParseException.class,
+        () -> serviceFactory.parse(signedToken(xyJwk, "XY", "api.ar", "service"), authContextInfo));
+  }
+
+  @Test
+  void parse_serviceToken_rejectsAudienceOfAnotherTenant() throws Exception {
+    RsaJsonWebKey arJwk = jwk("ar");
+    JWTCallerPrincipalFactory serviceFactory =
+        tenantFactory(Map.of("AR", arJwk), Map.of("AR", "api.ar", "PNPG", "api.pnpg"));
+
+    String token = signedToken(arJwk, "AR", "api.pnpg", "service");
+
+    assertThrows(ParseException.class, () -> serviceFactory.parse(token, authContextInfo));
+  }
+
+  @Test
+  void parse_audienceNotCheckedWhenNotConfiguredOrNotServiceToken() throws Exception {
+    RsaJsonWebKey arJwk = jwk("ar");
+    JWTCallerPrincipalFactory noAudienceFactory = tenantFactory(Map.of("AR", arJwk), Map.of());
+    JWTCallerPrincipalFactory audienceFactory =
+        tenantFactory(Map.of("AR", arJwk), Map.of("AR", "api.ar"));
+
+    assertNotNull(
+        noAudienceFactory.parse(signedToken(arJwk, "AR", "other", "service"), authContextInfo));
+    assertNotNull(audienceFactory.parse(signedToken(arJwk, "AR", "other", null), authContextInfo));
+  }
+
+  @Test
+  void parse_spidSession_selectsTenantPemDespiteIssuerKid() throws Exception {
+    RsaJsonWebKey ar = jwk("issuer-ar");
+    TenantRegistry registry = Mockito.mock(TenantRegistry.class);
+    Mockito.when(registry.supportedTenantIds()).thenReturn(Set.of("AR", "PNPG"));
+    Mockito.when(registry.jwtPublicKey("AR"))
+        .thenReturn(Optional.of(Base64.getEncoder().encodeToString(ar.getPublicKey().getEncoded())));
+    Mockito.when(registry.jwtPublicKey("PNPG")).thenReturn(Optional.of(TEST_PUBLIC_KEY));
+    JWTCallerPrincipalFactory sessions = new JWTCallerPrincipalFactory("", registry);
+
+    assertNotNull(sessions.parse(signedToken(ar, "AR", "api.ar", null, "SPID"), authContextInfo));
+  }
+
+  @Test
+  void parse_session_rejectsMatchingKidFromAnotherTenant() throws Exception {
+    RsaJsonWebKey ar = jwk("ar");
+    JWTCallerPrincipalFactory sessions =
+        tenantFactory(Map.of("AR", ar, "PNPG", jwk("pnpg")), Map.of());
+
+    String token = signedToken(ar, "PNPG", "api.pnpg", null);
+    assertThrows(ParseException.class, () -> sessions.parse(token, authContextInfo));
+  }
+
+  @Test
+  void parse_multiTenantKeys_tokenVerifiedOnlyWithKeyOfItsTenant() throws Exception {
+    RsaJsonWebKey arJwk = jwk("ar");
+    RsaJsonWebKey pnpgJwk = jwk("pnpg");
+    JWTCallerPrincipalFactory multiTenantFactory =
+        tenantFactory(Map.of("AR", arJwk, "PNPG", pnpgJwk), Map.of());
+
+    assertNotNull(
+        multiTenantFactory.parse(signedToken(pnpgJwk, "PNPG", "aud", "service"), authContextInfo));
+    assertThrows(
+        ParseException.class,
+        () -> multiTenantFactory.parse(signedToken(pnpgJwk, "AR", "aud", "service"), authContextInfo));
+    assertThrows(
+        ParseException.class,
+        () -> multiTenantFactory.parse(signedToken(pnpgJwk, "XX", "aud", "service"), authContextInfo));
+  }
+
+  @Test
+  void parse_serviceToken_rejectsUnservedTenantEvenWithOnlyOneKey() throws Exception {
+    RsaJsonWebKey arJwk = jwk("ar");
+    JWTCallerPrincipalFactory serviceFactory = tenantFactory(Map.of("AR", arJwk), Map.of());
+
+    assertThrows(ParseException.class,
+        () -> serviceFactory.parse(signedToken(arJwk, "PNPG", "aud", "service"), authContextInfo));
+    assertThrows(ParseException.class,
+        () -> serviceFactory.parse(signedToken(arJwk, null, "aud", "service"), authContextInfo));
+  }
+
+  @Test
+  void parse_serviceToken_rejectsExpiredTokenAndMissingAudience() throws Exception {
+    RsaJsonWebKey arJwk = jwk("ar");
+    JWTCallerPrincipalFactory serviceFactory =
+        tenantFactory(Map.of("AR", arJwk), Map.of("AR", "api.ar"));
+    String valid = signedToken(arJwk, "AR", "api.ar", "service");
+    JwtClaims expired = JwtClaims.parse(
+        new String(Base64.getUrlDecoder().decode(valid.split("\\.")[1])));
+    expired.setExpirationTime(org.jose4j.jwt.NumericDate.fromSeconds(1));
+    JsonWebSignature jws = new JsonWebSignature();
+    jws.setPayload(expired.toJson());
+    jws.setKey(arJwk.getPrivateKey());
+    jws.setAlgorithmHeaderValue(AlgorithmIdentifiers.RSA_USING_SHA256);
+
+    assertThrows(ParseException.class, () -> serviceFactory.parse(jws.getCompactSerialization(), authContextInfo));
+    expired.unsetClaim("exp");
+    jws.setPayload(expired.toJson());
+    assertThrows(ParseException.class, () -> serviceFactory.parse(jws.getCompactSerialization(), authContextInfo));
+    assertThrows(ParseException.class,
+        () -> serviceFactory.parse(signedToken(arJwk, "AR", "other", "service"), authContextInfo));
+    expired.setExpirationTimeMinutesInTheFuture(5);
+    expired.unsetClaim("aud");
+    jws.setPayload(expired.toJson());
+    assertThrows(ParseException.class, () -> serviceFactory.parse(jws.getCompactSerialization(), authContextInfo));
+  }
+
+  private static RsaJsonWebKey jwk(String kid) throws Exception {
+    RsaJsonWebKey jwk = RsaJwkGenerator.generateJwk(2048);
+    jwk.setKeyId(kid);
+    return jwk;
+  }
+
+  private static JWTCallerPrincipalFactory tenantFactory(
+      Map<String, RsaJsonWebKey> keys, Map<String, String> audiences) throws Exception {
+    TenantRegistry tenantRegistry = Mockito.mock(TenantRegistry.class);
+    Mockito.when(tenantRegistry.supportedTenantIds()).thenReturn(keys.keySet());
+    for (Map.Entry<String, RsaJsonWebKey> entry : keys.entrySet()) {
+      Mockito.when(tenantRegistry.jwtPublicKey(entry.getKey()))
+          .thenReturn(
+              Optional.of(
+                  new JsonWebKeySet(List.of(entry.getValue()))
+                      .toJson(JsonWebKey.OutputControlLevel.PUBLIC_ONLY)));
+      Mockito.when(tenantRegistry.jwtSessionAudience(entry.getKey()))
+          .thenReturn(Optional.ofNullable(audiences.get(entry.getKey())));
+    }
+    return new JWTCallerPrincipalFactory("", tenantRegistry);
+  }
+
+  private static String signedToken(RsaJsonWebKey jwk, String tenant, String aud, String tokenUse)
+      throws Exception {
+    return signedToken(jwk, tenant, aud, tokenUse, "PAGOPA");
+  }
+
+  private static String signedToken(
+      RsaJsonWebKey jwk, String tenant, String aud, String tokenUse, String issuer) throws Exception {
+    JwtClaims claims = new JwtClaims();
+    claims.setIssuer(issuer);
+    claims.setClaim("uid", "service-uid");
+    claims.setClaim("tenant_id", tenant);
+    claims.setAudience(aud);
+    if (tokenUse != null) {
+      claims.setClaim("token_use", tokenUse);
+    }
+    claims.setIssuedAtToNow();
+    claims.setExpirationTimeMinutesInTheFuture(5);
+    JsonWebSignature jws = new JsonWebSignature();
+    jws.setPayload(claims.toJson());
+    jws.setKey(jwk.getPrivateKey());
+    jws.setKeyIdHeaderValue(jwk.getKeyId());
+    jws.setAlgorithmHeaderValue(AlgorithmIdentifiers.RSA_USING_SHA256);
+    return jws.getCompactSerialization();
   }
 
   // Helper methods per creare token JWT mock

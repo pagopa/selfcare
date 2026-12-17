@@ -5,6 +5,7 @@ import static it.pagopa.selfcare.onboarding.dto.ContractUpdateCampaignResponse.O
 import it.pagopa.selfcare.onboarding.common.OnboardingStatus;
 import it.pagopa.selfcare.onboarding.config.MailTemplatePathConfig;
 import it.pagopa.selfcare.onboarding.config.MailTemplatePlaceholdersConfig;
+import it.pagopa.selfcare.onboarding.config.TenantMailSettings;
 import it.pagopa.selfcare.onboarding.dto.ContractUpdateCampaignRequest;
 import it.pagopa.selfcare.onboarding.dto.ContractUpdateCampaignResponse;
 import it.pagopa.selfcare.onboarding.dto.NotificationMailRequest;
@@ -36,8 +37,7 @@ public class ContractUpdateCampaignServiceImpl implements ContractUpdateCampaign
     private final OnboardingRepositoryService onboardingRepositoryService;
     private final ProductService productService;
     private final NotificationService notificationService;
-    private final MailTemplatePathConfig templatePathConfig;
-    private final MailTemplatePlaceholdersConfig templatePlaceholdersConfig;
+    private final TenantMailSettings mailSettings;
 
     @RestClient
     @Inject
@@ -46,13 +46,11 @@ public class ContractUpdateCampaignServiceImpl implements ContractUpdateCampaign
     public ContractUpdateCampaignServiceImpl(OnboardingRepositoryService onboardingRepositoryService,
                                              ProductService productService,
                                              NotificationService notificationService,
-                                             MailTemplatePathConfig templatePathConfig,
-                                             MailTemplatePlaceholdersConfig templatePlaceholdersConfig) {
+                                             TenantMailSettings mailSettings) {
         this.onboardingRepositoryService = onboardingRepositoryService;
         this.productService = productService;
         this.notificationService = notificationService;
-        this.templatePathConfig = templatePathConfig;
-        this.templatePlaceholdersConfig = templatePlaceholdersConfig;
+        this.mailSettings = mailSettings;
     }
 
     @Override
@@ -85,12 +83,20 @@ public class ContractUpdateCampaignServiceImpl implements ContractUpdateCampaign
             return new ContractUpdateCampaignResponse(MISSING_PEC, null);
         }
 
-        String productNames = toNotify.stream()
-                .map(Onboarding::getProductId)
-                .distinct()
-                .map(productId -> productService.getProduct(productId).getTitle())
-                .collect(Collectors.joining(" e "));
+        List<String> names = toNotify.stream()
+          .map(Onboarding::getProductId)
+          .distinct()
+          .map(productId -> productService.getProduct(productId).getTitle())
+          .toList();
 
+        String productNames = names.size() <= 1
+          ? String.join("", names)
+          : String.join(", ", names.subList(0, names.size() - 1))
+          + " e " + names.get(names.size() - 1);
+
+        TenantMailSettings.MailSettings mail = mailSettings.current();
+        MailTemplatePathConfig templatePathConfig = mail.templatePaths();
+        MailTemplatePlaceholdersConfig templatePlaceholdersConfig = mail.templatePlaceholders();
         notificationService.sendMail(NotificationMailRequest.builder()
                 .type(NotificationMailType.CONTRACT_UPDATE_CAMPAIGN)
                 .destinationMails(List.of(digitalAddress))

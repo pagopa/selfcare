@@ -18,8 +18,6 @@ import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContext;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import java.nio.file.Files;
@@ -65,8 +63,6 @@ class SupportControllerTest extends BaseControllerTest {
     @Test
     void testSendSupportRequest() throws Exception {
         Authentication authentication = Mockito.mock(Authentication.class);
-        SecurityContext securityContext = Mockito.mock(SecurityContext.class);
-        SecurityContextHolder.setContext(securityContext);
 
         byte[] requestStream = Files.readAllBytes(Paths.get(FILE_JSON_PATH + "SupportRequest.json"));
         SupportRequest supportRequest = objectMapper.readValue(requestStream, new TypeReference<>() {});

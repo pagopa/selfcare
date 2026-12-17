@@ -221,7 +221,7 @@
         "example" : "2022-03-10T16:15:50Z"
       },
       "InstitutionType" : {
-        "enum" : [ "PA", "PG", "GSP", "SA", "PT", "SCP", "PSP", "AS", "REC", "CON", "PRV", "PRV_PF", "GPU", "SCEC", "DEFAULT" ],
+        "enum" : [ "PA", "PG", "GSP", "SA", "PT", "SCP", "PSP", "AS", "REC", "CON", "PRV", "PRV_PF", "GPU", "SCEC", "TSP", "DEFAULT" ],
         "type" : "string"
       },
       "ManagingInstitution" : {
@@ -452,6 +452,15 @@
               "type" : "string"
             }
           },
+          "compatibleInstitutionTypes" : {
+            "type" : "array",
+            "items" : {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/components/schemas/InstitutionType"
+              }
+            }
+          },
           "signingConfiguration" : {
             "$ref" : "#/components/schemas/SigningConfiguration"
           },
@@ -593,6 +602,15 @@
               "type" : "string"
             }
           },
+          "compatibleInstitutionTypes" : {
+            "type" : "array",
+            "items" : {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/components/schemas/InstitutionType"
+              }
+            }
+          },
           "signingConfiguration" : {
             "$ref" : "#/components/schemas/SigningConfiguration"
           },
@@ -701,6 +719,15 @@
             "type" : "array",
             "items" : {
               "type" : "string"
+            }
+          },
+          "compatibleInstitutionTypes" : {
+            "type" : "array",
+            "items" : {
+              "type" : "array",
+              "items" : {
+                "$ref" : "#/components/schemas/InstitutionType"
+              }
             }
           },
           "signingConfiguration" : {

@@ -13,6 +13,7 @@ import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import it.pagopa.selfcare.onboarding.HttpResponseMessageMock;
 import it.pagopa.selfcare.onboarding.dto.NotificationCountResult;
+import it.pagopa.selfcare.onboarding.context.TenantContext;
 import it.pagopa.selfcare.onboarding.dto.ResendNotificationsFilters;
 import it.pagopa.selfcare.onboarding.entity.Onboarding;
 import it.pagopa.selfcare.onboarding.exception.DatabaseThrottledException;
@@ -77,7 +78,7 @@ public class NotificationFunctionsTest {
 
     @BeforeEach
     void allowAuthenticatedRequests() {
-        when(httpJwtValidator.authenticate(any(), any()))
+        when(httpJwtValidator.authenticate(any(), any(), org.mockito.ArgumentMatchers.anyString()))
             .thenReturn(
                 HttpAuthorization.authorized(
                     new CallerIdentity("requester-id", "SPID", null, null, null, null, null)));
@@ -496,7 +497,7 @@ public class NotificationFunctionsTest {
     void resendNotification_shouldCallOrchestratorAndTerminate() throws JsonProcessingException {
         // given
         final HttpRequestMessage<Optional<String>> req = mock(HttpRequestMessage.class);
-        doReturn(Map.of("x-selfcare-uid", "requester-id")).when(req).getHeaders();
+        doReturn(Map.of("x-selfcare-uid", "requester-id", "X-Tenant-Id", "pnpg")).when(req).getHeaders();
 
         final Map<String, String> queryParams = new HashMap<>();
         queryParams.put("productId", "prod-pagoPa");
@@ -529,6 +530,26 @@ public class NotificationFunctionsTest {
         // then
         verify(client).close();
         assertEquals(HttpStatus.ACCEPTED.value(), responseMessage.getStatusCode());
+        ArgumentCaptor<Object> input = ArgumentCaptor.forClass(Object.class);
+        verify(client).scheduleNewOrchestrationInstance(eq("NotificationsSender"), input.capture());
+        Assertions.assertTrue(input.getValue().toString().contains("\"tenantId\":\"PNPG\""));
+    }
+
+    @Test
+    void resendNotification_missingTenant_returnsBadRequest() throws JsonProcessingException {
+        final HttpRequestMessage<Optional<String>> req = mock(HttpRequestMessage.class);
+        doReturn(Map.of("x-selfcare-uid", "requester-id")).when(req).getHeaders();
+        doReturn(Map.of("productId", "prod-pagoPa")).when(req).getQueryParameters();
+        doAnswer((Answer<HttpResponseMessage.Builder>) invocation -> {
+            HttpStatus status = (HttpStatus) invocation.getArguments()[0];
+            return new HttpResponseMessageMock.HttpResponseMessageBuilderMock().status(status);
+        }).when(req).createResponseBuilder(any(HttpStatus.class));
+        final DurableClientContext durableContext = mock(DurableClientContext.class);
+
+        HttpResponseMessage responseMessage = function.resendNotifications(req, durableContext, executionContext);
+
+        assertEquals(HttpStatus.BAD_REQUEST.value(), responseMessage.getStatusCode());
+        verifyNoInteractions(durableContext);
     }
 
     @Test
@@ -609,9 +630,13 @@ public class NotificationFunctionsTest {
     void resendNotificationsActivity_shouldResendNotificationsAndReturnNullFiltersIfThereArentMoreOnboardings() throws JsonProcessingException {
         ExecutionContext context = mock(ExecutionContext.class);
         doReturn(Logger.getGlobal()).when(context).getLogger();
-        String filtersString = "{\"productId\":\"prod-pagopa\", \"status\":[\"COMPLETED\"]}";
+        String filtersString = "{\"productId\":\"prod-pagopa\", \"status\":[\"COMPLETED\"], \"tenantId\":\"PNPG\"}";
 
-        when(notificationEventResenderService.resendNotifications(any(), any())).thenReturn(null);
+        List<String> tenants = new ArrayList<>();
+        when(notificationEventResenderService.resendNotifications(any(), any())).thenAnswer(invocation -> {
+            tenants.add(TenantContext.currentTenant());
+            return null;
+        });
 
         String nextFilter = function.resendNotificationsActivity(filtersString, context);
 
@@ -620,6 +645,8 @@ public class NotificationFunctionsTest {
                 .resendNotifications(filtersStringCaptor.capture(), any());
         assertEquals("prod-pagopa", filtersStringCaptor.getValue().getProductId());
         assertNull(nextFilter);
+        assertEquals(List.of("PNPG"), tenants);
+        assertNull(TenantContext.currentTenant());
     }
 
     @Test
@@ -635,13 +662,17 @@ public class NotificationFunctionsTest {
     }
 
     @Test
-    void sendMailCompletion_shouldTrackTelemetryAndSendDeletedEmail() {
+    void sendMailCompletion_shouldTrackTelemetryAndSendDeletedEmail() throws JsonProcessingException {
         ExecutionContext context = mock(ExecutionContext.class);
         String onboardingId = "onboardingId";
+        List<String> tenants = new ArrayList<>();
+        doAnswer(invocation -> tenants.add(TenantContext.currentTenant()))
+                .when(completionService).sendDeletedEmail(onboardingId);
 
-        function.sendMailCompletion(onboardingId, context);
+        function.sendMailCompletion("{\"value\":\"onboardingId\",\"tenantId\":\"PNPG\"}", context);
 
         verify(telemetryService, times(1)).trackFunction(any(), any(), any(), any());
         verify(completionService, times(1)).sendDeletedEmail(onboardingId);
+        assertEquals(List.of("PNPG"), tenants);
     }
 }

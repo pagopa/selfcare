@@ -41,9 +41,11 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import jakarta.validation.ValidationException;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -344,6 +346,81 @@ class InstitutionControllerTest {
                 .andExpect(MockMvcResultMatchers.status().isOk())
                 .andExpect(MockMvcResultMatchers.content().contentType("application/json"))
                 .andExpect(MockMvcResultMatchers.content().string("{\"id\":\"42\",\"description\":\"description\",\"istatCode\":\"istatCode\",\"attributes\":[{\"origin\":null,\"code\":\"code\",\"description\":\"description\"}],\"onboarding\":[{\"productId\":\"example\",\"tokenId\":\"tokenId\",\"status\":\"ACTIVE\",\"billing\":{\"vatNumber\":\"example\",\"taxCodeInvoicing\":\"example\",\"recipientCode\":\"example\",\"publicServices\":false},\"createdAt\":null,\"updatedAt\":null,\"isAggregator\":true,\"institutionType\":\"PT\",\"origin\":\"origin\",\"originId\":\"originId\",\"isPartnerTech\":true}],\"imported\":false,\"delegation\":false}"));
+    }
+
+    @Test
+    void testRetrieveInstitutionByIdComputesDelegationFlag() throws Exception {
+        Institution institution = createInstitution();
+        when(institutionService.retrieveInstitutionById("42")).thenReturn(institution);
+        doAnswer(invocation -> {
+            institution.setDelegation(true);
+            return null;
+        }).when(institutionService).computeDelegationFlag(List.of(institution));
+
+        MockMvcBuilders.standaloneSetup(institutionController)
+                .build()
+                .perform(get("/institutions/{id}", "42"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.delegation").value(true));
+    }
+
+    @Test
+    void testRetrieveInstitutionByIdReturnsIdSeq() throws Exception {
+        Institution institution = createInstitution();
+        institution.setIdSeq(42);
+        when(institutionService.retrieveInstitutionById("42")).thenReturn(institution);
+
+        MockMvcBuilders.standaloneSetup(institutionController)
+                .build()
+                .perform(get("/institutions/{id}", "42").param("productId", "example"))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.idSeq").value(42));
+    }
+
+    @Test
+    void testUpdateInstitutionReturnsStoredIdSeq() throws Exception {
+        Authentication authentication = Mockito.mock(Authentication.class);
+        when(authentication.getPrincipal()).thenReturn(SelfCareUser.builder("id").build());
+        Institution institution = createInstitution();
+        institution.setIdSeq(42);
+        when(institutionService.updateInstitution(eq("42"), any(), eq("id"))).thenReturn(institution);
+
+        MockMvcBuilders.standaloneSetup(institutionController)
+                .build()
+                .perform(MockMvcRequestBuilders.put("/institutions/{id}", "42")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"description\":\"desc\",\"idSeq\":99}")
+                        .principal(authentication))
+                .andExpect(MockMvcResultMatchers.status().isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.idSeq").value(42));
+    }
+
+    @Test
+    void testCreateInstitutionStoresDelegationFromRequestAndReturnsComputedFlag() throws Exception {
+        InstitutionRequest institutionRequest = new InstitutionRequest();
+        institutionRequest.setDescription("description");
+        institutionRequest.setDelegation(true);
+        AtomicBoolean delegationToStore = new AtomicBoolean();
+        when(institutionService.createInstitution(any())).thenAnswer(invocation -> {
+            Institution institution = invocation.getArgument(0);
+            delegationToStore.set(institution.isDelegation());
+            return institution;
+        });
+        doAnswer(invocation -> {
+            Collection<Institution> institutions = invocation.getArgument(0);
+            institutions.forEach(institution -> institution.setDelegation(false));
+            return null;
+        }).when(institutionService).computeDelegationFlag(any());
+
+        MockMvcBuilders.standaloneSetup(institutionController)
+                .build()
+                .perform(post("/institutions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(new ObjectMapper().writeValueAsString(institutionRequest)))
+                .andExpect(MockMvcResultMatchers.status().isCreated())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.delegation").value(false));
+
+        Assertions.assertTrue(delegationToStore.get());
     }
 
     @Test

@@ -1082,6 +1082,53 @@ Feature: Institution
       | isTest       | true             |
     And The response body contains field "id"
 
+  @RemoveInstitutionIdAfterScenario @RemoveInstitutionCounterAfterScenario
+  Scenario: Successfully create raw institution with the next idSeq of the counter
+    # CREATE
+    Given User login with username "j.doe" and password "test"
+    And The institution counter is initialized to 41
+    And The following request body:
+      """
+      {
+        "taxCode": "11223344556"
+      }
+      """
+    When I send a POST request to "/institutions"
+    Then The status code is 201
+    And The response body contains:
+      | taxCode | 11223344556 |
+      | idSeq   | 42          |
+    # UPDATE: the existing institution keeps its idSeq and does not use the counter
+    Given User login with username "j.doe" and password "test"
+    And The following request body:
+      """
+      {
+        "taxCode": "11223344556",
+        "supportEmail": "test@pec.it"
+      }
+      """
+    When I send a POST request to "/institutions"
+    Then The status code is 201
+    And The response body contains:
+      | supportEmail | test@pec.it |
+      | idSeq        | 42          |
+    And The institution counter value is 42
+
+  @RemoveInstitutionIdAfterScenario
+  Scenario: Successfully create raw institution without idSeq when the counter is missing
+    Given User login with username "j.doe" and password "test"
+    And The following request body:
+      """
+      {
+        "taxCode": "11223344557"
+      }
+      """
+    When I send a POST request to "/institutions"
+    Then The status code is 201
+    And The response body contains:
+      | taxCode | 11223344557 |
+    And The response body doesn't contain field "idSeq"
+
 # POST /institutions/insert/{externalId} (deprecated)
 
 # POST /institutions/pg
@@ -1340,6 +1387,30 @@ Feature: Institution
     Then The status code is 200
     And The response body contains the list "delegations" of size 1
     And The response body contains field "delegations.updatedAt"
+
+  @RemoveMockInstitutionAfterScenario
+  Scenario: Update institution does not change idSeq
+    Given User login with username "j.doe" and password "test"
+    And A mock institution with id "5b0f3c1e-8d2a-4e7b-9c6f-2a1d3e4f5a6b" and idSeq 7
+    And The following path params:
+      | id | 5b0f3c1e-8d2a-4e7b-9c6f-2a1d3e4f5a6b |
+    And The following request body:
+      """
+      {
+        "description": "Updated institution description",
+        "idSeq": 99
+      }
+      """
+    When I send a PUT request to "/institutions/{id}"
+    Then The status code is 200
+    And The response body contains:
+      | description | Updated institution description |
+      | idSeq       | 7                               |
+    When I send a GET request to "/institutions/{id}"
+    Then The status code is 200
+    And The response body contains:
+      | description | Updated institution description |
+      | idSeq       | 7                               |
 
   Scenario Outline: Bad request while updating institution with invalid onboarding fields
     Given User login with username "j.doe" and password "test"
@@ -1709,6 +1780,7 @@ Feature: Institution
       | taxCode         | 00310810825                                                 |
       | digitalAddress  | comune.castelbuono@pec.it                                   |
       | legalForm       | legalFormTest                                               |
+      | idSeq           | 7                                                           |
 
   Scenario: Successfully get institution by id with productId filter
     Given User login with username "j.doe" and password "test"

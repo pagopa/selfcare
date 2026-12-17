@@ -9,6 +9,7 @@ import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.helpers.test.UniAssertSubscriber;
 import it.pagopa.selfcare.azurestorage.AzureBlobClient;
 import it.pagopa.selfcare.azurestorage.error.SelfcareAzureStorageException;
+import it.pagopa.selfcare.azurestorage.error.SelfcareAzureStorageNotFoundException;
 import it.pagopa.selfcare.document.config.DocumentMsConfig;
 import it.pagopa.selfcare.document.storage.TenantBlobClientProvider;
 import it.pagopa.selfcare.document.exception.InternalException;
@@ -42,8 +43,10 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -369,18 +372,15 @@ class DocumentContentServiceImplTest {
     }
 
     @Test
-    void retrieveSignedFile_shouldReturnNotFound_whenNoCurrentContractExists() {
+    void retrieveSignedFile_shouldPropagateNotFound_whenNoCurrentContractExists() {
         when(documentRepository.findCurrentSignedContract(ONBOARDING_ID)).thenReturn(Uni.createFrom().nullItem());
 
-        RestResponse<File> response = documentContentService.retrieveSignedFile(ONBOARDING_ID, false)
-                .await().indefinitely();
-
-        assertNotNull(response);
-        assertEquals(RestResponse.Status.NOT_FOUND.getStatusCode(), response.getStatus());
+        assertThrows(ResourceNotFoundException.class, () ->
+                documentContentService.retrieveSignedFile(ONBOARDING_ID, false).await().indefinitely());
     }
 
     @Test
-    void retrieveSignedFile_shouldReturnNotFoundResponse_whenAzureStorageThrowsException() {
+    void retrieveSignedFile_shouldPropagateFailure_whenAzureStorageThrowsException() {
         // given
         Document doc = buildDocument();
         doc.setContractSigned("/path/to/signed/contract.pdf");
@@ -391,16 +391,25 @@ class DocumentContentServiceImplTest {
                 .thenThrow(new SelfcareAzureStorageException("Storage error", "500"));
 
         // when
-        RestResponse<File> response = documentContentService.retrieveSignedFile(ONBOARDING_ID, false)
-                .await().indefinitely();
-
-        // then
-        assertNotNull(response);
-        assertEquals(RestResponse.Status.NOT_FOUND.getStatusCode(), response.getStatus());
+        assertThrows(SelfcareAzureStorageException.class, () ->
+                documentContentService.retrieveSignedFile(ONBOARDING_ID, false).await().indefinitely());
     }
 
     @Test
-    void retrieveSignedFile_shouldReturnNotFoundResponse_whenPdfIsInvalid() throws IOException {
+    void retrieveSignedFile_shouldPropagateNotFound_whenBlobIsMissing() {
+        Document doc = buildDocument();
+        doc.setContractSigned("/path/to/signed/contract.pdf");
+        when(documentRepository.findCurrentSignedContract(ONBOARDING_ID))
+                .thenReturn(Uni.createFrom().item(doc));
+        when(azureBlobClient.retrieveFile(anyString()))
+                .thenThrow(new SelfcareAzureStorageNotFoundException("Blob not found", "0000", null));
+
+        assertThrows(SelfcareAzureStorageNotFoundException.class, () ->
+                documentContentService.retrieveSignedFile(ONBOARDING_ID, false).await().indefinitely());
+    }
+
+    @Test
+    void retrieveSignedFile_shouldFailWithInternalException_whenPdfIsInvalid() throws IOException {
         // given
         Document doc = buildDocument();
         doc.setContractSigned("/path/to/signed/contract.pdf");
@@ -412,63 +421,89 @@ class DocumentContentServiceImplTest {
         when(azureBlobClient.retrieveFile(anyString())).thenReturn(invalidFile);
 
         // when
-        RestResponse<File> response = documentContentService.retrieveSignedFile(ONBOARDING_ID, false)
-                .await().indefinitely();
-
-        // then
-        assertNotNull(response);
-        assertEquals(RestResponse.Status.NOT_FOUND.getStatusCode(), response.getStatus());
+        InternalException failure = assertThrows(InternalException.class, () ->
+                documentContentService.retrieveSignedFile(ONBOARDING_ID, false).await().indefinitely());
+        assertEquals("Stored signed contract cannot be processed", failure.getMessage());
     }
 
-    @Test
-    void retrieveSignedFile_shouldReturnOkResponse_whenContractSignedIsP7m() throws IOException {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void retrieveSignedFile_shouldDecodeBase64P7mBeforeValidation(boolean downloadP7MFile) throws IOException {
         // given
         Document doc = buildDocument();
         doc.setContractSigned("/path/to/signed/contract.pdf.p7m");
         File tempP7m = Files.createTempFile("signed-contract", ".p7m").toFile();
+        byte[] cms = {0x30, 0x03, 0x06, 0x01, 0x2a};
+        String encodedCms = Base64.getEncoder().encodeToString(cms);
+        Files.writeString(tempP7m.toPath(), encodedCms.substring(0, 4) + "\r\n" + encodedCms.substring(4));
         File extractedPdf = createTempPdf();
 
         when(documentRepository.findCurrentSignedContract(ONBOARDING_ID))
                 .thenReturn(Uni.createFrom().item(doc));
         when(azureBlobClient.retrieveFile(doc.getContractSigned())).thenReturn(tempP7m);
-        when(signatureService.verifySignature(tempP7m)).thenReturn(true);
+        when(signatureService.verifySignature(tempP7m)).thenAnswer(invocation -> {
+            assertArrayEquals(cms, Files.readAllBytes(tempP7m.toPath()));
+            return true;
+        });
         when(signatureService.extractFile(tempP7m)).thenReturn(extractedPdf);
 
         // when
-        RestResponse<File> response = documentContentService.retrieveSignedFile(ONBOARDING_ID, false)
+        RestResponse<File> response = documentContentService.retrieveSignedFile(ONBOARDING_ID, downloadP7MFile)
                 .await().indefinitely();
 
         // then
-        assertNotNull(response);
         assertEquals(RestResponse.Status.OK.getStatusCode(), response.getStatus());
-        assertSame(extractedPdf, response.getEntity());
+        assertSame(downloadP7MFile ? tempP7m : extractedPdf, response.getEntity());
+        assertArrayEquals(cms, Files.readAllBytes(tempP7m.toPath()));
         verify(signatureService).verifySignature(tempP7m);
         verify(signatureService).extractFile(tempP7m);
     }
 
     @Test
-    void retrieveSignedFile_shouldReturnOriginalP7m_whenRequested() throws IOException {
-        // given
+    void retrieveSignedFile_shouldLeaveNonBase64CmsFilesUnchanged() throws IOException {
+        byte[][] contents = {
+                {0x30, 0x03, 0x06, 0x01, 0x2a},
+                new byte[0],
+                " \r\n".getBytes(StandardCharsets.US_ASCII),
+                "A===".getBytes(StandardCharsets.US_ASCII),
+                Base64.getEncoder().encode("not CMS".getBytes(StandardCharsets.US_ASCII))
+        };
+        File extractedPdf = createTempPdf();
+
+        for (byte[] content : contents) {
+            Document doc = buildDocument();
+            doc.setContractSigned("/path/to/signed/contract.pdf.p7m");
+            File storedFile = Files.createTempFile("signed-contract", ".p7m").toFile();
+            Files.write(storedFile.toPath(), content);
+
+            when(documentRepository.findCurrentSignedContract(ONBOARDING_ID))
+                    .thenReturn(Uni.createFrom().item(doc));
+            when(azureBlobClient.retrieveFile(doc.getContractSigned())).thenReturn(storedFile);
+            when(signatureService.verifySignature(storedFile)).thenReturn(true);
+            when(signatureService.extractFile(storedFile)).thenReturn(extractedPdf);
+
+            RestResponse<File> response = documentContentService.retrieveSignedFile(ONBOARDING_ID, false)
+                    .await().indefinitely();
+
+            assertSame(extractedPdf, response.getEntity());
+            assertArrayEquals(content, Files.readAllBytes(storedFile.toPath()));
+        }
+    }
+
+    @Test
+    void retrieveSignedFile_shouldFailWithInternalException_whenStoredContractCannotBeRead() throws IOException {
         Document doc = buildDocument();
         doc.setContractSigned("/path/to/signed/contract.pdf.p7m");
-        File tempP7m = Files.createTempFile("signed-contract", ".p7m").toFile();
-        File extractedPdf = createTempPdf();
+        File missingFile = Files.createTempFile("signed-contract", ".p7m").toFile();
+        Files.delete(missingFile.toPath());
 
         when(documentRepository.findCurrentSignedContract(ONBOARDING_ID))
                 .thenReturn(Uni.createFrom().item(doc));
-        when(azureBlobClient.retrieveFile(doc.getContractSigned())).thenReturn(tempP7m);
-        when(signatureService.verifySignature(tempP7m)).thenReturn(true);
-        when(signatureService.extractFile(tempP7m)).thenReturn(extractedPdf);
+        when(azureBlobClient.retrieveFile(doc.getContractSigned())).thenReturn(missingFile);
 
-        // when
-        RestResponse<File> response = documentContentService.retrieveSignedFile(ONBOARDING_ID, true)
-                .await().indefinitely();
-
-        // then
-        assertEquals(RestResponse.Status.OK.getStatusCode(), response.getStatus());
-        assertSame(tempP7m, response.getEntity());
-        verify(signatureService).verifySignature(tempP7m);
-        verify(signatureService).extractFile(tempP7m);
+        var awaiter = documentContentService.retrieveSignedFile(ONBOARDING_ID, false).await();
+        InternalException failure = assertThrows(InternalException.class, awaiter::indefinitely);
+        assertEquals("Stored signed contract cannot be processed", failure.getMessage());
     }
 
     // ---- isPdfValid (static method) ----
@@ -506,7 +541,7 @@ class DocumentContentServiceImplTest {
     // ---- retrieveSignedFile edge cases ----
 
     @Test
-    void retrieveSignedFile_shouldReturnNotFound_whenP7mExtractionFails() throws IOException {
+    void retrieveSignedFile_shouldFailWithInternalException_whenP7mExtractionFails() throws IOException {
         // given
         Document doc = buildDocument();
         doc.setContractSigned("/path/to/signed/contract.pdf.p7m");
@@ -517,19 +552,15 @@ class DocumentContentServiceImplTest {
         when(azureBlobClient.retrieveFile(doc.getContractSigned())).thenReturn(tempP7m);
         when(signatureService.verifySignature(any(File.class))).thenReturn(true);
         when(signatureService.extractFile(any(File.class)))
-                .thenThrow(new RuntimeException("Extraction failed"));
+                .thenThrow(new ResourceNotFoundException("Original document not found"));
 
         // when
-        RestResponse<File> response = documentContentService.retrieveSignedFile(ONBOARDING_ID, false)
-                .await().indefinitely();
-
-        // then
-        assertNotNull(response);
-        assertEquals(RestResponse.Status.NOT_FOUND.getStatusCode(), response.getStatus());
+        assertThrows(InternalException.class, () ->
+                documentContentService.retrieveSignedFile(ONBOARDING_ID, false).await().indefinitely());
     }
 
     @Test
-    void retrieveSignedFile_shouldReturnNotFound_whenExtractedPdfFromP7mIsInvalid() throws IOException {
+    void retrieveSignedFile_shouldFailWithInternalException_whenExtractedPdfFromP7mIsInvalid() throws IOException {
         // given
         Document doc = buildDocument();
         doc.setContractSigned("/path/to/signed/contract.pdf.p7m");
@@ -544,16 +575,13 @@ class DocumentContentServiceImplTest {
         when(signatureService.extractFile(any(File.class))).thenReturn(invalidPdf);
 
         // when
-        RestResponse<File> response = documentContentService.retrieveSignedFile(ONBOARDING_ID, false)
-                .await().indefinitely();
-
-        // then
-        assertNotNull(response);
-        assertEquals(RestResponse.Status.NOT_FOUND.getStatusCode(), response.getStatus());
+        assertThrows(InternalException.class, () ->
+                documentContentService.retrieveSignedFile(ONBOARDING_ID, false).await().indefinitely());
     }
 
-    @Test
-    void retrieveSignedFile_shouldReturnNotFound_whenP7mSignatureVerificationFails() throws IOException {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void retrieveSignedFile_shouldFailWithInternalException_whenP7mSignatureVerificationFails(boolean downloadP7mFile) throws IOException {
         // given
         Document doc = buildDocument();
         doc.setContractSigned("/path/to/signed/contract.pdf.p7m");
@@ -563,21 +591,17 @@ class DocumentContentServiceImplTest {
                 .thenReturn(Uni.createFrom().item(doc));
         when(azureBlobClient.retrieveFile(doc.getContractSigned())).thenReturn(tempP7m);
         when(signatureService.verifySignature(any(File.class)))
-                .thenThrow(new RuntimeException("Signature verification failed"));
+                .thenThrow(new InvalidRequestException("Document format not recognized/handled"));
 
         // when
-        RestResponse<File> response = documentContentService.retrieveSignedFile(ONBOARDING_ID, false)
-                .await().indefinitely();
-
-        // then
-        assertNotNull(response);
-        assertEquals(RestResponse.Status.NOT_FOUND.getStatusCode(), response.getStatus());
+        assertThrows(InternalException.class, () ->
+                documentContentService.retrieveSignedFile(ONBOARDING_ID, downloadP7mFile).await().indefinitely());
     }
 
     // ---- retrieveSignedFile with PDF validation ----
 
     @Test
-    void retrieveSignedFile_shouldReturnNotFound_whenPdfIsInvalid() throws IOException {
+    void retrieveSignedFile_shouldFailWithInternalException_whenPdfHasInvalidContent() throws IOException {
         // given
         Document doc = buildDocument();
         doc.setContractSigned("/path/to/signed/contract.pdf");
@@ -589,12 +613,8 @@ class DocumentContentServiceImplTest {
         when(azureBlobClient.retrieveFile(doc.getContractSigned())).thenReturn(invalidPdf);
 
         // when
-        RestResponse<File> response = documentContentService.retrieveSignedFile(ONBOARDING_ID, false)
-                .await().indefinitely();
-
-        // then
-        assertNotNull(response);
-        assertEquals(RestResponse.Status.NOT_FOUND.getStatusCode(), response.getStatus());
+        assertThrows(InternalException.class, () ->
+                documentContentService.retrieveSignedFile(ONBOARDING_ID, false).await().indefinitely());
     }
 
     // ---- uploadAttachment ----
@@ -1811,12 +1831,15 @@ class DocumentContentServiceImplTest {
     @Test
     void uploadSignedContract_shouldCompleteSuccessfully() {
         // Arrange
-        String fileName = "filename";
+        String fileName = "contract.p7m";
         List<String> fiscalCodes = List.of("FC123");
         boolean skipVerification = false;
         boolean skipSignerIdentityCheck = false;
 
-        InputStream dummyFile = new ByteArrayInputStream("dummy content".getBytes());
+        byte[] cms = {0x30, 0x03, 0x06, 0x01, 0x2a};
+        String encodedCms = Base64.getEncoder().encodeToString(cms);
+        InputStream dummyFile = new ByteArrayInputStream(
+                (encodedCms.substring(0, 4) + "\r\n" + encodedCms.substring(4)).getBytes(StandardCharsets.US_ASCII));
 
         Document mockDocument = buildDocument(); // Usa il tuo helper esistente
         mockDocument.setContractFilename("original_contract.pdf");
@@ -1826,19 +1849,30 @@ class DocumentContentServiceImplTest {
         when(documentService.handleContractDocument(any(DocumentBuilderRequest.class), isNull()))
                 .thenReturn(Uni.createFrom().item(mockDocument));
         when(signatureService.verifyContractSignature(eq(ONBOARDING_ID), any(File.class), eq(fiscalCodes), eq(skipVerification), eq(skipSignerIdentityCheck)))
-                .thenReturn(Uni.createFrom().voidItem());
+                .thenAnswer(invocation -> {
+                    File uploadedFile = invocation.getArgument(1);
+                    assertArrayEquals(cms, Files.readAllBytes(uploadedFile.toPath()));
+                    return Uni.createFrom().voidItem();
+                });
         when(documentMsConfig.getContractPath()).thenReturn("/contracts/");
         when(azureBlobClient.uploadFile(anyString(), anyString(), any(byte[].class)))
-                .thenReturn("/contracts/" + ONBOARDING_ID + "/signed_original_contract.pdf");
+                .thenAnswer(invocation -> {
+                    assertArrayEquals(cms, invocation.getArgument(2));
+                    return "/contracts/" + ONBOARDING_ID + "/signed_original_contract.pdf";
+                });
         when(documentService.updateDocumentContractFilesById(any(Document.class)))
                 .thenReturn(Uni.createFrom().item(1L));
 
         // Act
+        DocumentBuilderRequest request = new DocumentBuilderRequest();
+        request.setFiscalCodes(fiscalCodes);
         var awaiter = documentContentService.uploadSignedContract(
-                ONBOARDING_ID, new DocumentBuilderRequest(), false, dummyFile, fileName, false, 1).await();
+                ONBOARDING_ID, request, false, dummyFile, fileName, false, 1).await();
 
         // Assert
         assertDoesNotThrow(awaiter::indefinitely);
+        verify(signatureService).verifyContractSignature(
+                eq(ONBOARDING_ID), any(File.class), eq(fiscalCodes), eq(skipVerification), eq(skipSignerIdentityCheck));
         verify(azureBlobClient).uploadFile(eq("/contracts/" + ONBOARDING_ID), anyString(), any(byte[].class));
         verify(documentService).updateDocumentContractFilesById(any(Document.class));
     }

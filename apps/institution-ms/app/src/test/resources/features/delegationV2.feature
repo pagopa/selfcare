@@ -77,3 +77,43 @@ Feature: DelegationV2
     And The response body contains:
       | status | 400                                          |
       | detail | institutionId or brokerId must not be null!! |
+
+  @RemoveCreatedDelegationsAfterScenario
+  Scenario Outline: Get delegations from <path> returns and counts only PT, AOO and EA delegations
+    Given User login with username "j.doe" and password "test"
+    And The following mock delegations exist:
+      | id         | createdAt            | from | to  | fromTaxCode | toTaxCode | fromType | toType | productId   | type       | status |
+      | del-pt     | 2026-08-01T10:00:00Z | 123  | 456 | 112233      | 445566    | PA       | PT     | prod-pagopa | PT         | ACTIVE |
+      | del-ea     | 2026-08-02T10:00:00Z | 123  | 456 | 112233      | 445566    | PA       | PT     | prod-pagopa | EA         | ACTIVE |
+      | del-member | 2026-08-03T10:00:00Z | 123  | 456 | 112233      | 445566    | PA       | PT     | prod-pagopa | MEMBERSHIP | ACTIVE |
+      | del-recip  | 2026-08-04T10:00:00Z | 123  | 456 | 112233      | 445566    | PA       | PT     | prod-pagopa | RECIPIENT  | ACTIVE |
+    And The following query params:
+      | institutionId | 123 |
+    When I send a GET request to "<path>"
+    Then The status code is 200
+    And The response body contains the list "delegations" of size 2
+    And The response body contains at path "delegations" the following list of objects in any order:
+      | id     | type |
+      | del-pt | PT   |
+      | del-ea | EA   |
+    And The response body contains:
+      | pageInfo.totalElements | 2 |
+      | pageInfo.totalPages    | 1 |
+    Given User login with username "j.doe" and password "test"
+    And The following query params:
+      | institutionId | 123 |
+      | page          | 0   |
+      | size          | 1   |
+    When I send a GET request to "<path>"
+    Then The status code is 200
+    And The response body contains the list "delegations" of size 1
+    And The response body contains:
+      | pageInfo.totalElements | 2 |
+      | pageInfo.totalPages    | 2 |
+      | pageInfo.pageNo        | 0 |
+      | pageInfo.pageSize      | 1 |
+
+    Examples:
+      | path                                        |
+      | /v2/delegations                             |
+      | /v2/delegations/delegations-with-pagination |

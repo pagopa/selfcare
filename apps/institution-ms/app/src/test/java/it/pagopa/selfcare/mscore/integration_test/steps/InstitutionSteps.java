@@ -7,6 +7,7 @@ import it.pagopa.selfcare.cucumber.utils.SharedStepData;
 import it.pagopa.selfcare.commons.tenant.TenantContext;
 import it.pagopa.selfcare.mscore.connector.dao.InstitutionRepository;
 import it.pagopa.selfcare.mscore.connector.dao.MailNotificationRepository;
+import it.pagopa.selfcare.mscore.connector.dao.model.InstitutionCounterEntity;
 import it.pagopa.selfcare.mscore.connector.dao.model.InstitutionEntity;
 import it.pagopa.selfcare.mscore.connector.dao.model.MailNotificationEntity;
 import it.pagopa.selfcare.mscore.connector.dao.model.inner.OnboardingEntity;
@@ -69,6 +70,28 @@ public class InstitutionSteps {
         });
     }
 
+    @After("@RemoveInstitutionCounterAfterScenario")
+    public void removeInstitutionCounter() {
+        mongoTemplate.remove(new Query(), InstitutionCounterEntity.class);
+    }
+
+    @And("The institution counter is initialized to {int}")
+    public void initializeInstitutionCounter(int value) {
+        final InstitutionCounterEntity counter = new InstitutionCounterEntity();
+        counter.setId(InstitutionCounterEntity.ID_SEQ_COUNTER_ID);
+        counter.setTenantId(tenantContext.requiredTenantId());
+        counter.setValue((long) value);
+        mongoTemplate.save(counter);
+    }
+
+    @And("The institution counter value is {int}")
+    public void checkInstitutionCounterValue(int expectedValue) {
+        final InstitutionCounterEntity counter = mongoTemplate.findById(
+                InstitutionCounterEntity.ID_SEQ_COUNTER_ID, InstitutionCounterEntity.class);
+        Assertions.assertNotNull(counter);
+        Assertions.assertEquals(expectedValue, counter.getValue().intValue());
+    }
+
     @And("A mock institution with id {string}")
     public void createMockInstitutionWithId(String id) {
         final InstitutionEntity entity = new InstitutionEntity();
@@ -103,6 +126,14 @@ public class InstitutionSteps {
         createMockInstitutionWithId(id);
         final InstitutionEntity entity = institutionRepository.findById(id).orElseThrow();
         entity.setDescription(description);
+        institutionRepository.save(entity);
+    }
+
+    @And("A mock institution with id {string} and idSeq {int}")
+    public void createMockInstitutionWithIdSeq(String id, int idSeq) {
+        createMockInstitutionWithId(id);
+        final InstitutionEntity entity = institutionRepository.findById(id).orElseThrow();
+        entity.setIdSeq(idSeq);
         institutionRepository.save(entity);
     }
 

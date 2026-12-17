@@ -1,6 +1,7 @@
 package it.pagopa.selfcare.dashboard.service;
 
 import it.pagopa.selfcare.commons.base.logging.LogUtils;
+import it.pagopa.selfcare.core.generated.openapi.v1.dto.DelegationCreationResponse;
 import it.pagopa.selfcare.core.generated.openapi.v1.dto.DelegationResponse;
 import it.pagopa.selfcare.core.generated.openapi.v1.dto.DelegationWithPaginationResponse;
 import it.pagopa.selfcare.core.generated.openapi.v1.dto.InstitutionsResponse;
@@ -62,7 +63,7 @@ public class DelegationServiceImpl implements DelegationService {
             setToInstitutionId(delegation);
         }
         DelegationId delegationId = new DelegationId();
-        DelegationResponse result = coreDelegationApiRestClient._createDelegationUsingPOST(delegationMapper.toDelegationRequest(delegation)).getBody();
+        DelegationCreationResponse result = coreDelegationApiRestClient._createDelegationUsingPOST(delegationMapper.toDelegationRequest(delegation)).getBody();
         log.debug("createDelegation result = {}", result);
         log.trace("createDelegation end");
         if (result != null) {

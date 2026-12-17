@@ -20,6 +20,14 @@ data "azurerm_subnet" "function" {
   resource_group_name  = var.vnet_resource_group_name
 }
 
+data "azurerm_subnet" "additional_function" {
+  for_each = toset(var.additional_function_subnet_names)
+
+  name                 = each.value
+  virtual_network_name = var.virtual_network_name
+  resource_group_name  = var.vnet_resource_group_name
+}
+
 data "azurerm_private_dns_zone" "container_apps" {
   name                = "azurecontainerapps.io"
   resource_group_name = var.vnet_resource_group_name
@@ -30,7 +38,7 @@ resource "azurerm_container_app" "proxy" {
   container_app_environment_id = data.azurerm_container_app_environment.environment.id
   resource_group_name          = var.resource_group_name
   revision_mode                = "Single"
-  workload_profile_name        = "Consumption"
+  workload_profile_name        = var.workload_profile_name
   tags                         = var.tags
 
   ingress {
@@ -46,6 +54,21 @@ resource "azurerm_container_app" "proxy" {
       }
       content {
         name             = "function-subnet-${ip_security_restriction.key}"
+        ip_address_range = ip_security_restriction.value
+        action           = "Allow"
+      }
+    }
+
+    # Kept separate so the rules of the primary subnet keep their names.
+    dynamic "ip_security_restriction" {
+      for_each = merge([
+        for subnet_name, subnet in data.azurerm_subnet.additional_function : {
+          for index, cidr in sort(tolist(subnet.address_prefixes)) :
+          "${subnet_name}-${index}" => cidr
+        }
+      ]...)
+      content {
+        name             = "fn-${ip_security_restriction.key}"
         ip_address_range = ip_security_restriction.value
         action           = "Allow"
       }

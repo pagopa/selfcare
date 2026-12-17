@@ -32,10 +32,15 @@ import it.pagopa.selfcare.delegation.event.repository.DelegationRepository;
 import it.pagopa.selfcare.delegation.event.repository.InstitutionRepository;
 import jakarta.inject.Inject;
 import org.bson.BsonDocument;
+import org.bson.BsonDocumentReader;
+import org.bson.codecs.DecoderContext;
+import org.bson.codecs.configuration.CodecRegistry;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
@@ -102,6 +107,44 @@ class DelegationCdcServiceTest {
     @RestClient
     @InjectMock
     WebhookApi webhookApi;
+
+    @Inject
+    ReactiveMongoClient mongoClient;
+
+    @ParameterizedTest
+    @EnumSource(value = DelegationType.class, names = {"MEMBERSHIP", "RECIPIENT"})
+    void decodeDelegationDocumentWithPspType(DelegationType type) {
+        CodecRegistry codecRegistry = mongoClient.getDatabase("selcMsCore")
+                .getCollection("Delegations", DelegationsEntity.class)
+                .getCodecRegistry();
+        BsonDocument document = BsonDocument.parse("{\"_id\": \"id\", \"type\": \"" + type.name() + "\", \"productId\": \"prod-pagopa\"}");
+
+        DelegationsEntity delegation = codecRegistry.get(DelegationsEntity.class)
+                .decode(new BsonDocumentReader(document), DecoderContext.builder().build());
+
+        assertEquals(type, delegation.getType());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = DelegationType.class, names = {"MEMBERSHIP", "RECIPIENT"})
+    void propagateDocumentToConsumers_pspTypeIsForwardedWithoutAggregates(DelegationType type) throws Exception {
+        ChangeStreamDocument<DelegationsEntity> document = mockNotPTDocument();
+        document.getFullDocument().setType(type);
+        when(eventHubRestClient.sendMessage(any())).thenReturn(Uni.createFrom().nullItem());
+        when(webhookApi.sendNotification(any())).thenReturn(Uni.createFrom().item(Response.ok().build()));
+
+        delegationCdcService.consumerDelegationRepositoryEvent(document);
+
+        ArgumentCaptor<DelegationNotificationToSend> eventCaptor = ArgumentCaptor.forClass(DelegationNotificationToSend.class);
+        verify(eventHubRestClient).sendMessage(eventCaptor.capture());
+        assertEquals(type, eventCaptor.getValue().getType());
+        ArgumentCaptor<NotificationRequest> webhookCaptor = ArgumentCaptor.forClass(NotificationRequest.class);
+        verify(webhookApi).sendNotification(webhookCaptor.capture());
+        assertEquals(objectMapper.writeValueAsString(eventCaptor.getValue()), webhookCaptor.getValue().getPayload());
+        verify(institutionRepository, never()).findInstitutionById(anyString());
+        verify(delegationRepository, never()).insertDelegations(ArgumentMatchers.any());
+        verify(tableClient, times(1)).upsertEntity(any());
+    }
 
     @Test
     void propagateDocumentToConsumers() {

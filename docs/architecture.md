@@ -147,8 +147,9 @@ sequenceDiagram
     BFF-->>FE: institution view
 ```
 
-dashboard-bff also calls onboarding-ms, document-ms, user-group-ms and the user registry, and forwards
-`X-Tenant-Id` on every Feign call (`TenantHeaderInterceptor`).
+dashboard-bff also calls onboarding-ms, document-ms, user-group-ms and the user registry. Internal
+Feign clients forward the tenant validated by the JWT filter (`TenantContext`) as `X-Tenant-Id`
+through `AuthorizationHeaderInterceptor` (`selc-commons-connector-rest`).
 
 ## External API path
 

@@ -4,12 +4,13 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.swagger.v3.oas.annotations.tags.Tags;
-import it.pagopa.selfcare.mscore.constant.DelegationType;
 import it.pagopa.selfcare.mscore.constant.GenericError;
 import it.pagopa.selfcare.mscore.constant.Order;
 import it.pagopa.selfcare.mscore.core.DelegationService;
+import it.pagopa.selfcare.mscore.core.InstitutionService;
 import it.pagopa.selfcare.mscore.exception.InvalidRequestException;
 import it.pagopa.selfcare.mscore.model.delegation.Delegation;
+import it.pagopa.selfcare.mscore.model.delegation.DelegationInstitution;
 import it.pagopa.selfcare.mscore.web.model.delegation.*;
 import it.pagopa.selfcare.mscore.web.model.mapper.DelegationMapper;
 import it.pagopa.selfcare.mscore.web.util.CustomExceptionMessage;
@@ -38,11 +39,14 @@ import java.util.Optional;
 public class DelegationController {
 
     private final DelegationService delegationService;
+    private final InstitutionService institutionService;
     private final DelegationMapper delegationMapper;
 
     public DelegationController(DelegationService delegationService,
+                                InstitutionService institutionService,
                                 DelegationMapper delegationMapper) {
         this.delegationService = delegationService;
+        this.institutionService = institutionService;
         this.delegationMapper = delegationMapper;
     }
 
@@ -51,7 +55,7 @@ public class DelegationController {
      *
      * @param delegation DelegationRequest
      * @return InstitutionResponse
-     * * Code: 201, Message: successful operation, DataType: DelegationResponse
+     * * Code: 201, Message: successful operation, DataType: DelegationCreationResponse
      * * Code: 400, Message: Bad Request, DataType: Problem
      * * Code: 409, Message: Conflict, DataType: Problem
      */
@@ -59,10 +63,10 @@ public class DelegationController {
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "${swagger.mscore.delegation.create}", description = "${swagger.mscore.delegation.create}")
     @PostMapping(produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<DelegationResponse> createDelegation(@RequestBody @Valid DelegationRequest delegation) {
+    public ResponseEntity<DelegationCreationResponse> createDelegation(@RequestBody @Valid DelegationRequest delegation) {
         CustomExceptionMessage.setCustomMessage(GenericError.CREATE_DELEGATION_ERROR);
         Delegation saved = delegationService.createDelegation(delegationMapper.toDelegation(delegation));
-        return ResponseEntity.status(HttpStatus.CREATED).body(delegationMapper.toDelegationResponse(saved));
+        return ResponseEntity.status(HttpStatus.CREATED).body(delegationMapper.toDelegationCreationResponse(saved));
     }
 
 
@@ -71,7 +75,7 @@ public class DelegationController {
      *
      * @param delegation DelegationRequest
      * @return InstitutionResponse
-     * * Code: 201, Message: successful operation, DataType: DelegationResponse
+     * * Code: 201, Message: successful operation, DataType: DelegationCreationResponse
      * * Code: 400, Message: Bad Request, DataType: Problem
      * * Code: 409, Message: Conflict, DataType: Problem
      */
@@ -80,10 +84,10 @@ public class DelegationController {
     @PostMapping(value = "/from-taxcode", produces = MediaType.APPLICATION_JSON_VALUE)
     @Tag(name = "Delegation")
     @Tag(name = "internal-v1")
-    public ResponseEntity<DelegationResponse> createDelegationFromInstitutionsTaxCode(@RequestBody @Valid DelegationRequestFromTaxcode delegation) {
+    public ResponseEntity<DelegationCreationResponse> createDelegationFromInstitutionsTaxCode(@RequestBody @Valid DelegationRequestFromTaxcode delegation) {
         CustomExceptionMessage.setCustomMessage(GenericError.CREATE_DELEGATION_ERROR);
         Delegation saved = delegationService.createDelegationFromInstitutionsTaxCode(delegationMapper.toDelegation(delegation));
-        return ResponseEntity.status(HttpStatus.CREATED).body(delegationMapper.toDelegationResponse(saved));
+        return ResponseEntity.status(HttpStatus.CREATED).body(delegationMapper.toDelegationCreationResponse(saved));
     }
 
 
@@ -162,13 +166,13 @@ public class DelegationController {
                                                                                         @Parameter(description = "${swagger.mscore.institutions.model.productId}")
                                                                                         @RequestParam(name = "productId", required = false) String productId,
                                                                                         @Parameter(description = "${swagger.mscore.delegation.model.type}")
-                                                                                        @RequestParam(name = "type", required = false) DelegationType type,
+                                                                                        @RequestParam(name = "type", required = false) DelegationTypeResource type,
                                                                                         @Parameter(description = "${swagger.mscore.page.cursor}")
                                                                                         @RequestParam(name = "cursor", required = false) Long cursor,
                                                                                         @Parameter(description = "${swagger.mscore.page.size}")
                                                                                         @RequestParam(name = "size", required = false, defaultValue = "100") @Min(1) @Max(100) Integer size) {
-        return ResponseEntity.status(HttpStatus.OK).body(delegationService.getDelegators(institutionId, productId, type, cursor, size)
-                .stream().map(d -> delegationMapper.toDelegationInstitutionResponse(d, productId)).toList());
+        return ResponseEntity.status(HttpStatus.OK).body(toDelegationInstitutionResponses(
+                delegationService.getDelegators(institutionId, productId, delegationMapper.toDelegationType(type), cursor, size), productId));
     }
 
     /**
@@ -189,13 +193,13 @@ public class DelegationController {
                                                                                        @Parameter(description = "${swagger.mscore.institutions.model.productId}")
                                                                                        @RequestParam(name = "productId", required = false) String productId,
                                                                                        @Parameter(description = "${swagger.mscore.delegation.model.type}")
-                                                                                       @RequestParam(name = "type", required = false) DelegationType type,
+                                                                                       @RequestParam(name = "type", required = false) DelegationTypeResource type,
                                                                                        @Parameter(description = "${swagger.mscore.page.cursor}")
                                                                                        @RequestParam(name = "cursor", required = false) Long cursor,
                                                                                        @Parameter(description = "${swagger.mscore.page.size}")
                                                                                        @RequestParam(name = "size", required = false, defaultValue = "100") @Min(1) @Max(100) Integer size) {
-        return ResponseEntity.status(HttpStatus.OK).body(delegationService.getDelegates(institutionId, productId, type, cursor, size)
-                .stream().map(d -> delegationMapper.toDelegationInstitutionResponse(d, productId)).toList());
+        return ResponseEntity.status(HttpStatus.OK).body(toDelegationInstitutionResponses(
+                delegationService.getDelegates(institutionId, productId, delegationMapper.toDelegationType(type), cursor, size), productId));
     }
 
   /**
@@ -216,5 +220,16 @@ public class DelegationController {
       delegationService.countDelegations(fromDate, toDate, productId).stream().map(delegationMapper::toDelegationInstitutionResponse).toList()
     );
   }
+
+    private List<DelegationInstitutionResponse> toDelegationInstitutionResponses(List<DelegationInstitution> delegationInstitutions,
+                                                                                 String productId) {
+        institutionService.computeDelegationFlag(delegationInstitutions.stream()
+                .map(DelegationInstitution::getInstitution)
+                .filter(Objects::nonNull)
+                .toList());
+        return delegationInstitutions.stream()
+                .map(d -> delegationMapper.toDelegationInstitutionResponse(d, productId))
+                .toList();
+    }
 
 }

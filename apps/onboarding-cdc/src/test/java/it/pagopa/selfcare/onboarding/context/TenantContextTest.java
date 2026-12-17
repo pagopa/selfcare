@@ -1,43 +1,35 @@
 package it.pagopa.selfcare.onboarding.context;
 
-import io.quarkus.test.junit.QuarkusTest;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.junit.jupiter.api.Test;
 
+import java.util.Set;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-@QuarkusTest
 class TenantContextTest {
 
+    private static final Set<String> SUPPORTED = Set.of("AR", "PNPG");
+
     @Test
-    void resolveReturnsDefaultTenantWhenBlank() {
-        assertEquals("PNPG", TenantContext.resolve(null));
-        assertEquals("PNPG", TenantContext.resolve(""));
-        assertEquals("PNPG", TenantContext.resolve("  "));
+    void exposesConfiguredTenant() {
+        assertEquals("AR", new TenantContext("AR", SUPPORTED).tenant());
     }
 
     @Test
-    void resolveReturnsSupportedTenant() {
-        assertEquals("AR", TenantContext.resolve("AR"));
+    void rejectsUnsupportedOrMissingTenant() {
+        assertThrows(IllegalStateException.class, () -> new TenantContext("UNKNOWN", SUPPORTED));
+        assertThrows(IllegalStateException.class, () -> new TenantContext("", SUPPORTED));
+        assertThrows(IllegalStateException.class, () -> new TenantContext(null, SUPPORTED));
     }
 
     @Test
-    void resolveThrowsOnUnsupportedTenant() {
-        assertThrows(IllegalArgumentException.class, () -> TenantContext.resolve("UNKNOWN"));
-    }
+    void tenantPropertyHasNoDefault() throws NoSuchMethodException {
+        ConfigProperty tenant = TenantContext.class.getConstructor(String.class, Set.class)
+                .getParameters()[0].getAnnotation(ConfigProperty.class);
 
-    @Test
-    void currentTenantOrDefaultReturnsDefaultWhenNoScope() {
-        assertNull(TenantContext.currentTenant());
-        assertEquals("PNPG", TenantContext.currentTenantOrDefault());
-    }
-
-    @Test
-    void openSetsAndRestoresTenant() {
-        try (TenantContext.Scope ignored = TenantContext.open("AR")) {
-            assertEquals("AR", TenantContext.currentTenant());
-        }
-        assertNull(TenantContext.currentTenant());
+        assertEquals("onboarding-cdc.tenant", tenant.name());
+        assertEquals(ConfigProperty.UNCONFIGURED_VALUE, tenant.defaultValue());
     }
 }

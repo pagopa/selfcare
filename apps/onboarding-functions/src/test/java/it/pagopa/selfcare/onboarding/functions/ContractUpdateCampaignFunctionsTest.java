@@ -49,7 +49,7 @@ class ContractUpdateCampaignFunctionsTest {
 
     @BeforeEach
     void setup() {
-        when(httpJwtValidator.authenticate(any(), any()))
+        when(httpJwtValidator.authenticate(any(), any(), org.mockito.ArgumentMatchers.anyString()))
             .thenReturn(
                 HttpAuthorization.authorized(
                     new CallerIdentity("requester-id", "SPID", null, null, null, null, null)));

@@ -1,6 +1,18 @@
 @Onboarding
 Feature: Onboarding collection
 
+  # Run before any other orchestration can populate the Function's service token cache.
+  @DurableAuthRetry
+  Scenario: Retry contract generation when Auth is temporarily unavailable without persisting JWTs
+    Given Preparing the invocation of "StartOnboardingOrchestration" HTTP call with onboardingId "89ad7142-24bb-48ad-8504-9c9232137e85"
+    And Auth returns 503 for the next service token request
+    When I send a GET request with given onboardingId
+    Then the response should have status code 202
+    And the answer should contain "id,purgeHistoryDeleteUri,restartPostUri"
+    And the orchestration completes after retrying "BuildContract"
+    And the Durable input, output and history contain no JWT
+    And there is a document for onboarding with status "PENDING"
+
   Scenario Outline: Verify correct invocation of the StartOnboardingOrchestration for workflow FOR_APPROVE_GPU request
     Given Preparing the invocation of "StartOnboardingOrchestration" HTTP call with onboardingId "89ad7142-24bb-48ad-8504-9c9231137e85"
     When I send a GET request with given onboardingId
@@ -59,17 +71,12 @@ Feature: Onboarding collection
 #    And the answer should contain "id,purgeHistoryDeleteUri,restartPostUri"
 #    And there is a document for onboarding with status "FAILED"
 
-  Scenario Outline: Verify correct invocation of the StartOnboardingOrchestration for correct workflow CONTRACT_REGISTRATION request
+  Scenario: Verify correct invocation of the StartOnboardingOrchestration for CONTRACT_REGISTRATION completion
     Given Preparing the invocation of "StartOnboardingOrchestration" HTTP call with onboardingId "89ad7142-24bb-48ad-8504-9c9232137e85"
     When I send a GET request with given onboardingId
     Then the response should have status code 202
     And the answer should contain "id,purgeHistoryDeleteUri,restartPostUri"
-    And there is a document for onboarding with status "<status>"
-
-    Examples:
-      | status    |
-      | PENDING   |
-      | COMPLETED |
+    And there is a document for onboarding with status "COMPLETED"
 
 #  Scenario: Verify correct invocation of the StartOnboardingOrchestration for incorrect workflow CONTRACT_REGISTRATION request
 #    Given Preparing the invocation of "StartOnboardingOrchestration" HTTP call with onboardingId "89ad7142-24bb-48ad-8504-9c9232137e97"
@@ -351,9 +358,32 @@ Feature: Onboarding collection
     Then the response should have status code 400
     And the onboarding status should not change
 
-  Scenario: Accept StartOnboardingOrchestration with a token without tenant_id claim attributed to the default tenant
+  Scenario: Accept StartOnboardingOrchestration with a token without tenant_id claim attributed to the header tenant
     Given Preparing the invocation of "StartOnboardingOrchestration" HTTP call with onboardingId "89ad7142-24bb-48ad-8504-9c9231137e85"
     And the request token has no tenant_id claim
     When I send a GET request with given onboardingId
     Then the response should have status code 202
     And the answer should contain "id,purgeHistoryDeleteUri,restartPostUri"
+
+  @tenant-isolation
+  Scenario: Accept a PNPG token without tenant_id claim attributed to the header tenant
+    Given Preparing the invocation of "webhookTest" HTTP call for tenant "PNPG"
+    And the request token has no tenant_id claim
+    When I send a POST request with a valid JSON body
+    Then the response should have status code 200
+
+  @tenant-isolation
+  Scenario: Route a PNPG onboarding to the PNPG Mongo database and M2M proxy
+    Given Preparing the invocation of "StartOnboardingOrchestration" HTTP call with onboardingId "7d3b1e4c-2f6a-4c1e-9b8d-5a0e6f7c9d21" for tenant "PNPG"
+    When I send a GET request with given onboardingId
+    Then the response should have status code 202
+    And the answer should contain "id,purgeHistoryDeleteUri,restartPostUri"
+    And there is a document for onboarding with status "COMPLETED"
+    And the onboarding is not present in the "AR" database
+    And the service token for tenant "PNPG" has been requested to its M2M proxy
+
+  @tenant-isolation
+  Scenario: Accept an authenticated HTTP function request for PNPG
+    Given Preparing the invocation of "webhookTest" HTTP call for tenant "PNPG"
+    When I send a POST request with a valid JSON body
+    Then the response should have status code 200

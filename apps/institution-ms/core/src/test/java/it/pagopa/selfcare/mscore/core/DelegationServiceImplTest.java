@@ -1,6 +1,7 @@
 package it.pagopa.selfcare.mscore.core;
 
 import it.pagopa.selfcare.mscore.api.DelegationConnector;
+import it.pagopa.selfcare.mscore.constant.CustomError;
 import it.pagopa.selfcare.mscore.constant.DelegationState;
 import it.pagopa.selfcare.mscore.constant.DelegationType;
 import it.pagopa.selfcare.mscore.constant.Order;
@@ -16,6 +17,8 @@ import it.pagopa.selfcare.onboarding.common.InstitutionType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -102,6 +105,7 @@ class DelegationServiceImplTest {
         doNothing().when(institutionService).updateInstitutionDelegation(any(),anyBoolean());
         Delegation response = delegationServiceImpl.createDelegation(dummyDelegationProdIo);
         verify(delegationConnector).save(dummyDelegationProdIo);
+        verify(delegationConnector, never()).checkIfActiveExistsToAnotherInstitution(any());
         assertNotNull(response);
         assertNotNull(response.getId());
         assertEquals(dummyDelegationProdIo.getId(), response.getId());
@@ -170,6 +174,7 @@ class DelegationServiceImplTest {
         doNothing().when(institutionService).updateInstitutionDelegation(any(),anyBoolean());
         Delegation response = delegationServiceImpl.createDelegation(dummyDelegationProdPagopa);
         verify(delegationConnector).save(dummyDelegationProdPagopa);
+        verify(delegationConnector, never()).checkIfActiveExistsToAnotherInstitution(any());
         verifyNoInteractions(mailNotificationService);
         assertNotNull(response);
         assertNotNull(response.getId());
@@ -223,6 +228,51 @@ class DelegationServiceImplTest {
         when(delegationServiceImpl.checkIfExistsWithStatus(dummyDelegationProdIo, DelegationState.ACTIVE)).thenReturn(true);
         assertThrows(ResourceConflictException.class, () -> delegationServiceImpl.createDelegation(dummyDelegationProdIo));
         verifyNoMoreInteractions(delegationConnector);
+    }
+
+    /**
+     * Method under test: {@link DelegationServiceImpl#createDelegation(Delegation)}
+     */
+    @ParameterizedTest
+    @EnumSource(value = DelegationType.class, names = {"MEMBERSHIP", "RECIPIENT"})
+    void testCreateDelegationWithSingleActivePerProductType(DelegationType type) {
+        Delegation delegation = createDelegationProdPagoPa();
+        delegation.setType(type);
+        Institution institution = new Institution();
+        institution.setId("id");
+        when(institutionService.retrieveInstitutionById(any())).thenReturn(institution);
+        when(delegationConnector.save(delegation)).thenAnswer(arg -> arg.getArguments()[0]);
+
+        Delegation response = delegationServiceImpl.createDelegation(delegation);
+
+        assertEquals(type, response.getType());
+        assertEquals(DelegationState.ACTIVE, response.getStatus());
+        verify(delegationConnector).checkIfActiveExistsToAnotherInstitution(delegation);
+        verify(delegationConnector).save(delegation);
+        verifyNoInteractions(mailNotificationService);
+    }
+
+    /**
+     * Method under test: {@link DelegationServiceImpl#createDelegation(Delegation)}
+     */
+    @ParameterizedTest
+    @EnumSource(value = DelegationType.class, names = {"MEMBERSHIP", "RECIPIENT"})
+    void testCreateDelegationWithActiveDelegationToAnotherInstitution(DelegationType type) {
+        Delegation delegation = createDelegationProdPagoPa();
+        delegation.setType(type);
+        Institution institution = new Institution();
+        institution.setId("id");
+        when(institutionService.retrieveInstitutionById(any())).thenReturn(institution);
+        when(delegationConnector.checkIfActiveExistsToAnotherInstitution(delegation)).thenReturn(true);
+
+        ResourceConflictException exception = assertThrows(ResourceConflictException.class,
+                () -> delegationServiceImpl.createDelegation(delegation));
+
+        assertEquals(CustomError.CREATE_DELEGATION_ANOTHER_DELEGATE_CONFLICT.getCode(), exception.getCode());
+        verify(delegationConnector, never()).save(any());
+        verify(delegationConnector, never()).findAndActivate(any());
+        verify(institutionService, never()).updateInstitutionDelegation(any(), anyBoolean());
+        verifyNoInteractions(mailNotificationService);
     }
 
     /**
@@ -358,6 +408,7 @@ class DelegationServiceImplTest {
     @Test
     void testCreateDelegationFromTaxCodeWithSubunitCode() {
         Delegation dummyDelegationTaxCode = createDelegationTaxCode();
+        dummyDelegationTaxCode.setType(DelegationType.PT);
         Institution institutionTo = new Institution();
         institutionTo.setId("id");
         institutionTo.setTaxCode("taxCodeTo");
@@ -366,14 +417,14 @@ class DelegationServiceImplTest {
         institutionFrom.setId("id");
         institutionFrom.setTaxCode("taxCodeFrom");
         institutionFrom.setIsTest(false);
-        when(delegationConnector.findAndActivate(anyString(), anyString(), anyString(), anyBoolean())).thenReturn(dummyDelegationTaxCode);
+        when(delegationConnector.findAndActivate(dummyDelegationTaxCode)).thenReturn(dummyDelegationTaxCode);
         when(institutionService.getInstitutions(dummyDelegationTaxCode.getToTaxCode(), dummyDelegationTaxCode.getToSubunitCode())).thenReturn(List.of(institutionTo));
         when(institutionService.getInstitutions(dummyDelegationTaxCode.getFromTaxCode(), dummyDelegationTaxCode.getFromSubunitCode())).thenReturn(List.of(institutionFrom));
         doNothing().when(institutionService).updateInstitutionDelegation(any(),anyBoolean());
         when(delegationConnector.checkIfExistsWithStatus(dummyDelegationTaxCode, DelegationState.ACTIVE)).thenReturn(false);
         when(delegationConnector.checkIfExistsWithStatus(dummyDelegationTaxCode, DelegationState.DELETED)).thenReturn(true);
         Delegation response = delegationServiceImpl.createDelegationFromInstitutionsTaxCode(dummyDelegationTaxCode);
-        verify(delegationConnector).findAndActivate(anyString(), anyString(), anyString(), anyBoolean());
+        verify(delegationConnector).findAndActivate(dummyDelegationTaxCode);
         assertNotNull(response);
         assertNotNull(response.getId());
         assertEquals(dummyDelegationTaxCode.getId(), response.getId());
@@ -418,6 +469,31 @@ class DelegationServiceImplTest {
         when(institutionService.getInstitutions(dummyDelegationProdPagopa.getFromTaxCode(), dummyDelegationProdPagopa.getFromSubunitCode())).thenReturn(List.of(institution));
         when(delegationConnector.checkIfExistsWithStatus(dummyDelegationProdPagopa, DelegationState.ACTIVE)).thenReturn(true);
         assertThrows(ResourceConflictException.class, () -> delegationServiceImpl.createDelegationFromInstitutionsTaxCode(dummyDelegationProdPagopa));
+    }
+
+    /**
+     * Method under test: {@link DelegationServiceImpl#createDelegationFromInstitutionsTaxCode(Delegation)}
+     */
+    @Test
+    void testCreateDelegationFromTaxCodeWithActiveDelegationToAnotherInstitution() {
+        Delegation delegation = createDelegationTaxCode();
+        delegation.setType(DelegationType.RECIPIENT);
+        Institution institutionTo = new Institution();
+        institutionTo.setId("idTo");
+        Institution institutionFrom = new Institution();
+        institutionFrom.setId("idFrom");
+        when(institutionService.getInstitutions(delegation.getToTaxCode(), delegation.getToSubunitCode())).thenReturn(List.of(institutionTo));
+        when(institutionService.getInstitutions(delegation.getFromTaxCode(), delegation.getFromSubunitCode())).thenReturn(List.of(institutionFrom));
+        when(delegationConnector.checkIfActiveExistsToAnotherInstitution(delegation)).thenReturn(true);
+
+        ResourceConflictException exception = assertThrows(ResourceConflictException.class,
+                () -> delegationServiceImpl.createDelegationFromInstitutionsTaxCode(delegation));
+
+        assertEquals(CustomError.CREATE_DELEGATION_ANOTHER_DELEGATE_CONFLICT.getCode(), exception.getCode());
+        assertEquals("idFrom", delegation.getFrom());
+        assertEquals("idTo", delegation.getTo());
+        verify(delegationConnector, never()).save(any());
+        verify(delegationConnector, never()).findAndActivate(any());
     }
 
     @Test

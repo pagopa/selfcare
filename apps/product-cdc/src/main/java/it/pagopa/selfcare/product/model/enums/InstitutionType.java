@@ -19,6 +19,7 @@ public enum InstitutionType {
   PRV_PF,
   GPU,
   SCEC,
+  TSP,
   DEFAULT;
 
   @JsonCreator

@@ -30,10 +30,8 @@ RUN echo "<settings>\n" \
          "</settings>\n" > settings.xml
 
 ARG REPO_SELFCARE
-ARG REPO_USERNAME
-ARG REPO_PASSWORD
 
-RUN mvn --global-settings settings.xml --projects :user-group-ms -DrepositoryId=${REPO_SELFCARE} -DrepoLogin=${REPO_USERNAME} -DrepoPwd=${REPO_PASSWORD} --also-make clean package -DskipTests
+RUN --mount=type=secret,id=repo_username --mount=type=secret,id=repo_password mvn --global-settings settings.xml --projects :user-group-ms -DrepositoryId=${REPO_SELFCARE} -DrepoLogin="$(cat /run/secrets/repo_username)" -DrepoPwd="$(cat /run/secrets/repo_password)" --also-make clean package -DskipTests
 
 
 FROM eclipse-temurin:17@sha256:d838da85ec7aa8fd72b613e30b5f7629d8f5ac70a4264d45735a8a2ed9af447c AS runtime

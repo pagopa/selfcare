@@ -19,6 +19,7 @@ import org.springframework.util.StringUtils;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 import static it.pagopa.selfcare.mscore.constant.CustomError.INSTITUTION_TAX_CODE_NOT_FOUND;
@@ -66,10 +67,16 @@ public class DelegationServiceImpl implements DelegationService {
                     CustomError.CREATE_DELEGATION_CONFLICT.getCode());
         }
 
+        if (isSingleActivePerProductType(delegation.getType())
+                && delegationConnector.checkIfActiveExistsToAnotherInstitution(delegation)) {
+            throw new ResourceConflictException(CustomError.CREATE_DELEGATION_ANOTHER_DELEGATE_CONFLICT.getMessage(),
+                    CustomError.CREATE_DELEGATION_ANOTHER_DELEGATE_CONFLICT.getCode());
+        }
+
         Delegation savedDelegation;
         try {
             if(checkIfExistsWithStatus(delegation, DelegationState.DELETED)){
-                savedDelegation = delegationConnector.findAndActivate(delegation.getFrom(), delegation.getTo(), delegation.getProductId(), delegation.getIsTest());
+                savedDelegation = delegationConnector.findAndActivate(delegation);
             } else {
                 delegation.setCreatedAt(OffsetDateTime.now());
                 delegation.setStatus(DelegationState.ACTIVE);
@@ -80,6 +87,10 @@ public class DelegationServiceImpl implements DelegationService {
             throw new MsCoreException(CREATE_DELEGATION_ERROR.getMessage(), CREATE_DELEGATION_ERROR.getCode());
         }
         return savedDelegation;
+    }
+
+    private static boolean isSingleActivePerProductType(DelegationType type) {
+        return Objects.nonNull(type) && DelegationType.SINGLE_ACTIVE_PER_PRODUCT_TYPES.contains(type);
     }
 
     private void setTaxCodesByInstitutionIds(Delegation delegation){

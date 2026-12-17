@@ -61,6 +61,12 @@ import static org.mockito.Mockito.*;
 @QuarkusTest
 public class CompletionServiceDefaultTest {
 
+    private static final String INSTITUTION_ORIGIN_FIELD = "institution.origin";
+    private static final String INSTITUTION_ORIGIN_ID_FIELD = "institution.originId";
+    private static final String INSTITUTION_TAX_CODE_FIELD = "institution.taxCode";
+    private static final String INSTITUTION_SUBUNIT_CODE_FIELD = "institution.subunitCode";
+    private static final String INSTITUTION_TYPE_FIELD = "institution.institutionType";
+
     @Inject
     CompletionServiceImpl completionServiceDefault;
 
@@ -149,7 +155,7 @@ public class CompletionServiceDefaultTest {
         onboarding.setInstitution(institution);
 
         // when
-        String result = completionServiceDefault.createInstitutionAndPersistInstitutionId(onboarding);
+        String result = inTenant("AR", () -> completionServiceDefault.createInstitutionAndPersistInstitutionId(onboarding));
 
         // then
         assertEquals(result, onboarding.getInstitution().getId());
@@ -183,7 +189,7 @@ public class CompletionServiceDefaultTest {
                 .thenReturn(panacheUpdateMock);
 
         // when
-        String result = completionServiceDefault.createInstitutionAndPersistInstitutionId(onboarding);
+        String result = inTenant("AR", () -> completionServiceDefault.createInstitutionAndPersistInstitutionId(onboarding));
 
         // then
         verify(institutionApi, times(1)).getInstitutionsUsingGET(any(), any(), any(), any(), any(), any());
@@ -222,7 +228,7 @@ public class CompletionServiceDefaultTest {
         when(institutionApi.getInstitutionsUsingGET(institution.getTaxCode(), null, null, null, null, null))
                 .thenReturn(response);
 
-        InstitutionResponse serviceResponse = completionServiceDefault.createOrRetrieveInstitution(onboarding);
+        InstitutionResponse serviceResponse = inTenant("AR", () -> completionServiceDefault.createOrRetrieveInstitution(onboarding));
 
         assertNotNull(serviceResponse);
         assertEquals("actual-id", serviceResponse.getId());
@@ -247,7 +253,7 @@ public class CompletionServiceDefaultTest {
         when(institutionApi.getInstitutionsUsingGET(institution.getTaxCode(), null, null, null, null, null))
                 .thenReturn(response);
 
-        InstitutionResponse serviceResponse = completionServiceDefault.createOrRetrieveInstitution(onboarding);
+        InstitutionResponse serviceResponse = inTenant("AR", () -> completionServiceDefault.createOrRetrieveInstitution(onboarding));
 
         assertNotNull(serviceResponse);
         assertEquals("actual-id", serviceResponse.getId());
@@ -276,7 +282,7 @@ public class CompletionServiceDefaultTest {
         when(institutionApi.getInstitutionsUsingGET(institution.getTaxCode(), null, null, null, null, null))
                 .thenReturn(response);
 
-        InstitutionResponse serviceResponse = completionServiceDefault.createOrRetrieveInstitution(onboarding);
+        InstitutionResponse serviceResponse = inTenant("AR", () -> completionServiceDefault.createOrRetrieveInstitution(onboarding));
 
         assertNotNull(serviceResponse);
         assertEquals("actual-id", serviceResponse.getId());
@@ -305,7 +311,7 @@ public class CompletionServiceDefaultTest {
         when(institutionApi.getInstitutionsUsingGET(institution.getTaxCode(), null, null, null, null, null))
                 .thenReturn(response);
 
-        InstitutionResponse serviceResponse = completionServiceDefault.createOrRetrieveInstitution(onboarding);
+        InstitutionResponse serviceResponse = inTenant("AR", () -> completionServiceDefault.createOrRetrieveInstitution(onboarding));
 
         assertNotNull(serviceResponse);
         assertEquals("actual-id", serviceResponse.getId());
@@ -334,7 +340,7 @@ public class CompletionServiceDefaultTest {
         when(institutionApi.getInstitutionsUsingGET(institution.getTaxCode(), null, null, null, null, null))
                 .thenReturn(response);
 
-        InstitutionResponse serviceResponse = completionServiceDefault.createOrRetrieveInstitution(onboarding);
+        InstitutionResponse serviceResponse = inTenant("AR", () -> completionServiceDefault.createOrRetrieveInstitution(onboarding));
 
         assertNotNull(serviceResponse);
         assertEquals("actual-id", serviceResponse.getId());
@@ -367,7 +373,7 @@ public class CompletionServiceDefaultTest {
         when(institutionApi.getInstitutionsUsingGET(institution.getTaxCode(), null, null, null, null, null))
                 .thenReturn(response);
 
-        InstitutionResponse serviceResponse = completionServiceDefault.createOrRetrieveInstitution(onboarding);
+        InstitutionResponse serviceResponse = inTenant("AR", () -> completionServiceDefault.createOrRetrieveInstitution(onboarding));
 
         assertNotNull(serviceResponse);
         assertEquals("actual-id", serviceResponse.getId());
@@ -395,7 +401,7 @@ public class CompletionServiceDefaultTest {
         when(institutionApi.getInstitutionsUsingGET(institution.getTaxCode(), null, null, null, null, null))
                 .thenReturn(response);
 
-        assertThrows(GenericOnboardingException.class, () -> completionServiceDefault.createOrRetrieveInstitution(onboarding));
+        assertThrows(GenericOnboardingException.class, () -> inTenant("AR", () -> completionServiceDefault.createOrRetrieveInstitution(onboarding)));
     }
 
     void mockOnboardingUpdateAndExecuteCreateInstitution(Onboarding onboarding) {
@@ -405,7 +411,7 @@ public class CompletionServiceDefaultTest {
         when(onboardingRepository.update("institution.id = ?1 and updatedAt = ?2 ", any(), any()))
                 .thenReturn(panacheUpdateMock);
 
-        completionServiceDefault.createInstitutionAndPersistInstitutionId(onboarding);
+        inTenant("AR", () -> completionServiceDefault.createInstitutionAndPersistInstitutionId(onboarding));
 
         verify(onboardingRepository, times(1))
                 .update("institution.id = ?1 and updatedAt = ?2 ", any(), any());
@@ -431,20 +437,32 @@ public class CompletionServiceDefaultTest {
     void rejectOutdatedOnboardings() {
 
         Onboarding onboarding = createOnboarding();
+        onboarding.setId("currentOnboardingId");
         onboarding.getInstitution().setOriginId("originId");
         onboarding.getInstitution().setOrigin(Origin.IPA);
 
-        PanacheUpdate panacheUpdateMock = mock(PanacheUpdate.class);
-        when(panacheUpdateMock.where("productId = ?1 and institution.origin = ?2 and institution.originId = ?3 and status = PENDING or status = TOBEVALIDATED",
-                onboarding.getProductId(), onboarding.getInstitution().getOrigin(), onboarding.getInstitution().getOriginId()))
-                .thenReturn(Long.valueOf(1));
-        when(onboardingRepository.update("status = ?1 and updatedAt = ?2 ", any(), any()))
-                .thenReturn(panacheUpdateMock);
+        com.mongodb.client.MongoCollection mongoCollection = mock(com.mongodb.client.MongoCollection.class);
+        when(onboardingRepository.mongoCollection()).thenReturn(mongoCollection);
 
         completionServiceDefault.rejectOutdatedOnboardings(onboarding);
 
-        verify(onboardingRepository, times(1))
-                .update("status = ?1 and updatedAt = ?2 ", any(), any());
+        ArgumentCaptor<org.bson.Document> queryCaptor = ArgumentCaptor.forClass(org.bson.Document.class);
+        ArgumentCaptor<org.bson.Document> updateCaptor = ArgumentCaptor.forClass(org.bson.Document.class);
+        verify(mongoCollection, times(1)).updateMany(queryCaptor.capture(), updateCaptor.capture());
+
+        org.bson.Document query = queryCaptor.getValue();
+        assertEquals(onboarding.getProductId(), query.getString("productId"));
+        assertEquals("IPA", query.getString(INSTITUTION_ORIGIN_FIELD));
+        assertEquals("originId", query.getString(INSTITUTION_ORIGIN_ID_FIELD));
+        assertNull(query.getString(INSTITUTION_TYPE_FIELD));
+        assertEquals(new org.bson.Document("$ne", "currentOnboardingId"), query.get("_id"));
+
+        org.bson.Document statusQuery = query.get("status", org.bson.Document.class);
+        assertEquals(List.of("PENDING", "TOBEVALIDATED"), statusQuery.getList("$in", String.class));
+
+        org.bson.Document setDoc = updateCaptor.getValue().get("$set", org.bson.Document.class);
+        assertEquals("REJECTED", setDoc.getString("status"));
+        assertNotNull(setDoc.get("updatedAt"));
     }
 
     @Test
@@ -468,18 +486,38 @@ public class CompletionServiceDefaultTest {
         verify(mongoCollection, times(1)).updateMany(queryCaptor.capture(), updateCaptor.capture());
 
         org.bson.Document query = queryCaptor.getValue();
-        assertEquals("12345678901", query.getString("institution.taxCode"));
-        assertEquals("IPA", query.getString("institution.origin"));
-        assertEquals("originId", query.getString("institution.originId"));
+        assertEquals("12345678901", query.getString(INSTITUTION_TAX_CODE_FIELD));
+        assertEquals("IPA", query.getString(INSTITUTION_ORIGIN_FIELD));
+        assertEquals("originId", query.getString(INSTITUTION_ORIGIN_ID_FIELD));
         assertEquals(onboarding.getProductId(), query.getString("productId"));
         assertNotNull(query.get("_id"));
         assertNotNull(query.get("status"));
-        assertNull(query.getString("institution.subunitCode"));
+        assertNull(query.getString(INSTITUTION_SUBUNIT_CODE_FIELD));
+        assertNull(query.getString(INSTITUTION_TYPE_FIELD));
 
         org.bson.Document update = updateCaptor.getValue();
         org.bson.Document setDoc = update.get("$set", org.bson.Document.class);
         assertEquals("OVERRIDDEN", setDoc.getString("status"));
         assertNotNull(setDoc.get("updatedAt"));
+    }
+
+    @Test
+    void rejectOutdatedOnboardings_withInstitutionType() {
+        Onboarding onboarding = createOnboarding();
+        onboarding.setId("currentOnboardingId");
+        onboarding.getInstitution().setOrigin(Origin.IPA);
+        onboarding.getInstitution().setOriginId("originId");
+        onboarding.getInstitution().setInstitutionType(InstitutionType.TSP);
+
+        com.mongodb.client.MongoCollection mongoCollection = mock(com.mongodb.client.MongoCollection.class);
+        when(onboardingRepository.mongoCollection()).thenReturn(mongoCollection);
+
+        completionServiceDefault.rejectOutdatedOnboardings(onboarding);
+
+        ArgumentCaptor<org.bson.Document> queryCaptor = ArgumentCaptor.forClass(org.bson.Document.class);
+        verify(mongoCollection, times(1)).updateMany(queryCaptor.capture(), any(org.bson.Document.class));
+
+        assertEquals("TSP", queryCaptor.getValue().getString(INSTITUTION_TYPE_FIELD));
     }
 
     @Test
@@ -489,6 +527,7 @@ public class CompletionServiceDefaultTest {
         onboarding.getInstitution().setOrigin(Origin.IPA);
         onboarding.getInstitution().setOriginId("originId");
         onboarding.getInstitution().setSubunitCode("SUB001");
+        onboarding.getInstitution().setInstitutionType(InstitutionType.TSP);
 
         com.mongodb.client.MongoCollection mongoCollection = mock(com.mongodb.client.MongoCollection.class);
         when(onboardingRepository.mongoCollection()).thenReturn(mongoCollection);
@@ -502,11 +541,12 @@ public class CompletionServiceDefaultTest {
         verify(mongoCollection, times(1)).updateMany(queryCaptor.capture(), any(org.bson.Document.class));
 
         org.bson.Document query = queryCaptor.getValue();
-        assertEquals("12345678901", query.getString("institution.taxCode"));
-        assertEquals("IPA", query.getString("institution.origin"));
-        assertEquals("originId", query.getString("institution.originId"));
+        assertEquals("12345678901", query.getString(INSTITUTION_TAX_CODE_FIELD));
+        assertEquals("IPA", query.getString(INSTITUTION_ORIGIN_FIELD));
+        assertEquals("originId", query.getString(INSTITUTION_ORIGIN_ID_FIELD));
         assertEquals(onboarding.getProductId(), query.getString("productId"));
-        assertEquals("SUB001", query.getString("institution.subunitCode"));
+        assertEquals("SUB001", query.getString(INSTITUTION_SUBUNIT_CODE_FIELD));
+        assertEquals("TSP", query.getString(INSTITUTION_TYPE_FIELD));
     }
 
     @Test
@@ -515,6 +555,7 @@ public class CompletionServiceDefaultTest {
         onboarding.setId("updateId");
         onboarding.setReferenceOnboardingId("adhesionId");
         onboarding.setWorkflowType(WorkflowType.CONTRACT_UPDATE);
+        onboarding.getInstitution().setInstitutionType(InstitutionType.TSP);
 
         com.mongodb.client.MongoCollection mongoCollection = mock(com.mongodb.client.MongoCollection.class);
         when(onboardingRepository.mongoCollection()).thenReturn(mongoCollection);
@@ -529,7 +570,8 @@ public class CompletionServiceDefaultTest {
         assertEquals("CONTRACT_UPDATE", query.getString("workflowType"));
         assertEquals(new org.bson.Document("$ne", "updateId"), query.get("_id"));
         assertEquals(new org.bson.Document("$in", List.of("REQUEST", "PENDING")), query.get("status"));
-        assertNull(query.get("institution.taxCode"));
+        assertEquals("TSP", query.getString(INSTITUTION_TYPE_FIELD));
+        assertNull(query.get(INSTITUTION_TAX_CODE_FIELD));
         assertEquals("OVERRIDDEN", updateCaptor.getValue().get("$set", org.bson.Document.class).getString("status"));
     }
 
@@ -851,7 +893,7 @@ public class CompletionServiceDefaultTest {
                 .thenReturn(response);
 
         assertThrows(ResourceNotFoundException.class,
-                () -> completionServiceDefault.createInstitutionAndPersistInstitutionId(onboarding));
+                () -> inTenant("AR", () -> completionServiceDefault.createInstitutionAndPersistInstitutionId(onboarding)));
 
         verify(institutionApi, never()).createInstitutionUsingPOST(any());
         verify(institutionApi, never()).createInstitutionFromIpaUsingPOST(any());
@@ -1123,7 +1165,9 @@ public class CompletionServiceDefaultTest {
         Response response = new ServerResponse(null, 200, null);
         when(userControllerApi.createUserByUserId(any(), any())).thenReturn(response);
         when(productService.getProduct(any())).thenReturn(product);
-        completionServiceDefault.persistUsers(onboarding);
+        try (TenantContext.Scope ignored = TenantContext.open("AR")) {
+            completionServiceDefault.persistUsers(onboarding);
+        }
 
         Mockito.verify(userControllerApi, times(1))
                 .createUserByUserId(any(), any());
@@ -1138,7 +1182,9 @@ public class CompletionServiceDefaultTest {
         onboarding.setDelegationId("delegationId");
 
         when(productService.getProduct(any())).thenReturn(product);
-        completionServiceDefault.persistUsers(onboarding);
+        try (TenantContext.Scope ignored = TenantContext.open("AR")) {
+            completionServiceDefault.persistUsers(onboarding);
+        }
 
         Mockito.verifyNoInteractions(userControllerApi);
     }
@@ -1177,7 +1223,9 @@ public class CompletionServiceDefaultTest {
                 ArgumentCaptor.forClass(org.openapi.quarkus.user_json.model.AddUserRoleDto.class);
 
         // When
-        completionServiceDefault.persistUsers(onboarding);
+        try (TenantContext.Scope ignored = TenantContext.open("AR")) {
+            completionServiceDefault.persistUsers(onboarding);
+        }
 
         // Then
         verify(userControllerApi, times(1)).createUserByUserId(anyString(), captor.capture());
@@ -1206,7 +1254,9 @@ public class CompletionServiceDefaultTest {
                 ArgumentCaptor.forClass(org.openapi.quarkus.user_json.model.AddUserRoleDto.class);
 
         // When
-        completionServiceDefault.persistUsers(onboarding);
+        try (TenantContext.Scope ignored = TenantContext.open("AR")) {
+            completionServiceDefault.persistUsers(onboarding);
+        }
 
         // Then
         verify(userControllerApi, times(1)).createUserByUserId(anyString(), captor.capture());
@@ -1233,7 +1283,9 @@ public class CompletionServiceDefaultTest {
                 ArgumentCaptor.forClass(org.openapi.quarkus.user_json.model.AddUserRoleDto.class);
 
         // When
-        completionServiceDefault.persistUsers(onboarding);
+        try (TenantContext.Scope ignored = TenantContext.open("AR")) {
+            completionServiceDefault.persistUsers(onboarding);
+        }
 
         // Then
         verify(userControllerApi, times(1)).createUserByUserId(anyString(), captor.capture());
@@ -1261,7 +1313,9 @@ public class CompletionServiceDefaultTest {
                 ArgumentCaptor.forClass(org.openapi.quarkus.user_json.model.AddUserRoleDto.class);
 
         // When
-        completionServiceDefault.persistUsers(onboarding);
+        try (TenantContext.Scope ignored = TenantContext.open("AR")) {
+            completionServiceDefault.persistUsers(onboarding);
+        }
 
         // Then
         verify(userControllerApi, times(1)).createUserByUserId(anyString(), captor.capture());
@@ -1745,43 +1799,34 @@ public class CompletionServiceDefaultTest {
         assertEquals("aggId", input.getAggregate().getId());
     }
 
-    @Nested
-    @TestProfile(CompletionServiceDefaultTest.ForceCreationProfile.class)
-    @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-    class ForceCreationProfile implements QuarkusTestProfile {
-
-        @Override
-        public Map<String, String> getConfigOverrides() {
-            return Map.of("onboarding-functions.force-institution-persist", "true");
-        }
-    }
-
     @Test
-    void forceInstitutionCreationFlagTrue() {
-        // given
+    void forceInstitutionCreationForPnpg() {
+        // given: PNPG forces the institution persist (onboarding-functions.behaviour.*.pnpg=true)
         Onboarding onboarding = createOnboarding();
 
-        Institution institutionSa = new Institution();
-        institutionSa.setTaxCode("taxCode");
-        institutionSa.setInstitutionType(InstitutionType.SA);
-        institutionSa.setOrigin(Origin.ANAC);
-        onboarding.setInstitution(institutionSa);
+        Institution institutionPg = new Institution();
+        institutionPg.setTaxCode("taxCode");
+        institutionPg.setInstitutionType(InstitutionType.PG);
+        institutionPg.setOrigin(Origin.INFOCAMERE);
+        onboarding.setInstitution(institutionPg);
 
-        InstitutionsResponse institutionsResponse = new InstitutionsResponse();
-        institutionsResponse.setInstitutions(List.of(dummyInstitutionResponse()));
-
-        when(institutionApi.getInstitutionsUsingGET(any(), any(), any(), any(), any(), any()))
-                .thenReturn(institutionsResponse);
-
-        PanacheUpdate panacheUpdateMock = mock(PanacheUpdate.class);
-        when(onboardingRepository.update("institution.id = ?1 and updatedAt = ?2 ", any(), any()))
-                .thenReturn(panacheUpdateMock);
+        when(institutionApi.createInstitutionFromInfocamereUsingPOST(any()))
+                .thenReturn(dummyInstitutionResponse());
 
         // when
-        completionServiceDefault.createInstitutionAndPersistInstitutionId(onboarding);
+        InstitutionResponse response =
+                inTenant("PNPG", () -> completionServiceDefault.createOrRetrieveInstitution(onboarding));
 
         // then
-        verify(institutionApi, times(1)).getInstitutionsUsingGET(any(), any(), any(), any(), any(), any());
+        assertNotNull(response);
+        verify(institutionApi, times(1)).createInstitutionFromInfocamereUsingPOST(any());
+        verify(institutionApi, never()).getInstitutionsUsingGET(any(), any(), any(), any(), any(), any());
+    }
+
+    private static <T> T inTenant(String tenant, java.util.function.Supplier<T> call) {
+        try (TenantContext.Scope ignored = TenantContext.open(tenant)) {
+            return call.get();
+        }
     }
 
     @Test

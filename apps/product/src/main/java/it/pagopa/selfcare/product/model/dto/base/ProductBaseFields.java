@@ -1,6 +1,7 @@
 package it.pagopa.selfcare.product.model.dto.base;
 
 import it.pagopa.selfcare.product.model.*;
+import it.pagopa.selfcare.product.model.enums.InstitutionType;
 import it.pagopa.selfcare.product.model.enums.ProductStatus;
 import jakarta.validation.constraints.NotBlank;
 import java.util.List;
@@ -35,6 +36,7 @@ public class ProductBaseFields {
   private List<BackOfficeEnvironmentConfiguration> backOfficeEnvironmentConfigurations;
   private List<String> testEnvProductIds;
   private List<String> institutionTypesAllowed;
+  private List<List<InstitutionType>> compatibleInstitutionTypes;
   private SigningConfiguration signingConfiguration;
   private List<ManagingInstitution> managingInstitutions;
   private List<WorkflowRule> workflowRules;

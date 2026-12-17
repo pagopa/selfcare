@@ -59,7 +59,6 @@ class HttpJwtValidatorTest {
   void setUp() {
     config = mock(JwtValidationConfig.class);
     when(config.allowedIssuers()).thenReturn(Set.of("SPID", "PAGOPA"));
-    when(config.defaultTenant()).thenReturn(Optional.of("PNPG"));
     publicKeys.clear();
     publicKeys.put("AR", pem(arKeys));
     publicKeys.put("PNPG", pem(pnpgKeys));
@@ -310,11 +309,11 @@ class HttpJwtValidatorTest {
     // then
     assertFalse(response.isRejected());
     assertEquals("PNPG", response.caller().tenant());
-    assertEquals("default", response.caller().tenantSource());
+    assertEquals("header", response.caller().tenantSource());
   }
 
   @Test
-  void rejectsTokenWithoutTenantClaimForNonDefaultTenant() {
+  void acceptsArTokenWithoutTenantClaimAttributedToHeaderTenant() {
     // given
     String jwt = token(arKeys, claims("SPID", "user-id", null), 60);
 
@@ -322,17 +321,18 @@ class HttpJwtValidatorTest {
     HttpAuthorization response = authenticate(jwt, "AR");
 
     // then
-    assertStatus(response, HttpStatus.UNAUTHORIZED);
+    assertFalse(response.isRejected());
+    assertEquals("AR", response.caller().tenant());
+    assertEquals("header", response.caller().tenantSource());
   }
 
   @Test
-  void rejectsTokenWithoutTenantClaimWhenNoDefaultTenantIsConfigured() {
+  void rejectsTokenWithoutTenantClaimSignedByAnotherTenantKey() {
     // given
-    when(config.defaultTenant()).thenReturn(Optional.empty());
     String jwt = token(pnpgKeys, claims("SPID", "user-id", null), 60);
 
     // when
-    HttpAuthorization response = authenticate(jwt, "PNPG");
+    HttpAuthorization response = authenticate(jwt, "AR");
 
     // then
     assertStatus(response, HttpStatus.UNAUTHORIZED);
@@ -372,19 +372,6 @@ class HttpJwtValidatorTest {
   void rejectsUnsupportedTenantClaim() {
     // given
     String jwt = token(arKeys, claims("SPID", "user-id", "XX"), 60);
-
-    // when
-    HttpAuthorization response = authenticate(jwt, "AR");
-
-    // then
-    assertStatus(response, HttpStatus.UNAUTHORIZED);
-  }
-
-  @Test
-  void rejectsTokenWithoutTenantClaimWhenDefaultTenantIsNotSupported() {
-    // given
-    when(registry.supportedTenantIds()).thenReturn(Set.of("AR"));
-    String jwt = token(arKeys, claims("SPID", "user-id", null), 60);
 
     // when
     HttpAuthorization response = authenticate(jwt, "AR");
@@ -438,6 +425,69 @@ class HttpJwtValidatorTest {
 
     // then
     assertStatus(response, HttpStatus.UNAUTHORIZED);
+  }
+
+  @Test
+  void serviceTokensAreBoundToTenantAudienceAndKey() {
+    when(registry.jwtSessionAudience("AR")).thenReturn(Optional.of("api.ar"));
+    when(registry.jwtSessionAudience("PNPG")).thenReturn(Optional.of("api.pnpg"));
+    when(config.serviceAllowedOperations()).thenReturn(Set.of("Notification"));
+    when(config.serviceEnforce()).thenReturn(true);
+    for (String tenant : Set.of("AR", "PNPG")) {
+      KeyPair key = "AR".equals(tenant) ? arKeys : pnpgKeys;
+      Map<String, Object> claims = claims("PAGOPA", "service-uid", tenant);
+      claims.put("token_use", "service");
+      claims.put("aud", "AR".equals(tenant) ? "api.ar" : "api.pnpg");
+      assertFalse(authenticateFunction(token(key, claims, 60), tenant, "Notification").isRejected());
+      assertStatus(authenticateFunction(token(key, claims, 60),
+          "AR".equals(tenant) ? "PNPG" : "AR", "Notification"), HttpStatus.UNAUTHORIZED);
+      assertStatus(authenticateFunction(token(key, claims, -60), tenant, "Notification"),
+          HttpStatus.UNAUTHORIZED);
+      claims.put("aud", "AR".equals(tenant) ? "api.pnpg" : "api.ar");
+      assertStatus(authenticateFunction(token(key, claims, 60), tenant, "Notification"),
+          HttpStatus.UNAUTHORIZED);
+    }
+  }
+
+  @Test
+  void servicePolicyRestrictsOperationsAndRejectsUserTokensOnNotification() {
+    when(config.serviceEnforce()).thenReturn(true);
+    when(config.serviceAllowedOperations()).thenReturn(Set.of("Notification"));
+    Map<String, Object> claims = claims("PAGOPA", "service-uid", "AR");
+    claims.put("token_use", "service");
+    assertStatus(authenticateFunction(token(arKeys, claims, 60), "AR", "ResendNotification"),
+        HttpStatus.FORBIDDEN);
+    claims.put("token_use", "user");
+    assertStatus(authenticateFunction(token(arKeys, claims, 60), "AR", "Notification"),
+        HttpStatus.FORBIDDEN);
+    assertFalse(authenticateFunction(token(arKeys, claims, 60), "AR", "messageAcknowledgment")
+        .isRejected());
+  }
+
+  @Test
+  void legacyCdcTokenRemainsAcceptedUntilExplicitlyDisabled() {
+    when(config.serviceEnforce()).thenReturn(true);
+    when(config.legacyServiceTokenEnabled()).thenReturn(true);
+    String legacy = token(arKeys, claims("SPID", "legacy-cdc", "AR"), 60);
+    assertFalse(authenticateFunction(legacy, "AR", "Notification").isRejected());
+    when(config.legacyServiceTokenEnabled()).thenReturn(false);
+    assertStatus(authenticateFunction(legacy, "AR", "Notification"), HttpStatus.FORBIDDEN);
+  }
+
+  @Test
+  void servicePolicyCanLogOnlyButNeverDefaultsMissingServiceTenant() {
+    Map<String, Object> claims = claims("PAGOPA", "service-uid", "PNPG");
+    claims.put("token_use", "service");
+    assertFalse(authenticateFunction(token(pnpgKeys, claims, 60), "PNPG", "ResendNotification")
+        .isRejected());
+    claims.remove("tenant_id");
+    assertStatus(authenticateFunction(token(pnpgKeys, claims, 60), "PNPG", "Notification"),
+        HttpStatus.UNAUTHORIZED);
+  }
+
+  private HttpAuthorization authenticateFunction(String jwt, String tenant, String function) {
+    return validator.authenticate(request(
+        Map.of("Authorization", "Bearer " + jwt, "X-Tenant-Id", tenant)), context, function);
   }
 
   private HttpAuthorization authenticate(String jwt, String tenant) {

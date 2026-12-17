@@ -300,6 +300,25 @@ class ProductServiceImplTest {
                 () -> productService.getOnboardingDecision("prod-io", DECISION_REQUEST, null).await().indefinitely());
     }
 
+    @Test
+    void getProduct_shouldReturnProductWithoutValidityCheck() {
+        ProductResponse expected = new ProductResponse();
+        when(productApi.getProductById("prod-rtp", "AR")).thenReturn(Uni.createFrom().item(expected));
+
+        assertSame(expected, productService.getProduct("prod-rtp").await().indefinitely());
+        verify(productApi).getProductById("prod-rtp", "AR");
+        verifyNoMoreInteractions(productApi);
+    }
+
+    @Test
+    void getProduct_shouldTranslateNotFound() {
+        when(productApi.getProductById("prod-rtp", "AR"))
+                .thenReturn(Uni.createFrom().failure(new WebApplicationException(Response.Status.NOT_FOUND)));
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> productService.getProduct("prod-rtp").await().indefinitely());
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {401, 403, 500, 503})
     void getValidProduct_shouldPreserveRemoteFailures(int status) {

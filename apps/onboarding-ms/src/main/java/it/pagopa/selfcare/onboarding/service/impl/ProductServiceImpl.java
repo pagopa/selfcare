@@ -62,6 +62,12 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    public Uni<ProductResponse> getProduct(String productId) {
+        log.info("Calling getProductById: productId={}", Encode.forJava(String.valueOf(productId)));
+        return mapNotFound(productController.getProductById(productId, canonicalTenant(null)), productId);
+    }
+
+    @Override
     public Uni<ProductResponse> getValidProduct(String productId) {
         log.info("Calling getValidProductById: productId={}", Encode.forJava(String.valueOf(productId)));
         return getValidProduct(productId, null);

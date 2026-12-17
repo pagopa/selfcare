@@ -13,8 +13,14 @@
 ## Responsibilities
 
 - Institution registry (`Institution` collection): create from IPA, ANAC, IVASS, Infocamere, PDA or raw data (one `CreateInstitutionStrategy*` per source), update, search, onboarded products, geotaxonomies, billing data.
+  - `idSeq` (integer, at the root of the institution) is the progressive number of the CRM code; the full code (product + institution type + progressive) is built by `contracts-crm-ms`. institution-ms stores it and returns it in `InstitutionResponse` (also on the external APIs), but no API can set it: neither `PUT /institutions/{id}` (`InstitutionPut`, `InstitutionMapperHelper`) nor the creation requests (`InstitutionRequest`).
+  - Automatic assignment, enabled per tenant by `INSTITUTION_ID_SEQ_TENANTS` (comma-separated tenant ids, empty by default, so that a single instance serving several tenants can enable only some of them): `InstitutionConnectorImpl.save`, used by every creation path, gives a new institution (no document with its `_id` yet) the next value of the tenant counter (`InstitutionIdSeqGenerator`). It never overwrites an `idSeq` and never assigns one to an existing institution. The counter is the document `{ _id: "idSeq", tenantId: "<tenant>", value: <last assigned idSeq> }` of the `InstitutionCounters` collection (one document per counter), incremented atomically (`findAndModify` + `$inc`): uniqueness comes from the counter, because Cosmos DB cannot add a unique index on `Institution`. The counter is never created by the service: it must be initialized (with `tenantId`, because of the strict data isolation) to the highest existing `idSeq` before the tenant is added to the list; while it is missing, new institutions are saved without `idSeq` and a warning with the tenant and the institution id is logged. At startup the service logs the enabled tenants, or that the assignment is disabled for every tenant.
 - Onboarding bookkeeping on institutions (add/delete onboarded product, `HEAD /onboarding*` checks); on onboarding it upserts a `MailNotification` document consumed by [institution-send-mail-scheduler](institution-send-mail-scheduler.md).
 - Delegations between institutions (`Delegations` collection): create, list (v1 and paginated v2), count, delete; notification e-mails to the delegate (SMTP/PEC and OneMail).
+  - Types in the model: `PT`, `AOO`, `EA`, `MEMBERSHIP`, `RECIPIENT`. The creation APIs (`POST /delegations`, `POST /delegations/from-taxcode`) accept and return every type (`DelegationCreationTypeResource`, response `DelegationCreationResponse`). The read APIs accept and return only `PT`, `AOO` and `EA` (`DelegationTypeResource`, `DelegationResponse`), and the queries that return delegations always filter on these types (`DelegationType.VISIBLE_TYPES`), so that `MEMBERSHIP` and `RECIPIENT` stay hidden from the current consumers. `GET /delegations/count` is the exception: it counts every type, because the data lake also reads the new types, and it returns only counts per product.
+  - Creation rules: an identical `ACTIVE` delegation (same `from`, `to`, product and type) returns 409 (code `0041`). For `MEMBERSHIP` and `RECIPIENT` (`DelegationType.SINGLE_ACTIVE_PER_PRODUCT_TYPES`) the delegator can have only one `ACTIVE` delegation per type and product: if it already has one towards another `to`, the creation returns 409 (code `0048`). The notification e-mail is sent only for `PT` delegations created by `POST /delegations`.
+  - The institution `delegation` flag returned by the API is computed when the institution is returned (`InstitutionService.computeDelegationFlag`, one query per response): it is `true` only if the institution is the delegate (`to`) of at least one `ACTIVE` delegation of type `PT`, `AOO` or `EA`. The value stored on the institution is no longer read by the API, but it is still written as before: initialised from the institution creation request, set to `true` when a delegation is created and reset to `false` when a delegation is deleted and the institution is no longer the delegate of any `ACTIVE` delegation (of any type).
+  - Creating a delegation by institution IDs or tax codes reactivates a matching deleted record (same sender, recipient, product, and type), retains its ID, and saves the sender and recipient names from the new request.
 - Resend `sc-delegations` events from a date (`POST /events/delegations`). The normal event flow is done by [delegation-cdc](delegation-cdc.md); institution changes are published by [institution-cdc](institution-cdc.md).
 
 ## Architecture
@@ -52,7 +58,7 @@ Not an application API in APIM. It is a backend of external APIs in `infra/resou
 
 | Resource | Usage |
 |---|---|
-| MongoDB `selcMsCore`: `Institution`, `Delegations`, `MailNotification` | Read/write; all three carry an internal `tenantId` |
+| MongoDB `selcMsCore`: `Institution`, `Delegations`, `MailNotification`, `InstitutionCounters` | Read/write; all four carry an internal `tenantId` |
 | Event Hub `sc-delegations` | Resend of delegation events only (`EventsServiceImpl`) |
 | Blob storage, binding `products` | `products.json` catalogue (via tenant registry) |
 | Blob storage, binding `mail-templates` (documents container) | Mail templates, e.g. `contracts/template/mail/delegation-notification/1.0.1.json` |
@@ -81,6 +87,7 @@ Properties live in `app/src/main/resources/config/` and in each connector's `src
 | Tenant registry | `SELFCARE_TENANT_DATA_ISOLATION`, `TENANT_SUPPORTED_TENANTS`, `TENANT_DEFAULT`, `TENANT_MONGODB_ENABLED`, `TENANT_STORAGE_ENABLED`, `TENANT_STORAGE_MANDATORY_KEYS`, `TENANT_STRICT_DATA_ISOLATION`, `MONGODB_APPNAME` |
 | MongoDB / JWT (referenced by the registry) | `MONGODB_CONNECTION_STRING_<TENANT>`, `JWT_PUBLIC_KEY_<TENANT>`; legacy single-tenant `MONGODB_CONNECTION_URI`, `MONGODB_NAME_SELC_MSCORE` |
 | Storage identities | `INSTITUTION_PRODUCTS_STORAGE_CLIENT_ID`, `INSTITUTION_MAIL_TEMPLATES_STORAGE_CLIENT_ID` |
+| Institutions | `INSTITUTION_ID_SEQ_TENANTS` (tenants with automatic `idSeq` assignment, e.g. `AR`; empty by default) |
 | REST clients | `USERVICE_PARTY_REGISTRY_PROXY_URL`, `USERVICE_USER_REGISTRY_URL`, `USER_REGISTRY_API_KEY`, `SELFCARE_USER_URL`, `ONE_MAIL_URL`, `ONE_MAIL_API_KEY`, `ONE_MAIL_SENDER_ADDRESS` |
 | Event Hub | `EVENT_HUB_BASE_PATH`, `EVENT_HUB_SC_DELEGATIONS_TOPIC`, `SHARED_ACCESS_KEY_NAME`, `EVENTHUB_SENDER_MANAGED_IDENTITY_CLIENT_ID` |
 | Mail | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SSL`, `SMTP_USR`, `SMTP_PSW`, `MAIL_SENDER_ADDRESS`, `DESTINATION_MAILS`, `SEND_DELEGATION_PEC`, `USER_MAIL_ENABLED`, `PEC_NOTIFICATION_DISABLED`, `PEC_NOTIFICATION_FREQUENCY`, `EPOCH_DATE_PEC_NOTIFICATION`, `MAIL_TEMPLATE_DELEGATION_NOTIFICATION_PATH`, `ONBOARDING_SEND_EMAIL_TO_INSTITUTION`, `ONBOARDING_INSTITUTION_ALTERNATIVE_EMAIL`, `LOGO_URL`, `PAGOPA_LOGO_URL` |
@@ -125,7 +132,7 @@ Compose starts `userms` only after the Azurite seeder exits successfully, so its
 
 ## Deployment
 
-- Container Apps `selc-<env>-institution-ms` (AR) and `selc-<env>-pnpg-institution-ms` (PNPG), image `selfcare-institution-ms`, stacks `dev|uat|prod-ar` and `dev|uat|prod-pnpg`; the stacks also provision database `selcMsCore` and collections `Institution`, `Delegations`, `MailNotification`.
+- Container Apps `selc-<env>-institution-ms` (AR) and `selc-<env>-pnpg-institution-ms` (PNPG), image `selfcare-institution-ms`, stacks `dev|uat|prod-ar` and `dev|uat|prod-pnpg`; the stacks also provision database `selcMsCore` and collections `Institution`, `Delegations`, `MailNotification`, `InstitutionCounters`.
 - PR: `.github/workflows/pr_institution_ms.yml`, `.github/workflows/pr_institution_ms_infra.yml`; integration tests: `.github/workflows/integration_test_institution_ms.yml`.
 - Release: `.github/workflows/trigger_release_institution_ms.yml` → `release_app.yml` for `ar` and `pnpg`; DEV auto-release via `trigger_deploy_after_merge.yml`.
 

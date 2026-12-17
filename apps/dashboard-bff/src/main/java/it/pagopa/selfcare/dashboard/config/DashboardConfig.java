@@ -17,10 +17,6 @@ public class DashboardConfig {
 
     @Data
     public static class BlobStorage {
-        private String containerProduct;
         private String filepathProduct;
-        private String connectionStringProduct;
-        private String accountNameProduct;
-        private String managedIdentityClientIdProduct;
     }
 }

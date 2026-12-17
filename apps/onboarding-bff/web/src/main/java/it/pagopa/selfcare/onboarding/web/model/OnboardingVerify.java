@@ -21,4 +21,7 @@ public class OnboardingVerify {
     @Schema(description = "${swagger.onboarding.model.expiringDate}")
     private LocalDateTime expiringDate;
 
+    @Schema(description = "${swagger.onboarding.model.expirationDays}")
+    private Integer expirationDays;
+
 }

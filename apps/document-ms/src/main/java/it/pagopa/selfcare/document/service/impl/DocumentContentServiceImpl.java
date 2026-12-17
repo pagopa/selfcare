@@ -155,10 +155,15 @@ public class DocumentContentServiceImpl implements DocumentContentService {
                 .onItem().transformToUni(document ->
                         fetchFileFromBlob(document.getContractSigned(), document.getStorageOrigin())
                                 .emitOn(Infrastructure.getDefaultWorkerPool())
-                                .onItem().transform(contract -> validateAndExtractSignedFile(contract, document.getContractSigned(), downloadP7MFile))
+                                .onItem().transformToUni(contract -> Uni.createFrom().item(() ->
+                                                validateAndExtractSignedFile(contract, document.getContractSigned(), downloadP7MFile))
+                                        .onFailure().transform(failure -> {
+                                            log.error("Unable to process stored signed contract for onboardingId={}",
+                                                    sanitize(onboardingId), failure);
+                                            return new InternalException("Stored signed contract cannot be processed");
+                                        }))
                                 .onItem().transform(processedFile -> buildDownloadResponse(processedFile, document, true))
-                )
-                .onFailure().recoverWithItem(() -> RestResponse.ResponseBuilder.<File>notFound().build());
+                );
     }
 
     private void isP7mValid(File contract) {
@@ -665,7 +670,7 @@ public class DocumentContentServiceImpl implements DocumentContentService {
             try (fileUpload) {
                 Path tempPath = Files.createTempFile("signed-", "-" + fileName);
                 Files.copy(fileUpload, tempPath, StandardCopyOption.REPLACE_EXISTING);
-                return tempPath.toFile();
+                return DocumentFileUtils.decodeBase64Cms(tempPath.toFile());
             } catch (IOException e) {
                 throw new RuntimeException("Error during signed file creation", e);
             }
@@ -954,6 +959,7 @@ public class DocumentContentServiceImpl implements DocumentContentService {
     }
 
     private File validateAndExtractSignedFile(File contract, String contractSignedPath, boolean downloadP7MFile) {
+        contract = DocumentFileUtils.decodeBase64Cms(contract);
         if (contractSignedPath.endsWith(".pdf")) {
             DocumentFileUtils.isPdfValid(contract);
             return contract;

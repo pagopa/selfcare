@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -19,46 +19,33 @@ import static org.mockito.Mockito.when;
 class TenantHeaderClientRequestFilterTest {
 
     @Inject
-    TenantHeaderClientRequestFilter filter;
+    TenantHeaderClientRequestFilter tenantFilter;
+
+    @Inject
+    FunctionKeyClientRequestFilter functionKeyFilter;
 
     @Test
-    void sendsStackDefaultTenantAndTechnicalAuthorization() {
-        // given
+    void sendsDeploymentTenantWithoutAuthorization() {
         MultivaluedMap<String, Object> headers = new MultivaluedHashMap<>();
 
-        // when
-        filter.filter(requestContext(headers));
+        tenantFilter.filter(requestContext(headers));
 
-        // then
         assertEquals(List.of("PNPG"), headers.get(TenantContext.TENANT_HEADER));
-        assertTechnicalAuthorization(headers);
-        assertEquals(List.of("test-function-key"), headers.get("x-functions-key"));
+        assertNull(headers.get("Authorization"));
     }
 
     @Test
-    void sendsTenantOfCurrentContext() {
-        // given
+    void sendsFunctionKey() {
         MultivaluedMap<String, Object> headers = new MultivaluedHashMap<>();
 
-        // when
-        try (TenantContext.Scope ignored = TenantContext.open("PNPG")) {
-            filter.filter(requestContext(headers));
-        }
+        functionKeyFilter.filter(requestContext(headers));
 
-        // then
-        assertEquals(List.of("PNPG"), headers.get(TenantContext.TENANT_HEADER));
-        assertTechnicalAuthorization(headers);
         assertEquals(List.of("test-function-key"), headers.get("x-functions-key"));
     }
 
     private static ClientRequestContext requestContext(MultivaluedMap<String, Object> headers) {
         ClientRequestContext requestContext = mock(ClientRequestContext.class);
         when(requestContext.getHeaders()).thenReturn(headers);
-        when(requestContext.getStringHeaders()).thenReturn(new MultivaluedHashMap<>());
         return requestContext;
-    }
-
-    private static void assertTechnicalAuthorization(MultivaluedMap<String, Object> headers) {
-        assertTrue(headers.getFirst("Authorization").toString().startsWith("Bearer eyJ"));
     }
 }

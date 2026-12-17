@@ -138,10 +138,25 @@ data "azurerm_user_assigned_identity" "product_storage_blob_identity" {
   resource_group_name = "selc-${module.local.config.env_short}-${module.local.config.domain}-user-managed-identity-rg"
 }
 
+# PNPG tenant served by this deployment: product storage and identity of the legacy PNPG stack
+data "azurerm_storage_account" "pnpg_product_storage" {
+  name                = "selc${module.local.config.env_short}${module.local.config.location_short}pnpgcheckoutst01"
+  resource_group_name = "selc-${module.local.config.env_short}-${module.local.config.location_short}-pnpg-checkout-fe-rg"
+}
+
+data "azurerm_user_assigned_identity" "pnpg_product_storage_blob_identity" {
+  name                = "selc-${module.local.config.env_short}-pnpg-product-storage-blob-managed-identity"
+  resource_group_name = "selc-${module.local.config.env_short}-pnpg-user-managed-identity-rg"
+}
+
 ###############################################################################
 # LOCAL VARIABLES
 ###############################################################################
 locals {
+  ar_key_vault_secrets_uri   = "https://${module.local.config.key_vault_name}.vault.azure.net/secrets"
+  pnpg_key_vault_secrets_uri = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets"
+  pnpg_private_dns_domain    = "blackhill-644148c0.westeurope.azurecontainerapps.io"
+
   app_settings_onboarding_ms = [
     {
       name  = "JAVA_TOOL_OPTIONS"
@@ -176,6 +191,30 @@ locals {
       value = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}"
     },
     {
+      name  = "MS_CORE_URL_AR"
+      value = "https://selc-${module.local.config.env_short}-institution-ms-ca.${module.local.config.private_dns_name_domain}"
+    },
+    {
+      name  = "MS_CORE_URL_PNPG"
+      value = "https://selc-${module.local.config.env_short}-pnpg-institution-ms-ca.${local.pnpg_private_dns_domain}"
+    },
+    {
+      name  = "MS_PARTY_REGISTRY_URL_AR"
+      value = "https://selc-${module.local.config.env_short}-party-reg-proxy-ca.${module.local.config.private_dns_name_domain}"
+    },
+    {
+      name  = "MS_PARTY_REGISTRY_URL_PNPG"
+      value = "https://selc-${module.local.config.env_short}-pnpg-party-reg-proxy-ca.${local.pnpg_private_dns_domain}"
+    },
+    {
+      name  = "MS_USER_URL_AR"
+      value = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}"
+    },
+    {
+      name  = "MS_USER_URL_PNPG"
+      value = "https://selc-${module.local.config.env_short}-pnpg-user-ms-ca.${local.pnpg_private_dns_domain}"
+    },
+    {
       name  = "PAGOPA_SIGNATURE_SOURCE"
       value = "namirial"
     },
@@ -192,12 +231,34 @@ locals {
       value = "true"
     },
     {
+      name  = "ONBOARDING_REQUIRED_DOCUMENTS_TENANTS"
+      value = "AR"
+    },
+    {
       name  = "MS_DOCUMENT_URL"
       value = "https://selc-${module.local.config.env_short}-document-ms-ca.${module.local.config.private_dns_name_domain}"
     },
     {
       name  = "MS_PRODUCT_URL"
       value = "https://selc-${module.local.config.env_short}-product-ms-ca.${module.local.config.private_dns_name_domain}"
+    },
+    {
+      name  = "MS_DOCUMENT_URL_AR"
+      value = "https://selc-${module.local.config.env_short}-document-ms-ca.${module.local.config.private_dns_name_domain}"
+    },
+    {
+      # Required at startup with several tenants, but never called: PNPG has no document-ms
+      # (same value as MS_DOCUMENT_URL_PNPG of the dev-ar onboarding-functions)
+      name  = "MS_DOCUMENT_URL_PNPG"
+      value = "https://selc-${module.local.config.env_short}-pnpg-document-ms-ca.${local.pnpg_private_dns_domain}"
+    },
+    {
+      name  = "MS_PRODUCT_URL_AR"
+      value = "https://selc-${module.local.config.env_short}-product-ms-ca.${module.local.config.private_dns_name_domain}"
+    },
+    {
+      name  = "MS_PRODUCT_URL_PNPG"
+      value = "https://selc-${module.local.config.env_short}-pnpg-product-ms-ca.${local.pnpg_private_dns_domain}"
     },
     {
       name  = "AZURE_STORAGE_ACCOUNT_NAME"
@@ -208,12 +269,41 @@ locals {
       value = data.azurerm_user_assigned_identity.product_storage_blob_identity.client_id
     },
     {
+      name  = "AZURE_CLIENT_ID_PNPG_PRODUCT"
+      value = data.azurerm_user_assigned_identity.pnpg_product_storage_blob_identity.client_id
+    },
+    {
       name  = "TENANT_SUPPORTED_TENANTS"
-      value = "AR"
+      value = "AR,PNPG"
     },
     {
       name  = "TENANT_REGISTRY_JSON"
-      value = "{\"AR\": {\"mongo\": {\"account\": \"cosmos-ar\",\"database\": \"selcOnboarding\",\"connectionStringEnvVar\": \"MONGODB_CONNECTION_STRING_AR\"},\"jwt\": {\"publicKeyEnvVar\": \"JWT_PUBLIC_KEY_AR\"}, \"storages\":{\"products\":{\"account\":\"${data.azurerm_storage_account.product_storage.name}\",\"container\":\"selc-${module.local.config.env_short}-product\",\"pathPrefix\":\"\",\"authentication\":{\"type\":\"MANAGED_IDENTITY\",\"managedIdentityClientIdEnvVar\":\"AZURE_CLIENT_ID\"}}}}}"
+      value = "{\"AR\": {\"mongo\": {\"account\": \"cosmos-ar\",\"database\": \"selcOnboarding\",\"connectionStringEnvVar\": \"MONGODB_CONNECTION_STRING_AR\"},\"jwt\": {\"publicKeyEnvVar\": \"JWT_PUBLIC_KEY_AR\"}, \"storages\":{\"products\":{\"account\":\"${data.azurerm_storage_account.product_storage.name}\",\"container\":\"selc-${module.local.config.env_short}-product\",\"pathPrefix\":\"\",\"authentication\":{\"type\":\"MANAGED_IDENTITY\",\"managedIdentityClientIdEnvVar\":\"AZURE_CLIENT_ID\"}}}}, \"PNPG\": {\"mongo\": {\"account\": \"cosmos-pnpg\",\"database\": \"selcOnboarding\",\"connectionStringEnvVar\": \"MONGODB_CONNECTION_STRING_PNPG\"},\"jwt\": {\"publicKeyEnvVar\": \"JWT_PUBLIC_KEY_PNPG\"}, \"storages\":{\"products\":{\"account\":\"${data.azurerm_storage_account.pnpg_product_storage.name}\",\"container\":\"selc-${module.local.config.env_short}-product\",\"pathPrefix\":\"\",\"authentication\":{\"type\":\"MANAGED_IDENTITY\",\"managedIdentityClientIdEnvVar\":\"AZURE_CLIENT_ID_PNPG_PRODUCT\"}}}}}"
+    },
+    # Per-tenant secrets as Key Vault references (container app secret = lower(name) with "-")
+    {
+      name                = "USER_REGISTRY_API_KEY_AR"
+      key_vault_secret_id = "${local.ar_key_vault_secrets_uri}/user-registry-api-key"
+    },
+    {
+      name                = "JWT_BEARER_TOKEN_AR"
+      key_vault_secret_id = "${local.ar_key_vault_secrets_uri}/jwt-bearer-token-functions"
+    },
+    {
+      name                = "MONGODB_CONNECTION_STRING_PNPG"
+      key_vault_secret_id = "${local.pnpg_key_vault_secrets_uri}/mongodb-connection-string"
+    },
+    {
+      name                = "JWT_PUBLIC_KEY_PNPG"
+      key_vault_secret_id = "${local.pnpg_key_vault_secrets_uri}/jwt-public-key"
+    },
+    {
+      name                = "USER_REGISTRY_API_KEY_PNPG"
+      key_vault_secret_id = "${local.pnpg_key_vault_secrets_uri}/user-registry-api-key"
+    },
+    {
+      name                = "JWT_BEARER_TOKEN_PNPG"
+      key_vault_secret_id = "${local.pnpg_key_vault_secrets_uri}/jwt-bearer-token-functions"
     }
   ]
 
@@ -246,5 +336,5 @@ module "container_app_onboarding_ms" {
   key_vault_name                        = module.local.config.key_vault_name
   probes                                = module.local.config.quarkus_health_probes
   tags                                  = module.local.config.tags
-  additional_user_assigned_identity_ids = [data.azurerm_user_assigned_identity.product_storage_blob_identity.id]
+  additional_user_assigned_identity_ids = [data.azurerm_user_assigned_identity.product_storage_blob_identity.id, data.azurerm_user_assigned_identity.pnpg_product_storage_blob_identity.id]
 }

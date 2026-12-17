@@ -50,7 +50,7 @@ public class ExceptionHandler {
             HttpStatus.SC_INTERNAL_SERVER_ERROR,
             SOMETHING_HAS_GONE_WRONG_IN_THE_SERVER,
             null);
-    return Response.status(Response.Status.INTERNAL_SERVER_ERROR).entity(problem).build();
+    return Response.status(Response.Status.INTERNAL_SERVER_ERROR).type(PROBLEM_JSON).entity(problem).build();
   }
 
   @ServerExceptionMapper
@@ -59,7 +59,7 @@ public class ExceptionHandler {
     Problem problem =
         new Problem(
             exception.getMessage(), null, HttpStatus.SC_NOT_FOUND, exception.getMessage(), null);
-    return Response.status(Response.Status.NOT_FOUND).entity(problem).build();
+    return Response.status(Response.Status.NOT_FOUND).type(PROBLEM_JSON).entity(problem).build();
   }
 
   @ServerExceptionMapper
@@ -68,7 +68,7 @@ public class ExceptionHandler {
     Problem problem =
         new Problem(
             exception.getMessage(), null, HttpStatus.SC_NOT_FOUND, exception.getCode(), null);
-    return Response.status(Response.Status.NOT_FOUND).entity(problem).build();
+    return Response.status(Response.Status.NOT_FOUND).type(PROBLEM_JSON).entity(problem).build();
   }
 
   @ServerExceptionMapper
@@ -90,7 +90,7 @@ public class ExceptionHandler {
             HttpStatus.SC_INTERNAL_SERVER_ERROR,
             exception.getMessage(),
             null);
-    return Response.status(Response.Status.INTERNAL_SERVER_ERROR).entity(problem).build();
+    return Response.status(Response.Status.INTERNAL_SERVER_ERROR).type(PROBLEM_JSON).entity(problem).build();
   }
 
   @ServerExceptionMapper

@@ -110,7 +110,7 @@ public class PdfMapperData {
 
     private static void mapInstitutionData(Map<String, Object> map, InstitutionPdfData institution) {
         map.put(INSTITUTION_NAME, institution.getDescription());
-        map.put("address", institution.getAddress());
+        map.put("address", Optional.ofNullable(institution.getAddress()).orElse(UNDERSCORE));
         map.put("institutionTaxCode", Optional.ofNullable(institution.getTaxCode()).orElse(UNDERSCORE));
         map.put(INSTITUTION_BUSINESS_REGISTER_PLACE, Optional.ofNullable(institution.getBusinessRegisterPlace()).orElse(UNDERSCORE));
         map.put("zipCode", Optional.ofNullable(institution.getZipCode()).orElse(EMPTY_STR));

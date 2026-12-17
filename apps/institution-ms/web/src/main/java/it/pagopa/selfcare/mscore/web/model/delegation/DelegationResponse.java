@@ -2,7 +2,6 @@ package it.pagopa.selfcare.mscore.web.model.delegation;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import it.pagopa.selfcare.mscore.constant.DelegationState;
-import it.pagopa.selfcare.mscore.constant.DelegationType;
 import it.pagopa.selfcare.mscore.web.util.DecryptIfUuid;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
@@ -22,7 +21,7 @@ public class DelegationResponse {
     private String institutionName;
     private String institutionRootName;
     @NotNull
-    private DelegationType type;
+    private DelegationTypeResource type;
     @NotBlank
     private String productId;
     @DecryptIfUuid

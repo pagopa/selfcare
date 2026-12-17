@@ -1,5 +1,6 @@
 package it.pagopa.selfcare.mscore.web.model.mapper;
 
+import it.pagopa.selfcare.mscore.constant.DelegationType;
 import it.pagopa.selfcare.mscore.model.delegation.Delegation;
 import it.pagopa.selfcare.mscore.model.delegation.DelegationCount;
 import it.pagopa.selfcare.mscore.model.delegation.DelegationInstitution;
@@ -8,9 +9,17 @@ import org.mapstruct.Context;
 import org.mapstruct.InjectionStrategy;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
+import org.mapstruct.MappingConstants;
+import org.mapstruct.ValueMapping;
 
 @Mapper(componentModel = "spring", uses = { InstitutionResourceMapper.class }, injectionStrategy = InjectionStrategy.CONSTRUCTOR)
 public interface DelegationMapper {
+
+    DelegationType toDelegationType(DelegationTypeResource type);
+
+    // MEMBERSHIP and RECIPIENT are filtered out by the read queries: only the creation APIs return them
+    @ValueMapping(source = MappingConstants.ANY_REMAINING, target = MappingConstants.THROW_EXCEPTION)
+    DelegationTypeResource toDelegationTypeResource(DelegationType type);
 
     Delegation toDelegation(DelegationRequest delegation);
 
@@ -21,7 +30,7 @@ public interface DelegationMapper {
     @Mapping(source = "institutionFromName", target = "institutionName")
     @Mapping(source = "institutionToName", target = "brokerName")
     @Mapping(source = "institutionFromRootName", target = "institutionRootName")
-    DelegationResponse toDelegationResponse(Delegation delegation);
+    DelegationCreationResponse toDelegationCreationResponse(Delegation delegation);
 
     @Mapping(source = "from", target = "institutionId")
     @Mapping(source = "to", target = "brokerId")

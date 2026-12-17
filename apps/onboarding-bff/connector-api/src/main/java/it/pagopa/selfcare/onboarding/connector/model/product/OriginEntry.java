@@ -30,6 +30,7 @@ public class OriginEntry {
         PRV_PF,
         GPU,
         SCEC,
+        TSP,
         DEFAULT;
     }
 }

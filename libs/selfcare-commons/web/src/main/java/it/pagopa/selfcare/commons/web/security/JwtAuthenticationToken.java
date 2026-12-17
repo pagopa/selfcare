@@ -12,6 +12,7 @@ public class JwtAuthenticationToken extends AbstractAuthenticationToken {
     private final String token;
     private final String tenantId;
     private Object principal;
+    private boolean serviceToken;
 
 
     /**
@@ -73,6 +74,14 @@ public class JwtAuthenticationToken extends AbstractAuthenticationToken {
 
     public String getTenantId() {
         return tenantId;
+    }
+
+    public boolean isServiceToken() {
+        return serviceToken;
+    }
+
+    void setServiceToken(boolean serviceToken) {
+        this.serviceToken = serviceToken;
     }
 
 

@@ -1148,7 +1148,9 @@ class OnboardingControllerTest {
                 .queryParams(queryParameterMap)
                 .head("/verify")
                 .then()
-                .statusCode(500);
+                .statusCode(400);
+
+        verifyNoInteractions(onboardingService);
     }
 
     @Test

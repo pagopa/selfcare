@@ -119,7 +119,8 @@ strict_tenant_data_isolation_by_env = {
 The example is illustrative: do not enable DEV until the verification actually succeeds. Apply only after
 every participating service has been wired to `module.local.config.strict_tenant_data_isolation`
 and verified in that environment. `SELFCARE_TENANT_STRICT_DATA_ISOLATION` is currently injected from
-that flag for `auth`, `iam`, `onboarding-functions`, `user-ms` (all stacks) and `document-ms` (`{dev,uat,prod}-ar`);
+that flag for `auth`, `iam`, `onboarding-functions` and `document-ms` (`{dev,uat,prod}-ar`). `user-ms` sets it to
+`true` in all stacks, because `selcUser.userInstitutions` has been verified as fully tagged;
 `institution-ms` and `user-group-ms` use the Spring `TENANT_STRICT_DATA_ISOLATION` property and are not
 wired to the shared flag yet, which remains a separate rollout gate. The property name is `selfcare.tenant.strict-data-isolation`.
 

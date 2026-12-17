@@ -17,6 +17,7 @@ import org.openapi.quarkus.product_json.model.ProductResponse;
 import jakarta.ws.rs.WebApplicationException;
 import java.util.Objects;
 import java.util.Set;
+import org.apache.commons.lang3.StringUtils;
 import org.openapi.quarkus.party_registry_proxy_json.api.AooApi;
 import org.openapi.quarkus.party_registry_proxy_json.api.GeographicTaxonomiesApi;
 import org.openapi.quarkus.party_registry_proxy_json.api.InstitutionApi;
@@ -57,7 +58,7 @@ public class RegistryManagerIPAUo extends ClientRegistryIPA {
     private boolean isBillingOrRecipientCodeRequired() {
         return !PRODUCTS_WITHOUT_RECIPIENT_CODE_REQUIREMENT.contains(onboarding.getProductId())
                 && !onboarding.getInstitution().isImported()
-                && (Objects.isNull(onboarding.getBilling()) || Objects.isNull(onboarding.getBilling().getRecipientCode()));
+                && (Objects.isNull(onboarding.getBilling()) || StringUtils.isBlank(onboarding.getBilling().getRecipientCode()));
     }
 
     private boolean isInvalidIoPremiumPricingPlan() {
@@ -121,7 +122,7 @@ public class RegistryManagerIPAUo extends ClientRegistryIPA {
     protected boolean isInvoiceablePA(Onboarding onboarding) {
         return InstitutionType.PA.equals(onboarding.getInstitution().getInstitutionType())
                 && Objects.nonNull(onboarding.getBilling())
-                && Objects.nonNull(onboarding.getBilling().getRecipientCode());
+                && StringUtils.isNotBlank(onboarding.getBilling().getRecipientCode());
     }
 
     private boolean hasSfe(Onboarding onboarding) {

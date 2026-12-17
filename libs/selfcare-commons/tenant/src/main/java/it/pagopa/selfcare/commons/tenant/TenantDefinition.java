@@ -123,15 +123,25 @@ public record TenantDefinition(
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record JwtDefinition(
             @JsonProperty("publicKeyEnvVar") String publicKeyEnvVar,
-            Set<String> issuers, Set<String> audiences) {
+            Set<String> issuers, Set<String> audiences,
+            @JsonProperty("session") JwtSessionDefinition session) {
         public JwtDefinition(String publicKeyEnvVar) {
             this(publicKeyEnvVar, Set.of(), Set.of());
+        }
+
+        public JwtDefinition(String publicKeyEnvVar, Set<String> issuers, Set<String> audiences) {
+            this(publicKeyEnvVar, issuers, audiences, null);
         }
 
         public JwtDefinition {
             issuers = issuers == null ? Set.of() : Set.copyOf(issuers);
             audiences = audiences == null ? Set.of() : Set.copyOf(audiences);
         }
+    }
+
+    /** {@code audience} is the {@code aud} Auth sets on the service tokens issued for this tenant. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record JwtSessionDefinition(@JsonProperty("audience") String audience) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

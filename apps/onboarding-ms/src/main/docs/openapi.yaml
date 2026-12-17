@@ -1930,6 +1930,7 @@ components:
       - PRV_PF
       - GPU
       - SCEC
+      - TSP
       type: string
     LocalDateTime:
       format: date-time

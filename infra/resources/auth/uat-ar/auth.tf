@@ -226,7 +226,7 @@ locals {
     },
     {
       name  = "SESSION_TOKEN_TENANT_AUDIENCE_ENABLED"
-      value = "false"
+      value = "true"
     },
     {
       name  = "USER_REGISTRY_URL"
@@ -327,8 +327,6 @@ module "auth_m2m_proxy" {
   auth_container_app_name        = module.container_app_auth_ms.container_app_name
   image                          = module.container_app_auth_ms.container_image
   tags                           = module.local.config.tags
-
-  depends_on = [module.container_app_auth_ms]
 }
 
 output "m2m_proxy_endpoint" {

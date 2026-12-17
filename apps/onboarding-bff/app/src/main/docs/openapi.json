@@ -3989,6 +3989,10 @@
           "expiringDate" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "expirationDays" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },

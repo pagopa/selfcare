@@ -15,7 +15,8 @@ import java.util.Map;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 
 /**
- * Reconciles the tenant of SPID tokens with the {@code X-Tenant-Id} header.
+ * Reconciles the tenant of SPID tokens, and of PAGOPA service tokens ({@code token_use=service}),
+ * with the {@code X-Tenant-Id} header.
  *
  * <p>Enabled by default; applications that are not tenant-aware can disable it at build time with
  * {@code selfcare.security.tenant-validation.enabled=false}. A build-time condition is required
@@ -38,7 +39,7 @@ public class JwtTenantValidationFilter implements ContainerRequestFilter {
   @Override
   public void filter(ContainerRequestContext requestContext) {
     if (!(securityIdentity.getPrincipal() instanceof JsonWebToken jwt)
-        || !"SPID".equals(jwt.getIssuer())) {
+        || !JwtTenantValidator.requiresTenantValidation(jwt)) {
       return;
     }
 

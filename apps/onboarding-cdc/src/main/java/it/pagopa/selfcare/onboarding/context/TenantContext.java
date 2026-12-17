@@ -1,86 +1,33 @@
 package it.pagopa.selfcare.onboarding.context;
 
-import org.eclipse.microprofile.config.ConfigProvider;
+import io.quarkus.runtime.Startup;
+import jakarta.enterprise.context.ApplicationScoped;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
-import java.util.Arrays;
 import java.util.Set;
-import java.util.stream.Collectors;
 
-public final class TenantContext {
+/**
+ * Tenant of this deployment. Each CDC deployment watches the database of a single tenant and the
+ * change events carry no tenant, so the tenant is mandatory configuration: startup fails when it is
+ * missing or not supported.
+ */
+@Startup
+@ApplicationScoped
+public class TenantContext {
 
     public static final String TENANT_HEADER = "X-Tenant-Id";
-    public static final String TENANT_CLAIM = "tenant_id";
-    public static final String DEFAULT_TENANT = "PNPG";
 
-    private static final String SUPPORTED_TENANTS_PROPERTY =
-            "onboarding-cdc.tenant.supported-tenants";
-    private static final String DEFAULT_TENANT_PROPERTY =
-            "onboarding-cdc.tenant.default-tenant";
-    private static final String DEFAULT_SUPPORTED_TENANTS = "AR,PNPG";
-    private static final ThreadLocal<String> CURRENT_TENANT = new ThreadLocal<>();
+    private final String tenant;
 
-    private TenantContext() {}
-
-    public static Scope open(String tenant) {
-        String resolvedTenant = resolve(tenant);
-        String previousTenant = CURRENT_TENANT.get();
-        CURRENT_TENANT.set(resolvedTenant);
-        return new Scope(previousTenant);
-    }
-
-    public static String currentTenant() {
-        return CURRENT_TENANT.get();
-    }
-
-    public static String currentTenantOrDefault() {
-        String tenant = currentTenant();
-        return tenant == null ? defaultTenant() : tenant;
-    }
-
-    public static String resolve(String tenant) {
-        if (tenant == null || tenant.isBlank()) {
-            String configuredDefault = defaultTenant();
-            if (!supportedTenants().contains(configuredDefault)) {
-                throw new IllegalArgumentException("Default tenant is not supported");
-            }
-            return configuredDefault;
+    public TenantContext(@ConfigProperty(name = "onboarding-cdc.tenant") String tenant,
+                         @ConfigProperty(name = "onboarding-cdc.tenant.supported-tenants") Set<String> supportedTenants) {
+        if (tenant == null || !supportedTenants.contains(tenant)) {
+            throw new IllegalStateException("onboarding-cdc.tenant must be one of " + supportedTenants);
         }
-        if (!supportedTenants().contains(tenant)) {
-            throw new IllegalArgumentException("Unsupported tenant");
-        }
+        this.tenant = tenant;
+    }
+
+    public String tenant() {
         return tenant;
-    }
-
-    private static String defaultTenant() {
-        return ConfigProvider.getConfig()
-                .getOptionalValue(DEFAULT_TENANT_PROPERTY, String.class)
-                .orElse(DEFAULT_TENANT);
-    }
-
-    private static Set<String> supportedTenants() {
-        String configuredTenants = ConfigProvider.getConfig()
-                .getOptionalValue(SUPPORTED_TENANTS_PROPERTY, String.class)
-                .orElse(DEFAULT_SUPPORTED_TENANTS);
-        return Arrays.stream(configuredTenants.split(","))
-                .map(String::trim)
-                .filter(value -> !value.isBlank())
-                .collect(Collectors.toUnmodifiableSet());
-    }
-
-    public static final class Scope implements AutoCloseable {
-        private final String previousTenant;
-
-        private Scope(String previousTenant) {
-            this.previousTenant = previousTenant;
-        }
-
-        @Override
-        public void close() {
-            if (previousTenant == null) {
-                CURRENT_TENANT.remove();
-            } else {
-                CURRENT_TENANT.set(previousTenant);
-            }
-        }
     }
 }

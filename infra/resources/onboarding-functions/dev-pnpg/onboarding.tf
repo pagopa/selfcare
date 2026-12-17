@@ -13,7 +13,7 @@ module "local" {
 
   dns_zone_prefix                = "dev.selfcare"
   api_dns_zone_prefix            = "api.dev.selfcare"
-  private_dns_name_domain        = "whitemoss-eb7ef327.westeurope.azurecontainerapps.io"
+  private_dns_name_domain        = "blackhill-644148c0.westeurope.azurecontainerapps.io"
   container_app_environment_name = "selc-d-pnpg-cae-cp"
   ca_resource_group_name         = "selc-d-container-app-rg"
   container_app_min_replicas     = 0
@@ -32,11 +32,13 @@ locals {
     nat_resource_group_name   = module.local.config.nat_rg_name
     nat_gateway_name          = module.local.config.nat_gw_name
     app_settings = {
+      "SERVICE_TOKEN_ENFORCE"                           = "true"
       "APPLICATIONINSIGHTS_CONNECTION_STRING"           = "@Microsoft.KeyVault(SecretUri=https://selc-d-pnpg-kv.vault.azure.net/secrets/appinsights-connection-string/)"
       "APPLICATIONINSIGHTS_ENABLE_AGENT"                = "true"
       "JAVA_OPTS"                                       = "-XX:-UseBASE64Intrinsics"
       "USER_REGISTRY_URL"                               = "https://api.uat.pdv.pagopa.it/user-registry/v1"
       "MONGODB_CONNECTION_URI"                          = "@Microsoft.KeyVault(SecretUri=https://selc-d-pnpg-kv.vault.azure.net/secrets/mongodb-connection-string/)"
+      "MONGODB_CONNECTION_STRING_PNPG"                  = "@Microsoft.KeyVault(SecretUri=https://selc-d-pnpg-kv.vault.azure.net/secrets/mongodb-connection-string/)"
       "USER_REGISTRY_API_KEY"                           = "@Microsoft.KeyVault(SecretUri=https://selc-d-pnpg-kv.vault.azure.net/secrets/user-registry-api-key/)"
       "BLOB_STORAGE_ACCOUNT_NAME_PRODUCT"               = data.azurerm_storage_account.product_storage.name
       "BLOB_STORAGE_MANAGED_IDENTITY_CLIENT_ID_PRODUCT" = data.azurerm_user_assigned_identity.product_storage_blob_identity.client_id
@@ -45,10 +47,15 @@ locals {
       # managed identity referenced by TENANT_REGISTRY_JSON storages.contracts
       "BLOB_STORAGE_MANAGED_IDENTITY_CLIENT_ID_CONTRACT_PNPG" = data.azurerm_user_assigned_identity.documents_storage_blob_identity.client_id
 
-      # tenant registry consumed by selfcare-sdk-tenant (SELC-9668): JWT key/audience and contracts storage
+      # tenant registry consumed by selfcare-sdk-tenant (SELC-9668): Mongo, JWT key/audience and contracts storage
       "TENANT_REGISTRY_JSON" = jsonencode({
         for tenant_id, tenant in module.local.config.tenant_registry :
         tenant_id => {
+          mongo = {
+            account                = "cosmos-${lower(tenant_id)}"
+            database               = "selcOnboarding"
+            connectionStringEnvVar = "MONGODB_CONNECTION_STRING_${tenant_id}"
+          }
           jwt = {
             publicKeyEnvVar = "JWT_PUBLIC_KEY_${tenant_id}"
             session = {
@@ -123,12 +130,11 @@ locals {
       "STANDARD_NOTIFICATION_RELATED_DOCUMENTS_ENABLED"    = "false"
       "MINUTES_THRESHOLD_FOR_UPDATE_NOTIFICATION"          = "5"
       "EMAIL_SERVICE_AVAILABLE"                            = "FALSE"
-      "JWT_TOKEN_ISSUER"                                   = "SPID"
-      "JWT_TOKEN_PRIVATE_KEY"                              = "@Microsoft.KeyVault(SecretUri=https://selc-d-pnpg-kv.vault.azure.net/secrets/jwt-private-key/)"
-      "JWT_PUBLIC_KEY_PNPG"                                = "@Microsoft.KeyVault(SecretUri=https://selc-d-pnpg-kv.vault.azure.net/secrets/jwt-public-key/)"
-      "JWT_TOKEN_KID"                                      = "@Microsoft.KeyVault(SecretUri=https://selc-d-pnpg-kv.vault.azure.net/secrets/jwt-kid/)"
-      "TENANT_SUPPORTED_TENANTS"                           = "PNPG"
-      "JWT_DEFAULT_TENANT"                                 = "PNPG"
+      # service tokens issued by Auth through the M2M proxy of the tenant
+      "M2M_TOKEN_ENDPOINT"       = data.terraform_remote_state.auth.outputs.m2m_proxy_endpoint
+      "M2M_ALLOW_INSECURE_HTTP"  = "true"
+      "JWT_PUBLIC_KEY_PNPG"      = "@Microsoft.KeyVault(SecretUri=https://selc-d-pnpg-kv.vault.azure.net/secrets/jwt-public-key/)"
+      "TENANT_SUPPORTED_TENANTS" = "PNPG"
     }
   }
 }
@@ -136,6 +142,17 @@ locals {
 ###############################################################################
 # DATA SOURCES
 ###############################################################################
+data "terraform_remote_state" "auth" {
+  backend = "azurerm"
+  config = {
+    resource_group_name  = "io-infra-rg"
+    storage_account_name = "selcdstinfraterraform"
+    container_name       = "azurermstate"
+    key                  = "selc.infra.resources.auth.dev-pnpg.tfstate"
+    use_azuread_auth     = true
+  }
+}
+
 data "azurerm_storage_account" "product_storage" {
   name                = "selc${module.local.config.env_short}${module.local.config.location_short}${module.local.config.domain}checkoutst01"
   resource_group_name = "selc-${module.local.config.env_short}-${module.local.config.location_short}-${module.local.config.domain}-checkout-fe-rg"

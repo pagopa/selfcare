@@ -95,3 +95,39 @@ jobs:
       tf_environment: prod-pnpg
       env_vars: |
         TF_VAR_image_tag=sha-$(git rev-parse --short ${{ github.sha }})
+
+  code_review_dev_shared:
+    uses: ./.github/workflows/call_code_review_infra.yml
+    name: '[DEV-SHARED] Onboarding Functions Infra Code Review'
+    if: ${{ !startsWith(github.ref_name, 'releases/') }}
+    secrets: inherit
+    with:
+      environment: dev
+      dir: ./infra/resources/onboarding-functions/dev-shared
+      tf_environment: dev-shared
+      env_vars: |
+        TF_VAR_image_tag=sha-$(git rev-parse --short ${{ github.sha }})
+
+  code_review_uat_shared:
+    uses: ./.github/workflows/call_code_review_infra.yml
+    name: '[UAT-SHARED] Onboarding Functions Infra Code Review'
+    if: ${{ startsWith(github.ref_name, 'releases/') }}
+    secrets: inherit
+    with:
+      environment: uat
+      dir: ./infra/resources/onboarding-functions/uat-shared
+      tf_environment: uat-shared
+      env_vars: |
+        TF_VAR_image_tag=sha-$(git rev-parse --short ${{ github.sha }})
+
+  code_review_prod_shared:
+    uses: ./.github/workflows/call_code_review_infra.yml
+    name: '[PROD-SHARED] Onboarding Functions Infra Code Review'
+    if: ${{ startsWith(github.ref_name, 'releases/') }}
+    secrets: inherit
+    with:
+      environment: prod
+      dir: ./infra/resources/onboarding-functions/prod-shared
+      tf_environment: prod-shared
+      env_vars: |
+        TF_VAR_image_tag=sha-$(git rev-parse --short ${{ github.sha }})

@@ -19,7 +19,7 @@
             "email": "j.doe@regionelazio.forced.it"
           },
           "templateContent": {
-            "templateId": "selfcare_user_otp",
+            "templateId": "selfcare_user-otp_v1",
             "templateAttributes": {
               "name": "John"
             }
@@ -59,7 +59,7 @@
             "email": "r.balboa@regionelazio.forced.it"
           },
           "templateContent": {
-            "templateId": "selfcare_user_otp",
+            "templateId": "selfcare_user-otp_v1",
             "templateAttributes": {
               "name": "rocky"
             }
@@ -99,7 +99,7 @@
             "email": "r.balboa@regionelazio.it"
           },
           "templateContent": {
-            "templateId": "selfcare_user_otp"
+            "templateId": "selfcare_user-otp_v1"
           }
         }
       }
@@ -136,7 +136,7 @@
             "email": "unknown@regionelazio.it"
           },
           "templateContent": {
-            "templateId": "selfcare_user_otp"
+            "templateId": "selfcare_user-otp_v1"
           }
         }
       }

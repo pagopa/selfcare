@@ -7,6 +7,7 @@ import io.quarkus.test.junit.QuarkusTest;
 import it.pagopa.selfcare.onboarding.client.eventhub.EventHubRestClient;
 import it.pagopa.selfcare.onboarding.client.webhook.WebhookRestClient;
 import it.pagopa.selfcare.onboarding.common.InstitutionType;
+import it.pagopa.selfcare.onboarding.common.Origin;
 import it.pagopa.selfcare.onboarding.common.WorkflowType;
 import it.pagopa.selfcare.onboarding.context.TenantContext;
 import it.pagopa.selfcare.onboarding.dto.*;
@@ -244,6 +245,20 @@ public class NotificationEventServiceDefaultTest {
   }
 
   @Test
+  void sendMessageSkipsTenantsWithNotificationsDisabled() {
+    // PNPG has notifications-enabled=false: even a product with consumers is never published
+    final Onboarding onboarding = createOnboarding();
+    onboarding.setTenantId("PNPG");
+    when(productService.getProduct(any())).thenReturn(createProduct());
+    ExecutionContext context = mock(ExecutionContext.class);
+    doReturn(Logger.getGlobal()).when(context).getLogger();
+
+    notificationServiceDefault.send(context, onboarding, QueueEvent.ADD);
+
+    verifyNoInteractions(productService, eventHubRestClient, webhookRestClient);
+  }
+
+  @Test
   void sendMessageNullConsumers() {
     final Onboarding onboarding = createOnboarding();
     ProductResponse test = new ProductResponse();
@@ -315,6 +330,24 @@ public class NotificationEventServiceDefaultTest {
 
     assertEquals("12345", properties.get("billing.recipientCode"));
     assertEquals("false", properties.get("billing.isPublicService"));
+  }
+
+  @Test
+  void notificationEventsKeepInstitutionTypeForPspAndTspOnSameInstitution() {
+    BaseNotificationBuilder notificationBuilder = new BaseNotificationBuilder(null, null, null, null, null);
+    InstitutionResponse institutionResponse = new InstitutionResponse();
+    institutionResponse.setCity("Milano");
+
+    Map<String, String> pspEvent = notificationEventFor(
+        notificationBuilder, institutionResponse, onboardingWithInstitutionType("psp-onboarding", InstitutionType.PSP));
+    Map<String, String> tspEvent = notificationEventFor(
+        notificationBuilder, institutionResponse, onboardingWithInstitutionType("tsp-onboarding", InstitutionType.TSP));
+
+    assertEquals("same-institution", pspEvent.get("institutionId"));
+    assertEquals("same-institution", tspEvent.get("institutionId"));
+    assertEquals("PSP", pspEvent.get("institutionType"));
+    assertEquals("TSP", tspEvent.get("institutionType"));
+    assertNotEquals(pspEvent.get("id"), tspEvent.get("id"));
   }
 
   @Test
@@ -538,6 +571,30 @@ public class NotificationEventServiceDefaultTest {
     institution.setInstitutionType(InstitutionType.SA);
     institution.setDigitalAddress("mail");
     return institution;
+  }
+
+  private static Map<String, String> notificationEventFor(
+      BaseNotificationBuilder notificationBuilder,
+      InstitutionResponse institutionResponse,
+      Onboarding onboarding) {
+    NotificationToSend notificationToSend = getNotificationBaseToSend();
+    notificationToSend.setId(onboarding.getId());
+    notificationToSend.setInstitutionId("same-institution");
+    notificationToSend.setOnboardingTokenId(onboarding.getId());
+    notificationToSend.setInstitution(notificationBuilder.retrieveInstitution(institutionResponse, onboarding));
+    return NotificationEventServiceImpl.notificationEventMap(notificationToSend, "topic", null);
+  }
+
+  private static Onboarding onboardingWithInstitutionType(String onboardingId, InstitutionType institutionType) {
+    Onboarding onboarding = new Onboarding();
+    onboarding.setId(onboardingId);
+    onboarding.setProductId("prod-rtp");
+    Institution institution = new Institution();
+    institution.setInstitutionType(institutionType);
+    institution.setOrigin(Origin.SELC);
+    institution.setOriginId("originId");
+    onboarding.setInstitution(institution);
+    return onboarding;
   }
 
   private static NotificationToSend getNotificationBaseToSend() {

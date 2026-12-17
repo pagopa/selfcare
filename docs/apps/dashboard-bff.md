@@ -7,7 +7,7 @@
 | Path | `apps/dashboard-bff` |
 | Stack | Spring Boot (parent `selc-starter-parent` 0.3.2-SNAPSHOT), Java 17, blocking (Spring MVC + OpenFeign) |
 | Type | BFF |
-| Tenants | Both: separate `-ar` and `-pnpg` deployments (AR under `dashboard`, PNPG under `imprese/dashboard`) |
+| Tenants | Both: separate `-ar` and `-pnpg` deployments (AR under `dashboard`, PNPG under `imprese/dashboard`), tenant-aware JWT, storage, PDV, token exchange and support settings |
 | Infra | `infra/resources/dashboard-bff/` |
 
 ## Responsibilities
@@ -29,12 +29,13 @@ Single Maven module, package `it.pagopa.selfcare.dashboard` (`apps/dashboard-bff
 | `service` | Interface + `Impl` per domain (`InstitutionService`, `InstitutionV2Service`, `UserV2Service`, `UserGroupV2Service`, `ProductService`, `DelegationService`, `DocumentService`, `BrokerService`, `SupportService`, `FileStorageService`) |
 | `client` | Feign clients (core, onboarding, user, user group, IAM, document, pagoPA back-office, user registry, `azure_storage`) |
 | `security` | `SelfCarePermissionEvaluatorV2`, `ExchangeTokenServiceV2`, `FilterAuthorityDomain` |
-| `interceptor` | `TenantHeaderInterceptor`, `BackOfficeAuthorizationInterceptor` |
-| `config` | Security, method security, Feign, Swagger, exchange-token, Azure storage configuration |
+| `interceptor` | `UserRegistryAuthInterceptor` (per-tenant PDV key), `BackOfficeAuthorizationInterceptor` |
+| `tenant` | `DashboardTenantSettings` / `DashboardTenantDefinition`: per-tenant `tokenExchange` and `support` sections of the registry |
+| `config` | Security, method security, Feign, Swagger, exchange-token configuration; `DashboardTenantConfig`, `TenantJwtConfigurationValidator`, `TenantProductCatalogService` |
 | `aspect` | `@ApiFeatureFlag` (endpoints enabled by property, e.g. `feature.viewcontract.enabled`) |
 | `health` | `ProductBlobStorageReadinessIndicator`, `InstitutionLogoBlobStorageReadinessIndicator` |
 
-Main dependencies (`apps/dashboard-bff/pom.xml`): `selc-commons-base`, `selc-commons-web`, `selc-commons-connector-rest` 2.10.0; [selfcare-onboarding-sdk-common](../libs/selfcare-onboarding-sdk-common.md) and [selfcare-onboarding-sdk-product](../libs/selfcare-onboarding-sdk-product.md) 0.18.2; [selfcare-sdk-health-spring](../libs/selfcare-sdk-health-spring.md) 0.1.0; `azure-identity`, `azure-storage-blob`.
+Main dependencies (`apps/dashboard-bff/pom.xml`): `selc-commons-base`, `selc-commons-web`, `selc-commons-connector-rest`, `selc-commons-tenant` 2.25.0; [selfcare-onboarding-sdk-common](../libs/selfcare-onboarding-sdk-common.md) and [selfcare-onboarding-sdk-product](../libs/selfcare-onboarding-sdk-product.md) 0.18.2; [selfcare-sdk-health-spring](../libs/selfcare-sdk-health-spring.md) 0.1.0; `azure-identity`, `azure-storage-blob`.
 
 ```mermaid
 flowchart LR
@@ -72,7 +73,7 @@ Spec: `apps/dashboard-bff/src/main/resources/swagger/api-docs.json`, generated b
 ## Data and messaging
 
 - No own database, topic or queue.
-- Blob storage: product catalogue `products.json` (`PRODUCT_AZURE_STORAGE_ACCOUNT_NAME`, `PRODUCT_STORAGE_CONTAINER`) and institution logos in the web storage (`WEB_AZURE_STORAGE_ACCOUNT_NAME`, `BLOB_CONTAINER_REF`, default `$web`), accessed with managed identity (`*_AZURE_CLIENT_ID`) or connection strings.
+- Blob storage, selected per tenant by the registry: storage key `products` (catalogue `products.json`) and `institution-logos` (web storage, container `$web`), accessed with managed identity or connection strings.
 
 ## Integrations
 
@@ -87,7 +88,7 @@ Feign clients (`client/`) and the committed spec copies in `apps/dashboard-bff/d
 | `api-iam-docs.json` | `IamRestClient`, `IamExternalRestClient` | [iam](iam.md) (`IAM_URL`) |
 | `api-document-docs.json` | `DocumentRestClient`, `DocumentContentRestClient` | [document-ms](document-ms.md) (`DOCUMENT_URL`) |
 | `api-selfcare-backoffice-docs.json` | `MsBackOfficeChannelApiClient`, `MsBackOfficeStationApiClient` | pagoPA back-office (`PAGO_PA_BACKOFFICE_URL`, `BACKOFFICE_PAGO_PA_API_KEY`) |
-| (none) | `UserRegistryRestClient` | PDV User Registry (`USERVICE_USER_REGISTRY_URL`, `USERVICE_USER_REGISTRY_API_KEY`) |
+| (none) | `UserRegistryRestClient` | PDV User Registry (`USERVICE_USER_REGISTRY_URL`; API key per tenant from the registry `userRegistry.apiKeyEnvVar`) |
 
 ## Configuration
 
@@ -96,21 +97,25 @@ From `apps/dashboard-bff/src/main/resources/config/*` and `infra/resources/dashb
 | Group | Variables |
 |---|---|
 | Server / logging | `B4F_DASHBOARD_SERVER_PORT`, `B4F_DASHBOARD_LOG_LEVEL`, `B4F_DASHBOARD_SECURITY_CONNECTOR`, `MULTIPART_MAX_FILE_SIZE` |
-| Security | `JWT_TOKEN_PUBLIC_KEY` (JWT validation, `selc-commons-web`) |
-| Token exchange | `JWT_TOKEN_EXCHANGE_PRIVATE_KEY`, `JWT_TOKEN_EXCHANGE_KID`, `JWT_TOKEN_EXCHANGE_ISSUER`, `JWT_TOKEN_EXCHANGE_DURATION`, `TOKEN_EXCHANGE_BILLING_URL`, `TOKEN_EXCHANGE_BILLING_AUDIENCE` |
+| Tenant registry | `TENANT_SUPPORTED_TENANTS` (default `AR`), `TENANT_DEFAULT` (tenant of claim-less SPID tokens), `TENANT_STORAGE_MANDATORY_KEYS` (default `products,institution-logos`), `SELFCARE_TENANT_DATA_ISOLATION` (registry JSON, see [Multitenancy](#multitenancy)) |
+| Referenced by the registry (per tenant `<T>`) | `JWT_PUBLIC_KEY_<T>`, `USER_REGISTRY_API_KEY_<T>`, `JWT_TOKEN_EXCHANGE_PRIVATE_KEY_<T>`, `JWT_TOKEN_EXCHANGE_KID_<T>`, `SUPPORT_API_KEY_<T>`, `PRODUCTS_STORAGE_CLIENT_ID_<T>`, `INSTITUTION_LOGOS_STORAGE_CLIENT_ID_<T>` |
+| Security | `JWT_ISSUER` (PNPG stacks: `SPID`) |
+| Token exchange | `JWT_TOKEN_EXCHANGE_DURATION` (issuer, key, kid and billing URL/audience are per tenant) |
 | Clients | URLs and keys in [Integrations](#integrations); `REST_CLIENT_*`, `IAM_REST_CLIENT_*`, `SELFCARE_USER_REST_CLIENT_*`, `USERVICE_MS_CORE_REST_CLIENT_*`, `PAGO_PA_BACKOFFICE_REST_CLIENT_*` timeouts and logger levels |
-| Storage | `PRODUCT_AZURE_STORAGE_ACCOUNT_NAME`, `PRODUCT_AZURE_CLIENT_ID`, `PRODUCT_STORAGE_CONTAINER`, `BLOB_STORAGE_PRODUCT_CONNECTION_STRING`, `WEB_AZURE_STORAGE_ACCOUNT_NAME`, `WEB_AZURE_CLIENT_ID`, `BLOB_STORAGE_WEB_CONNECTION_STRING`, `BLOB_CONTAINER_REF`, `PUBLIC_FILE_STORAGE_BASE_URL`, `INSTITUTION_LOGO_ALLOWED_EXTENSIONS`, `INSTITUTION_LOGO_ALLOWED_MIME_TYPES` |
-| Support / features | `SUPPORT_API_KEY`, `SUPPORT_API_ZENDESK_REDIRECT_URI`, `SUPPORT_API_ZENDESK_ORGANIZATION`, `SUPPORT_API_ZENDESK_ACTION_URI`, `FEATURE_VIEWCONTRACT_ENABLED`, `USER_STATES_FILTER`, `DOCUMENTS_ALLOWED_ATTACHMENTS` |
+| Storage | `PUBLIC_FILE_STORAGE_BASE_URL`, `INSTITUTION_LOGO_ALLOWED_EXTENSIONS`, `INSTITUTION_LOGO_ALLOWED_MIME_TYPES` (accounts and containers are per tenant) |
+| Support / features | `SUPPORT_API_ZENDESK_ACTION_URI`, `FEATURE_VIEWCONTRACT_ENABLED`, `USER_STATES_FILTER`, `DOCUMENTS_ALLOWED_ATTACHMENTS` (Zendesk key, redirect URI and organization are per tenant) |
 
-Secrets injected by Terraform from Key Vault: `APPLICATIONINSIGHTS_CONNECTION_STRING`, `BACKOFFICE_PAGO_PA_API_KEY`, `JWT_TOKEN_EXCHANGE_KID`, `JWT_TOKEN_EXCHANGE_PRIVATE_KEY`, `JWT_TOKEN_PUBLIC_KEY`, `SUPPORT_API_KEY`, `USER_REGISTRY_API_KEY`, `USERVICE_USER_REGISTRY_API_KEY`. Application Insights role name `b4f-dashboard`.
+Secrets injected by Terraform from Key Vault: `APPLICATIONINSIGHTS_CONNECTION_STRING`, `BACKOFFICE_PAGO_PA_API_KEY` (AR), `JWT_PUBLIC_KEY_<T>`, `USER_REGISTRY_API_KEY_<T>`, `JWT_TOKEN_EXCHANGE_PRIVATE_KEY_<T>`, `JWT_TOKEN_EXCHANGE_KID_<T>`, `SUPPORT_API_KEY_<T>`. Application Insights role name `b4f-dashboard`.
 
 ## Multitenancy
 
-- APIM resolves the tenant from the host and sets/enforces `X-Tenant-Id`; the BFF does not resolve it from the JWT (`jwt_tenant_resolution_enabled = false`).
-- `interceptor/TenantHeaderInterceptor` copies the incoming `X-Tenant-Id` onto every Feign call, so downstream services apply their own tenant isolation.
-- One deployment per tenant (`selc-<env>-dashboard-backend`, `selc-<env>-pnpg-dashboard-backend`).
+- **Tenant resolution**: APIM sets `X-Tenant-Id` from the host (`jwt_tenant_resolution_enabled = false`). The `selc-commons-web` JWT filter rejects a duplicated header or a header that does not match the token `tenant_id` claim (400), verifies the token with the key of that tenant (401 otherwise) and stores the tenant in `TenantContext`. Claim-less SPID tokens get `TENANT_DEFAULT`. `TenantJwtConfigurationValidator` fails startup if a supported tenant has no JWT key.
+- **Registry**: `config/tenant-config.properties` loads `SELFCARE_TENANT_DATA_ISOLATION` through `selc-commons-tenant` (`DashboardTenantConfig`), with `tenant.mongodb.required=false` because the BFF has no database. Each tenant entry declares `jwt`, `userRegistry`, `storages.products`, `storages.institution-logos` and two dashboard sections, `tokenExchange { issuer, privateKeyEnvVar, kidEnvVar, billingUrl, billingAudience }` and `support { apiKeyEnvVar, redirectUri, organization }`, parsed and validated at startup by `tenant/DashboardTenantSettings`. Secrets are referenced by environment variable name.
+- **Resource selection**: `TenantProductCatalogService` keeps one in-memory product catalogue per tenant and refreshes it directly from Blob Storage without temporary files. `AzureBlobClient` uploads logos to the tenant `institution-logos` storage, `UserRegistryAuthInterceptor` sets the tenant PDV key, `ExchangeTokenServiceV2` signs with the tenant key/kid/issuer and passes the tenant to IAM, `SupportServiceImpl` uses the tenant Zendesk settings. Readiness probes every supported tenant.
+- **Downstream**: internal Feign clients forward the validated tenant as `X-Tenant-Id` through `AuthorizationHeaderInterceptor` (`selc-commons-connector-rest`), which fails if the tenant is missing. PDV and the pagoPA back-office do not receive it.
+- One deployment per tenant (`selc-<env>-dashboard-backend`, `selc-<env>-pnpg-dashboard-backend`); each Terraform stack registers only its own tenant.
 
-See [multitenancy](../multitenancy.md) and [MULTITENANT Step 2 ingress unification](../specs/MULTITENANT/Step_2/Ingress_unification.md).
+See [multitenancy](../multitenancy.md), the [implementation checklist](../specs/MULTITENANT/Step_2/DashboardBff_implementation.md) and [MULTITENANT Step 2 ingress unification](../specs/MULTITENANT/Step_2/Ingress_unification.md).
 
 ## Build, run and test
 
@@ -123,7 +128,9 @@ mvn -f apps/dashboard-bff/pom.xml test -Dtest=SwaggerConfigTest -Dsurefire.failI
 mvn -f apps/dashboard-bff/pom.xml test -Dtest=it.pagopa.selfcare.dashboard.integration_test.CucumberSuite
 ```
 
-- Cucumber runner `it.pagopa.selfcare.dashboard.integration_test.CucumberSuite`; features `Delegation`, `Document`, `Institution`, `Product`, `Support`, `Token`, `User`, `UserGroup` in `src/test/resources/features/`; the runner starts `apps/dashboard-bff/docker-compose.yml` via Testcontainers (supporting files in `integration-test-config/`).
+- Cucumber runner `it.pagopa.selfcare.dashboard.integration_test.CucumberSuite`; features `Delegation`, `Document`, `Institution`, `Product`, `Support`, `Token`, `User`, `UserGroup` in `src/test/resources/features/`; the runner starts `apps/dashboard-bff/docker-compose.yml` via Testcontainers (supporting files in `integration-test-config/`). The test registry (`application-test.properties`) declares AR and PNPG; `CucumberSuite` injects the JWT and token-exchange keys of both tenants.
+- `TenantIsolationIntegrationTest` (full context, MockMvc, no Docker) signs tokens with a different key per tenant and checks key isolation, header/claim mismatch (400), missing tenant (401) and per-tenant settings; `SwaggerConfigTest` also boots with an AR+PNPG registry (`src/test/resources/tenant-test.properties`).
+- Unit tests that install mock authentication must clear the Spring Security context in teardown so the MockMvc tenant tests do not inherit it.
 - The institution-ms test environment (`src/test/resources/institutionenv`) supplies dummy AR credentials for User Registry, OneMail and PEC, required by tenant registry validation at startup.
 - `InstitutionV2ControllerSecurityTest` loads the production `MethodSecurityConfig` and permission evaluator to verify managed-institution access with and without a product filter. Unlike standalone MockMvc controller tests, it enforces `@PreAuthorize`: only `Selc:ViewManagedInstitutions` grants access; `Selc:ViewDelegations` alone does not.
 - CI: `.github/workflows/integration_tests_dashboard_bff.yml`. See [testing](../testing.md).

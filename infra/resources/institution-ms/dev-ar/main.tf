@@ -117,6 +117,21 @@ module "collection_mail_notification" {
   ]
 }
 
+module "collection_institution_counters" {
+  source = "../../_modules/cosmosdb_collection"
+
+  name                        = "InstitutionCounters"
+  resource_group_name         = module.local.config.mongo_db.mongodb_rg_name
+  cosmosdb_mongo_account_name = module.local.config.mongo_db.cosmosdb_account_mongodb_name
+  database_name               = module.cosmosdb.database_name
+
+  lock_enable = true
+
+  indexes = [
+    { keys = ["_id"], unique = true }
+  ]
+}
+
 ###############################################################################
 # Institution MS
 ###############################################################################
@@ -125,6 +140,10 @@ locals {
   image_tag = var.image_tag
 
   app_settings_institution_ms = [
+    {
+      name  = "SERVICE_TOKEN_ENFORCE"
+      value = "true"
+    },
     {
       name  = "TENANT_SUPPORTED_TENANTS"
       value = "AR"
@@ -160,6 +179,7 @@ locals {
           }
           jwt = {
             publicKeyEnvVar = "JWT_PUBLIC_KEY_AR"
+            session         = { audience = module.local.config.tenant_registry["AR"].jwt_audience }
           }
           userRegistry = {
             apiKeyEnvVar = "USER_REGISTRY_API_KEY_AR"
@@ -276,6 +296,10 @@ locals {
     {
       name  = "USER_MAIL_ENABLED"
       value = "false"
+    },
+    {
+      name  = "INSTITUTION_ID_SEQ_TENANTS"
+      value = ""
     }
   ]
 

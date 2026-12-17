@@ -85,7 +85,7 @@ locals {
         database               = module.cosmosdb.database_name
         connectionStringEnvVar = "MONGODB_CONNECTION_STRING_PNPG"
       }
-      jwt          = { publicKeyEnvVar = "JWT_PUBLIC_KEY_PNPG" }
+      jwt          = { publicKeyEnvVar = "JWT_PUBLIC_KEY_PNPG", session = { audience = module.local.config.tenant_registry["PNPG"].jwt_audience } }
       userRegistry = { apiKeyEnvVar = "USER_REGISTRY_API_KEY_PNPG" }
       storages = {
         products = {
@@ -100,10 +100,14 @@ locals {
     }
   }
   app_settings_user_ms = [
+    {
+      name  = "SERVICE_TOKEN_ENFORCE"
+      value = "false"
+    },
     { name = "TENANT_SUPPORTED_TENANTS", value = local.tenant_id },
     { name = "TENANT_ENFORCEMENT_ENABLED", value = "true" },
     { name = "TENANT_REGISTRY_JSON", value = jsonencode(local.tenant_registry) },
-    { name = "SELFCARE_TENANT_STRICT_DATA_ISOLATION", value = tostring(module.local.config.strict_tenant_data_isolation) },
+    { name = "SELFCARE_TENANT_STRICT_DATA_ISOLATION", value = "true" }, # selcUser.userInstitutions fully tagged; independent of the shared flag
     {
       name  = "JAVA_TOOL_OPTIONS"
       value = "-javaagent:applicationinsights-agent.jar -XX:-UseBASE64Intrinsics -Djava.net.preferIPv4Stack=true -Dnetworkaddress.cache.ttl=30 -Dnetworkaddress.cache.negative.ttl=1"
@@ -162,19 +166,19 @@ locals {
     },
     {
       name  = "TENANT_PNPG_ACTIVATE_TEMPLATE_ID"
-      value = "selfcare_pnpg_user_activated"
+      value = "selfcare_pnpg-user-activated_v1"
     },
     {
       name  = "TENANT_PNPG_DELETE_TEMPLATE_ID"
-      value = "selfcare_pnpg_user_deleted"
+      value = "selfcare_pnpg-user-deleted_v1"
     },
     {
       name  = "TENANT_PNPG_SUSPEND_TEMPLATE_ID"
-      value = "selfcare_pnpg_user_suspended"
+      value = "selfcare_pnpg-user-suspended_v1"
     },
     {
       name  = "TENANT_PNPG_CREATE_SINGLE_ROLE_TEMPLATE_ID"
-      value = "selfcare_pnpg_user_added_single_role"
+      value = "selfcare_pnpg-user-added-single-role_v1"
     },
     {
       name  = "ONE_MAIL_URL"

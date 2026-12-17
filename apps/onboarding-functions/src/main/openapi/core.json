@@ -1910,7 +1910,7 @@
           "style" : "simple",
           "schema" : {
             "type" : "string",
-            "enum" : [ "PA", "PG", "GSP", "SA", "PT", "SCP", "PSP", "AS", "REC", "CON", "PRV", "PRV_PF", "GPU", "SCEC" ]
+            "enum" : [ "PA", "PG", "GSP", "SA", "PT", "SCP", "PSP", "AS", "REC", "CON", "PRV", "PRV_PF", "GPU", "SCEC", "TSP" ]
           }
         } ],
         "responses" : {
@@ -3115,7 +3115,7 @@
           },
           "institutionType" : {
             "type" : "string",
-            "enum" : [ "PA", "PG", "GSP", "SA", "PT", "SCP", "PSP", "AS", "REC", "CON", "PRV", "PRV_PF", "GPU", "SCEC" ]
+            "enum" : [ "PA", "PG", "GSP", "SA", "PT", "SCP", "PSP", "AS", "REC", "CON", "PRV", "PRV_PF", "GPU", "SCEC", "TSP" ]
           },
           "origin" : {
             "type" : "string"
@@ -3317,7 +3317,7 @@
           },
           "institutionType" : {
             "type" : "string",
-            "enum" : [ "PA", "PG", "GSP", "SA", "PT", "SCP", "PSP", "AS", "REC", "CON", "PRV", "PRV_PF", "GPU", "SCEC" ]
+            "enum" : [ "PA", "PG", "GSP", "SA", "PT", "SCP", "PSP", "AS", "REC", "CON", "PRV", "PRV_PF", "GPU", "SCEC", "TSP" ]
           },
           "digitalAddress" : {
             "type" : "string"
@@ -3413,7 +3413,7 @@
         "properties" : {
           "institutionType" : {
             "type" : "string",
-            "enum" : [ "PA", "PG", "GSP", "SA", "PT", "SCP", "PSP", "AS", "REC", "CON", "PRV", "PRV_PF", "GPU", "SCEC" ]
+            "enum" : [ "PA", "PG", "GSP", "SA", "PT", "SCP", "PSP", "AS", "REC", "CON", "PRV", "PRV_PF", "GPU", "SCEC", "TSP" ]
           },
           "description" : {
             "type" : "string"
@@ -3529,7 +3529,7 @@
           },
           "institutionType" : {
             "type" : "string",
-            "enum" : [ "PA", "PG", "GSP", "SA", "PT", "SCP", "PSP", "AS", "REC", "CON", "PRV", "PRV_PF", "GPU", "SCEC" ]
+            "enum" : [ "PA", "PG", "GSP", "SA", "PT", "SCP", "PSP", "AS", "REC", "CON", "PRV", "PRV_PF", "GPU", "SCEC", "TSP" ]
           },
           "origin" : {
             "type" : "string"
@@ -3699,7 +3699,7 @@
           },
           "institutionType" : {
             "type" : "string",
-            "enum" : [ "PA", "PG", "GSP", "SA", "PT", "SCP", "PSP", "AS", "REC", "CON", "PRV", "PRV_PF", "GPU", "SCEC" ]
+            "enum" : [ "PA", "PG", "GSP", "SA", "PT", "SCP", "PSP", "AS", "REC", "CON", "PRV", "PRV_PF", "GPU", "SCEC", "TSP" ]
           },
           "origin" : {
             "type" : "string"
@@ -3785,7 +3785,7 @@
           },
           "institutionType" : {
             "type" : "string",
-            "enum" : [ "PA", "PG", "GSP", "SA", "PT", "SCP", "PSP", "AS", "REC", "CON", "PRV", "PRV_PF", "GPU", "SCEC" ]
+            "enum" : [ "PA", "PG", "GSP", "SA", "PT", "SCP", "PSP", "AS", "REC", "CON", "PRV", "PRV_PF", "GPU", "SCEC", "TSP" ]
           },
           "supportEmail" : {
             "type" : "string"
@@ -4022,7 +4022,7 @@
           },
           "institutionType" : {
             "type" : "string",
-            "enum" : [ "PA", "PG", "GSP", "SA", "PT", "SCP", "PSP", "AS", "REC", "CON", "PRV", "PRV_PF", "GPU", "SCEC" ]
+            "enum" : [ "PA", "PG", "GSP", "SA", "PT", "SCP", "PSP", "AS", "REC", "CON", "PRV", "PRV_PF", "GPU", "SCEC", "TSP" ]
           },
           "origin" : {
             "type" : "string"
@@ -4140,7 +4140,7 @@
           },
           "institutionType" : {
             "type" : "string",
-            "enum" : [ "PA", "PG", "GSP", "SA", "PT", "SCP", "PSP", "AS", "REC", "CON", "PRV", "PRV_PF", "GPU", "SCEC" ]
+            "enum" : [ "PA", "PG", "GSP", "SA", "PT", "SCP", "PSP", "AS", "REC", "CON", "PRV", "PRV_PF", "GPU", "SCEC", "TSP" ]
           },
           "origin" : {
             "type" : "string"

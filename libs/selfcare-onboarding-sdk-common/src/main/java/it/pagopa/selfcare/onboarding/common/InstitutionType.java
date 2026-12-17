@@ -14,5 +14,6 @@ public enum InstitutionType {
     PRV,
     PRV_PF,
     GPU,
-    SCEC
+    SCEC,
+    TSP
 }
