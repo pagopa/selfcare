@@ -22,7 +22,8 @@ module "apim" {
   private_onboarding_dns_name      = local.private_onboarding_dns_name
   cidr_subnet_apim                 = local.cidr_subnet_apim
   app_gateway_api_certificate_name = local.app_gateway_api_certificate_name
-  ca_pnpg_suffix_dns_private_name  = local.ca_pnpg_suffix_dns_private_name
+  ca_pnpg_suffix_dns_private_name  = module.local.config.private_dns_name_domain
+  ca_pnpg_name_prefix              = ""
   developer_path                   = "${path.module}/developer"
   tenant_registry                  = module.local.config.tenant_registry
 }
