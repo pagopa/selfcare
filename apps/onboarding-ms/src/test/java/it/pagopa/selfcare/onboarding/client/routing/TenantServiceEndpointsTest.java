@@ -46,14 +46,23 @@ class TenantServiceEndpointsTest {
   }
 
   @Test
-  void failsAtStartupWhenATenantHasNoUrlAndSeveralTenantsAreSupported() {
+  void usesTheStaticUrlWhenATenantHasNoOverride() {
     Map<String, String> urls = allUrls();
-    urls.put(TenantServiceEndpoints.urlProperty(TenantService.USER_MS, "PNPG"), " ");
+    urls.remove(TenantServiceEndpoints.urlProperty(TenantService.USER_MS, "PNPG"));
+    urls.put(TenantServiceEndpoints.urlProperty(TenantService.PRODUCT_MS, "PNPG"), " ");
     TenantServiceEndpoints endpoints = endpoints(Set.of("AR", "PNPG"), urls);
+    endpoints.initialize();
 
-    IllegalStateException failure =
-        assertThrows(IllegalStateException.class, endpoints::initialize);
-    assertTrue(failure.getMessage().contains("onboarding-ms.services.user-ms.url.pnpg"));
+    assertEquals(
+        URI.create("http://user-ms/users/1"),
+        endpoints.route(TenantService.USER_MS, "PNPG", URI.create("http://user-ms/users/1")));
+    assertEquals(
+        URI.create("http://product-ms/products"),
+        endpoints.route(
+            TenantService.PRODUCT_MS, "PNPG", URI.create("http://product-ms/products")));
+    assertEquals(
+        URI.create("https://ar-core/users/1"),
+        endpoints.route(TenantService.USER_MS, "AR", URI.create("http://user-ms/users/1")));
   }
 
   @Test

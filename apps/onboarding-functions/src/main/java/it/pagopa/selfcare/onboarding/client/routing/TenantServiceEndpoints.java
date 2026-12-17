@@ -19,10 +19,9 @@ import org.slf4j.LoggerFactory;
 /**
  * Base URLs of the downstream services for the execution tenant. With one supported tenant (legacy
  * stacks) the static {@code quarkus.rest-client.*.url} values are used as they are. With several
- * tenants every tenant must have its own URL for every service ({@code
- * onboarding-functions.services.<service>.url.<tenant>}, e.g. {@code MS_CORE_URL_PNPG}), otherwise
- * the startup fails: a PNPG execution can never reach the AR deployment of a service by default.
- * Same pattern as {@link it.pagopa.selfcare.onboarding.client.auth.TenantMachineTokenClients}.
+ * tenants the static URL (AR Container Apps) serves every tenant, which is propagated with {@code
+ * X-Tenant-Id}; a tenant can override it ({@code onboarding-functions.services.<service>.url.<tenant>}, e.g.
+ * {@code MS_PARTY_REGISTRY_URL_PNPG}) only while that service does not serve it on AR yet.
  */
 @ApplicationScoped
 public class TenantServiceEndpoints {
@@ -62,11 +61,16 @@ public class TenantServiceEndpoints {
     Map<TenantService, String> statics = new EnumMap<>(TenantService.class);
     Map<TenantService, Map<String, String>> routes = new EnumMap<>(TenantService.class);
     for (TenantService service : TenantService.values()) {
-      statics.put(service, trimTrailingSlash(required(service.staticUrlProperty(), service, null)));
+      statics.put(service, trimTrailingSlash(required(service.staticUrlProperty(), service)));
       Map<String, String> serviceRoutes = new HashMap<>();
       for (String tenant : tenants) {
         serviceRoutes.put(
-            tenant, trimTrailingSlash(required(urlProperty(service, tenant), service, tenant)));
+            tenant,
+            configLookup
+                .apply(urlProperty(service, tenant))
+                .filter(value -> !value.isBlank())
+                .map(TenantServiceEndpoints::trimTrailingSlash)
+                .orElse(statics.get(service)));
       }
       routes.put(service, Map.copyOf(serviceRoutes));
     }
@@ -101,7 +105,7 @@ public class TenantServiceEndpoints {
     return URI.create(target + request.substring(staticBase.length()));
   }
 
-  private String required(String property, TenantService service, String tenant) {
+  private String required(String property, TenantService service) {
     return configLookup
         .apply(property)
         .filter(value -> !value.isBlank())
@@ -110,9 +114,7 @@ public class TenantServiceEndpoints {
                 new IllegalStateException(
                     "Missing "
                         + service.key()
-                        + " URL"
-                        + (tenant == null ? "" : " for tenant " + tenant)
-                        + " ("
+                        + " URL ("
                         + property
                         + "): required when several tenants are supported"));
   }

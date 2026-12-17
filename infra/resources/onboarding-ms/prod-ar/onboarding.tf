@@ -192,28 +192,9 @@ locals {
       value = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}"
     },
     {
-      name  = "MS_CORE_URL_AR"
-      value = "https://selc-${module.local.config.env_short}-institution-ms-ca.${module.local.config.private_dns_name_domain}"
-    },
-    {
-      name  = "MS_CORE_URL_PNPG"
-      value = "https://selc-${module.local.config.env_short}-institution-ms-ca.${module.local.config.private_dns_name_domain}"
-    },
-    {
-      name  = "MS_PARTY_REGISTRY_URL_AR"
-      value = "https://selc-${module.local.config.env_short}-party-reg-proxy-ca.${module.local.config.private_dns_name_domain}"
-    },
-    {
+      # PNPG uses the static AR URLs (X-Tenant-Id propagated) except registry-proxy, not yet multitenant on AR
       name  = "MS_PARTY_REGISTRY_URL_PNPG"
       value = "https://selc-${module.local.config.env_short}-pnpg-party-reg-proxy-ca.${local.pnpg_private_dns_domain}"
-    },
-    {
-      name  = "MS_USER_URL_AR"
-      value = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}"
-    },
-    {
-      name  = "MS_USER_URL_PNPG"
-      value = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}"
     },
     {
       name  = "PAGOPA_SIGNATURE_SOURCE"
@@ -241,24 +222,6 @@ locals {
     },
     {
       name  = "MS_PRODUCT_URL"
-      value = "https://selc-${module.local.config.env_short}-product-ms-ca.${module.local.config.private_dns_name_domain}"
-    },
-    {
-      name  = "MS_DOCUMENT_URL_AR"
-      value = "https://selc-${module.local.config.env_short}-document-ms-ca.${module.local.config.private_dns_name_domain}"
-    },
-    {
-      # Required at startup with several tenants, but never called: PNPG has no document-ms
-      # (same value as MS_DOCUMENT_URL_PNPG of the prod-ar onboarding-functions)
-      name  = "MS_DOCUMENT_URL_PNPG"
-      value = "https://selc-${module.local.config.env_short}-pnpg-document-ms-ca.${local.pnpg_private_dns_domain}"
-    },
-    {
-      name  = "MS_PRODUCT_URL_AR"
-      value = "https://selc-${module.local.config.env_short}-product-ms-ca.${module.local.config.private_dns_name_domain}"
-    },
-    {
-      name  = "MS_PRODUCT_URL_PNPG"
       value = "https://selc-${module.local.config.env_short}-product-ms-ca.${module.local.config.private_dns_name_domain}"
     },
     {

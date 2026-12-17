@@ -161,18 +161,7 @@ locals {
       "NAMIRIAL_SIGN_SERVICE_IDENTITY_PASSWORD" = "@Microsoft.KeyVault(SecretUri=https://selc-d-kv.vault.azure.net/secrets/namirial-sign-service-psw/)"
       "TENANT_SUPPORTED_TENANTS"                = "AR,PNPG"
 
-      # per-tenant URLs required with several tenants: PNPG is served by the AR CAE services, except
-      # registry-proxy (still AR-only, PNPG CAE). MS_DOCUMENT_URL_PNPG is a placeholder: PNPG has no
-      # document-ms and never calls it
-      "MS_USER_URL_AR"             = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}"
-      "MS_USER_URL_PNPG"           = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}"
-      "MS_CORE_URL_AR"             = "https://selc-${module.local.config.env_short}-institution-ms-ca.${module.local.config.private_dns_name_domain}"
-      "MS_CORE_URL_PNPG"           = "https://selc-${module.local.config.env_short}-institution-ms-ca.${module.local.config.private_dns_name_domain}"
-      "MS_DOCUMENT_URL_AR"         = "https://selc-${module.local.config.env_short}-document-ms-ca.${module.local.config.private_dns_name_domain}"
-      "MS_DOCUMENT_URL_PNPG"       = "https://selc-${module.local.config.env_short}-pnpg-document-ms-ca.${local.pnpg_private_dns_name_domain}"
-      "MS_PRODUCT_URL_AR"          = "https://selc-${module.local.config.env_short}-product-ms-ca.${module.local.config.private_dns_name_domain}"
-      "MS_PRODUCT_URL_PNPG"        = "https://selc-${module.local.config.env_short}-product-ms-ca.${module.local.config.private_dns_name_domain}"
-      "MS_PARTY_REGISTRY_URL_AR"   = "https://selc-${module.local.config.env_short}-party-reg-proxy-ca.${module.local.config.private_dns_name_domain}"
+      # PNPG uses the static AR URLs (X-Tenant-Id propagated) except registry-proxy, not yet multitenant on AR
       "MS_PARTY_REGISTRY_URL_PNPG" = "https://selc-${module.local.config.env_short}-pnpg-party-reg-proxy-ca.${local.pnpg_private_dns_name_domain}"
 
       # mail per tenant (TenantMailSettings): AR values of this stack, PNPG values of the legacy dev-pnpg stack

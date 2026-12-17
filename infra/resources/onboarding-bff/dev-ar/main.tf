@@ -22,7 +22,7 @@ module "local" {
 locals {
   image_tag = var.image_tag
 
-  # PNPG is also served by this Container App (SELC-9907): downstream services are reached on the AR CAE,
+  # PNPG is also served by this Container App (SELC-9907): downstream services are reached on the static AR URLs,
   # except iam and registry-proxy (still AR-only) that stay on the PNPG CAE; PNPG secrets come from the PNPG Key Vault.
   pnpg_private_dns_name_domain = "blackhill-644148c0.westeurope.azurecontainerapps.io"
   pnpg_key_vault_uri           = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net"
@@ -56,14 +56,9 @@ locals {
     { name = "MS_USER_INSTITUTION_URL", value = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}" },
     { name = "MS_PRODUCT_URL", value = "https://selc-${module.local.config.env_short}-product-ms-ca.${module.local.config.private_dns_name_domain}" },
     { name = "MS_DOCUMENT_URL", value = "https://selc-${module.local.config.env_short}-document-ms-ca.${module.local.config.private_dns_name_domain}" },
-    # PNPG overrides (onboarding-bff.tenant-routing.PNPG.*), same base paths as the AR values
-    { name = "MS_CORE_URL_PNPG", value = "https://selc-${module.local.config.env_short}-institution-ms-ca.${module.local.config.private_dns_name_domain}" },
-    { name = "USERVICE_PARTY_PROCESS_URL_PNPG", value = "https://selc-${module.local.config.env_short}-institution-ms-ca.${module.local.config.private_dns_name_domain}" },
+    # PNPG uses the static AR URLs above (X-Tenant-Id propagated); overrides only for services not yet multitenant on AR
     { name = "MS_IAM_URL_PNPG", value = "https://selc-${module.local.config.env_short}-pnpg-iam-ms-ca.${local.pnpg_private_dns_name_domain}" },
     { name = "USERVICE_PARTY_REGISTRY_PROXY_URL_PNPG", value = "https://selc-${module.local.config.env_short}-pnpg-party-reg-proxy-ca.${local.pnpg_private_dns_name_domain}" },
-    { name = "MS_USER_URL_PNPG", value = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}" },
-    { name = "MS_USER_INSTITUTION_URL_PNPG", value = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}" },
-    { name = "MS_PRODUCT_URL_PNPG", value = "https://selc-${module.local.config.env_short}-product-ms-ca.${module.local.config.private_dns_name_domain}" },
     # Tenant secrets referenced by TENANT_REGISTRY_JSON and by the PNPG PDV key
     { name = "JWT_PUBLIC_KEY_AR", key_vault_secret_id = "https://${module.local.config.key_vault_name}.vault.azure.net/secrets/jwt-public-key" },
     { name = "JWT_PUBLIC_KEY_PNPG", key_vault_secret_id = "${local.pnpg_key_vault_uri}/secrets/jwt-public-key" },
