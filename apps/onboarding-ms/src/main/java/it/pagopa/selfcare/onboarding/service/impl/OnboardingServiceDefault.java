@@ -57,6 +57,7 @@ import jakarta.ws.rs.WebApplicationException;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections.CollectionUtils;
 import org.bson.Document;
+import it.pagopa.selfcare.tenant.TenantContext;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.openapi.quarkus.core_json.api.OnboardingApi;
@@ -69,8 +70,10 @@ import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -126,8 +129,14 @@ public class OnboardingServiceDefault implements OnboardingService {
     OnboardingRepository onboardingRepository;
     @Inject OnboardingUtils onboardingUtils;
 
+    @Inject TenantContext tenantContext;
+
     @ConfigProperty(name = "onboarding-ms.required-documents.enabled")
     boolean requiredDocumentsEnabled;
+
+    /** Tenants with the required-documents flow; empty means every tenant. */
+    @ConfigProperty(name = "onboarding-ms.required-documents.tenants")
+    Optional<List<String>> requiredDocumentsTenants;
 
     // -------------------------------------------------------------------------
     // Public interface — onboarding flows
@@ -150,13 +159,34 @@ public class OnboardingServiceDefault implements OnboardingService {
      * flow is enabled and product-ms requires documents for the institution; otherwise in REQUEST.
      */
     private void applySelfServiceDecision(Onboarding onboarding, OnboardingDecisionResponse decision) {
-        boolean requiresDocuments = requiredDocumentsEnabled
+        boolean requiresDocuments = requiredDocumentsEnabledFor(onboarding)
                 && CollectionUtils.isNotEmpty(decision.getRequiredDocuments());
         OnboardingStatus initialStatus = requiresDocuments ? OnboardingStatus.REQUESTING : OnboardingStatus.REQUEST;
         onboarding.setStatus(initialStatus);
         onboarding.setExpiringDate(expiringDate(decision));
         log.info("Required documents={} for institution {}: initial onboarding status set to {}",
                 requiresDocuments, onboarding.getInstitution().getDescription(), initialStatus);
+    }
+
+    /**
+     * The required-documents flow is enabled when the global flag is on and the tenant of the onboarding
+     * is in {@code onboarding-ms.required-documents.tenants} (empty list: every tenant).
+     */
+    boolean requiredDocumentsEnabledFor(Onboarding onboarding) {
+        if (!requiredDocumentsEnabled) {
+            return false;
+        }
+        List<String> tenants = requiredDocumentsTenants.orElse(List.of()).stream()
+                .filter(tenant -> !tenant.isBlank())
+                .map(tenant -> tenant.trim().toUpperCase(Locale.ROOT))
+                .toList();
+        if (tenants.isEmpty()) {
+            return true;
+        }
+        String tenant = Optional.ofNullable(onboarding.getTenantId())
+                .filter(tenantId -> !tenantId.isBlank())
+                .orElseGet(() -> tenantContext.isInitialized() ? tenantContext.requiredTenantId() : null);
+        return tenant != null && tenants.contains(tenant.trim().toUpperCase(Locale.ROOT));
     }
 
     @Override
