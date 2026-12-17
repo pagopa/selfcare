@@ -320,6 +320,20 @@ Feature: Onboarding collection
     And the contract of the onboarding "5f1c7e2a-9b3d-4c8e-a1f0-2d6b8c4e9c02" has been moved to the deleted storage
     And the contract of the onboarding "5f1c7e2a-9b3d-4c8e-a1f0-2d6b8c4e9c03" has been moved to the deleted storage
 
+  Scenario: Complete a TSP onboarding on an institution already onboarded as PSP on the same product
+    Given the institution "1a320016-2dfa-4dd8-a063-969592456d79" has an active "PSP" onboarding for product "prod-rtp" with token "89ad7142-24bb-48ad-8502-9c9232137e98"
+    And Preparing the invocation of "StartOnboardingOrchestration" HTTP call with onboardingId "89ad7142-24bb-48ad-8502-9c9232137e96"
+    When I send a GET request with given onboardingId
+    Then the response should have status code 202
+    And there is a document for onboarding with status "PENDING"
+    And the contract document of the onboarding is created
+    When I send a GET request with given onboardingId
+    Then the response should have status code 202
+    And there is a document for onboarding with status "COMPLETED"
+    And the onboarding "89ad7142-24bb-48ad-8502-9c9232137e98" has status "COMPLETED"
+    # TEMPORARY SELC-9929: restore to "PSP,TSP" when removing the workaround.
+    And the institution "1a320016-2dfa-4dd8-a063-969592456d79" has active onboardings for product "prod-rtp" with institution types "PSP"
+
   Scenario: Reject StartOnboardingOrchestration without Authorization
     Given Preparing the invocation of "StartOnboardingOrchestration" HTTP call with onboardingId "89ad7142-24bb-48ad-8504-9c9231137e85"
     And the request has no Authorization header
