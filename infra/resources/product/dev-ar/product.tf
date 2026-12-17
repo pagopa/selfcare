@@ -70,6 +70,14 @@ module "collection_contract_templates" {
 locals {
   app_settings_product_ms = [
     {
+      name                = "MONGODB_CONNECTION_STRING_PNPG"
+      key_vault_secret_id = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets/mongodb-connection-string"
+    },
+    {
+      name                = "JWT_PUBLIC_KEY_PNPG"
+      key_vault_secret_id = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets/jwt-public-key"
+    },
+    {
       name  = "SERVICE_TOKEN_ENFORCE"
       value = "true"
     },
@@ -107,11 +115,42 @@ locals {
     },
     {
       name  = "TENANT_SUPPORTED_TENANTS"
-      value = "AR"
+      value = "AR,PNPG"
     },
     {
-      name  = "TENANT_REGISTRY_JSON"
-      value = "{\"AR\":{\"mongo\":{\"account\":\"cosmos-ar\",\"database\":\"selcProduct\",\"connectionStringEnvVar\":\"MONGODB_CONNECTION_STRING_AR\"},\"jwt\":{\"publicKeyEnvVar\":\"JWT_PUBLIC_KEY_AR\",\"session\":{\"audience\":\"${module.local.config.tenant_registry["AR"].jwt_audience}\"}},\"storages\":{\"contracts\":{\"account\":\"documents-storage\",\"container\":\"sc-${module.local.config.env_short}-documents-blob\",\"pathPrefix\":\"\",\"authentication\":{\"type\":\"CONNECTION_STRING\",\"connectionStringEnvVar\":\"BLOB_STORAGE_CONNECTION_STRING_CONTRACT_TEMPLATE_AR\"}}}}}"
+      name  = "TENANT_STORAGE_MANDATORY_KEYS"
+      value = ""
+    },
+    {
+      name = "TENANT_REGISTRY_JSON"
+      value = jsonencode({
+        for tenant_id, tenant in module.local.config.tenant_registry :
+        tenant_id => merge({
+          mongo = {
+            account                = "cosmos-${lower(tenant_id)}"
+            database               = "selcProduct"
+            connectionStringEnvVar = "MONGODB_CONNECTION_STRING_${tenant_id}"
+          }
+          jwt = {
+            publicKeyEnvVar = "JWT_PUBLIC_KEY_${tenant_id}"
+            session = {
+              audience = tenant.jwt_audience
+            }
+          }
+          }, tenant_id == "AR" ? {
+          storages = {
+            contracts = {
+              account    = "documents-storage"
+              container  = "sc-${module.local.config.env_short}-documents-blob"
+              pathPrefix = ""
+              authentication = {
+                type                   = "CONNECTION_STRING"
+                connectionStringEnvVar = "BLOB_STORAGE_CONNECTION_STRING_CONTRACT_TEMPLATE_AR"
+              }
+            }
+          }
+        } : {})
+      })
     },
     {
       name  = "BLOB_STORAGE_CONTAINER_CONTRACT_TEMPLATE"
@@ -121,8 +160,6 @@ locals {
 
   secrets_names_product_ms = {
     "APPLICATIONINSIGHTS_CONNECTION_STRING"               = "appinsights-connection-string"
-    "SELFCARE_DATA_ENCRIPTION_KEY"                        = "selfcare-data-encryption-key"
-    "SELFCARE_DATA_ENCRIPTION_IV"                         = "selfcare-data-encryption-iv"
     "MONGODB_CONNECTION_STRING_AR"                        = "mongodb-connection-string"
     "JWT_PUBLIC_KEY_AR"                                   = "jwt-public-key"
     "BLOB_STORAGE_CONNECTION_STRING_CONTRACT_TEMPLATE_AR" = "documents-storage-connection-string"
