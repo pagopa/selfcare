@@ -23,7 +23,7 @@ RUN echo "<settings>\n" \
 
 ARG REPO_SELFCARE
 
-RUN --mount=type=secret,id=repo_username --mount=type=secret,id=repo_password mvn --global-settings settings.xml --file /src/apps/log-availability-runner/pom.xml -DrepositoryId=${REPO_SELFCARE} -DrepoLogin="$(cat /run/secrets/repo_username)" -DrepoPwd="$(cat /run/secrets/repo_password)" clean package -DskipTests
+RUN --mount=type=cache,target=/root/.m2/repository --mount=type=secret,id=repo_username --mount=type=secret,id=repo_password mvn --global-settings settings.xml --file /src/apps/log-availability-runner/pom.xml -DrepositoryId=${REPO_SELFCARE} -DrepoLogin="$(cat /run/secrets/repo_username)" -DrepoPwd="$(cat /run/secrets/repo_password)" clean package -DskipTests
 
 FROM eclipse-temurin:17@sha256:d838da85ec7aa8fd72b613e30b5f7629d8f5ac70a4264d45735a8a2ed9af447c AS runtime
 
