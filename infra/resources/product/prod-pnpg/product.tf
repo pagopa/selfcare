@@ -125,8 +125,6 @@ locals {
 
   secrets_names_product_ms = {
     "APPLICATIONINSIGHTS_CONNECTION_STRING" = "appinsights-connection-string"
-    "SELFCARE_DATA_ENCRIPTION_KEY"          = "selfcare-data-encryption-key"
-    "SELFCARE_DATA_ENCRIPTION_IV"           = "selfcare-data-encryption-iv"
     "MONGODB_CONNECTION_STRING_PNPG"        = "mongodb-connection-string"
     "JWT_PUBLIC_KEY_PNPG"                   = "jwt-public-key"
   }
