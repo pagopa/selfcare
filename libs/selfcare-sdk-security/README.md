@@ -43,7 +43,7 @@ To use the SDK, add the following dependency to your consuming project's pom.xml
 <dependency>
     <groupId>it.pagopa.selfcare</groupId>
     <artifactId>selfcare-sdk-security</artifactId>
-    <version>0.10.0</version>
+    <version>0.10.1</version>
 </dependency>
 ```
 ### Application Properties Setup
@@ -67,8 +67,10 @@ Invalid values are never replaced with defaults: tenant validation fails when it
 
 When tenant keys are configured, `tenant_id` limits signature verification to that
 tenant's keys for both session and service tokens. A single PEM key per tenant
-does not require a matching `kid`. Sessions without `tenant_id` retain the
-existing global key selection behavior.
+does not require a matching `kid`. Since 0.10.1, SPID sessions without `tenant_id` (e.g. the
+PNPG SPID hub) use the keys of `DEFAULT_TENANT`, the tenant they are attributed
+to; with `JWT_TENANT_CLAIM_REQUIRED=true`, or when `DEFAULT_TENANT` has no keys
+in the registry, they keep the global key selection behavior.
 
 ### Auth service tokens (since 0.9.0)
 

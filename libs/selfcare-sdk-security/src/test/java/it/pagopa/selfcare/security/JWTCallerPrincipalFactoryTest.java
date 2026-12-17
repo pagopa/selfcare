@@ -402,6 +402,29 @@ class JWTCallerPrincipalFactoryTest {
   }
 
   @Test
+  void parse_spidSessionWithoutTenant_usesDefaultTenantPemDespiteIssuerKid() throws Exception {
+    RsaJsonWebKey ar = jwk("issuer-ar");
+    RsaJsonWebKey pnpg = jwk("issuer-pnpg");
+    JWTCallerPrincipalFactory sessions = pemTenantFactory(Map.of("AR", ar, "PNPG", pnpg));
+
+    assertNotNull(sessions.parse(signedToken(pnpg, null, "api.pnpg", null, "SPID"), authContextInfo));
+    String arSignedWithoutTenant = signedToken(ar, null, "api.ar", null, "SPID");
+    assertThrows(ParseException.class, () -> sessions.parse(arSignedWithoutTenant, authContextInfo));
+  }
+
+  @Test
+  void parse_spidSessionWithoutTenant_keepsGlobalKeysWhenClaimRequired() throws Exception {
+    RsaJsonWebKey pnpg = jwk("issuer-pnpg");
+    JWTCallerPrincipalFactory sessions = pemTenantFactory(Map.of("AR", jwk("issuer-ar"), "PNPG", pnpg));
+    sessions.tenantValidator =
+        JwtTenantValidator.fromEnvironment(
+            name -> JwtTenantValidator.TENANT_CLAIM_REQUIRED_ENV.equals(name) ? "true" : null);
+
+    String token = signedToken(pnpg, null, "api.pnpg", null, "SPID");
+    assertThrows(ParseException.class, () -> sessions.parse(token, authContextInfo));
+  }
+
+  @Test
   void parse_session_rejectsMatchingKidFromAnotherTenant() throws Exception {
     RsaJsonWebKey ar = jwk("ar");
     JWTCallerPrincipalFactory sessions =
@@ -485,6 +508,19 @@ class JWTCallerPrincipalFactoryTest {
           .thenReturn(Optional.ofNullable(audiences.get(entry.getKey())));
     }
     return new JWTCallerPrincipalFactory("", tenantRegistry);
+  }
+
+  /** Tenant keys as plain PEM-like keys, stored under the synthetic {@code tenant:<ID>} kid. */
+  private static JWTCallerPrincipalFactory pemTenantFactory(Map<String, RsaJsonWebKey> keys)
+      throws Exception {
+    TenantRegistry registry = Mockito.mock(TenantRegistry.class);
+    Mockito.when(registry.supportedTenantIds()).thenReturn(keys.keySet());
+    for (Map.Entry<String, RsaJsonWebKey> entry : keys.entrySet()) {
+      Mockito.when(registry.jwtPublicKey(entry.getKey()))
+          .thenReturn(Optional.of(
+              Base64.getEncoder().encodeToString(entry.getValue().getPublicKey().getEncoded())));
+    }
+    return new JWTCallerPrincipalFactory("", registry);
   }
 
   private static String signedToken(RsaJsonWebKey jwk, String tenant, String aud, String tokenUse)
