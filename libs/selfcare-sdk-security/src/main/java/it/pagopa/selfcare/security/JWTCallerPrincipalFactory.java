@@ -42,13 +42,11 @@ import org.jose4j.jwk.PublicJsonWebKey;
  *       document (matched by {@code kid}).
  * </ul>
  *
- * <p>Today every deployment is single-tenant, so the tenant-registry path yields exactly one key
- * and verification behaves identically to the legacy path (the token's {@code kid} is ignored,
- * see {@link #selectCandidateKeys}). This is deliberate groundwork for a future consolidated
- * deployment serving multiple tenants at once: a plain PEM tenant key has no real {@code kid}, so
- * when multiple such keys coexist and the token carries none either, every key is tried in turn
- * until one verifies (see {@link #selectCandidateKeys} for the exact rules, including the case
- * where a token does carry a {@code kid}).
+ * <p>With tenant keys configured, the unverified {@code tenant_id} only narrows the candidate
+ * keys. The signature must verify with a key of that tenant. SPID sessions without the claim
+ * (e.g. the PNPG SPID hub) use the keys of {@code DEFAULT_TENANT}, the same tenant {@link
+ * JwtTenantValidator} attributes them to; other sessions without the claim use the global key
+ * map.
  */
 @ApplicationScoped
 @Alternative
@@ -58,8 +56,12 @@ public class JWTCallerPrincipalFactory extends DefaultJWTCallerPrincipalFactory 
   private static final Logger LOG = Logger.getLogger(JWTCallerPrincipalFactory.class);
 
   static final String PAGOPA_ISSUER = "PAGOPA";
+  static final String SPID_ISSUER = "SPID";
 
-  private final Set<String> validIssuers = Set.of("SPID", PAGOPA_ISSUER);
+  private final Set<String> validIssuers = Set.of(SPID_ISSUER, PAGOPA_ISSUER);
+
+  /** Resolves the tenant of SPID tokens without {@code tenant_id}; replaceable in tests. */
+  JwtTenantValidator tenantValidator = JwtTenantValidator.fromEnvironment();
 
   /** Keyed by {@code kid}; empty/synthetic key when the config holds a single legacy PEM key. */
   final Map<String, PublicKey> publicKeysByKid;
@@ -103,7 +105,9 @@ public class JWTCallerPrincipalFactory extends DefaultJWTCallerPrincipalFactory 
         throw new ParseException("Invalid service token issuer or tenant");
       }
       List<PublicKey> candidateKeys =
-          selectCandidateKeys(extractKidFromJwt(token), serviceToken ? tokenTenant : null);
+          selectCandidateKeys(
+              extractKidFromJwt(token),
+              tokenTenant != null ? tokenTenant : defaultKeyTenant(issuer));
 
       ParseException lastFailure = null;
       for (PublicKey candidateKey : candidateKeys) {
@@ -136,13 +140,25 @@ public class JWTCallerPrincipalFactory extends DefaultJWTCallerPrincipalFactory 
   }
 
   /**
+   * Tenant whose keys verify an SPID token without {@code tenant_id}: {@code DEFAULT_TENANT}, when
+   * the registry configures keys for it. Otherwise {@code null}, keeping the global key map.
+   */
+  private String defaultKeyTenant(String issuer) {
+    if (!SPID_ISSUER.equals(issuer)) {
+      return null;
+    }
+    String defaultTenant = tenantValidator.defaultTenantForMissingClaim();
+    return defaultTenant != null && publicKeysByTenant.containsKey(defaultTenant)
+        ? defaultTenant
+        : null;
+  }
+
+  /**
    * Resolves the verification key(s) to attempt for a token carrying the given {@code kid}
    * (header value, or {@code null} if absent).
    *
    * <ul>
-   *   <li>Single-key deployment (legacy PEM, JWKS with one entry, or exactly one tenant
-   *       configured): that key is used regardless of the token's {@code kid}, preserving
-   *       pre-existing behavior.
+   *   <li>Single candidate key: that key is used regardless of the token's {@code kid}.
    *   <li>Multiple keys and a non-null {@code kid}: only the exact match is tried, and an unknown
    *       {@code kid} is rejected outright. A token that explicitly names a key id we don't
    *       recognize is either misconfigured or suspicious, so it must not silently fall through
@@ -161,8 +177,7 @@ public class JWTCallerPrincipalFactory extends DefaultJWTCallerPrincipalFactory 
   }
 
   /**
-   * Like {@link #selectCandidateKeys(String)}, but for service tokens only the keys of their
-   * mandatory tenant are candidates, even in a single-tenant deployment.
+   * Restricts candidates to the declared tenant when tenant keys are configured.
    */
   List<PublicKey> selectCandidateKeys(String kid, String tenant) throws ParseException {
     Map<String, PublicKey> keys = publicKeysByKid;
