@@ -1,8 +1,6 @@
 package it.pagopa.selfcare.document.config;
 
-import com.aayushatharva.brotli4j.Brotli4jLoader;
 import eu.europa.esig.dss.alert.LogOnStatusAlert;
-import eu.europa.esig.dss.service.http.commons.CommonsDataLoader;
 import eu.europa.esig.dss.service.http.commons.FileCacheDataLoader;
 import eu.europa.esig.dss.spi.client.http.DSSCacheFileLoader;
 import eu.europa.esig.dss.spi.client.http.DSSFileLoader;
@@ -61,8 +59,6 @@ public class TrustedListsCertificateSourceConfig {
     @IfBuildProperty(name = "document-ms.signature.verify-enabled", stringValue = "true", enableIfMissing = false)
     public TrustedListsCertificateSource generateTrustedListsCertificateSource() {
 
-        ensureBrotliDecoderAvailable();
-
         // Xerces (required by openhtmltopdf/jsoup for PDF generation) does not support
         // accessExternalDTD/accessExternalSchema security properties. Configure DSS XML
         // builders to log these warnings instead of throwing AlertException.
@@ -97,23 +93,6 @@ public class TrustedListsCertificateSourceConfig {
         TLValidationJob validationJob  = getJob(europeanLOTL);
         validationJob.setTrustedListCertificateSource(trustedListsCertificateSource);
         return trustedListsCertificateSource;
-    }
-
-    /**
-     * HttpClient 5 (used by DSS for TL, AIA, OCSP and CRL downloads) advertises
-     * "Accept-Encoding: br" as soon as brotli4j classes are on the classpath, but it does
-     * not load the JNI decoder. Servers answering with Brotli (e.g. some EU trusted lists)
-     * would otherwise fail with UnsatisfiedLinkError and leave the trust store incomplete.
-     */
-    static boolean ensureBrotliDecoderAvailable() {
-        try {
-            Brotli4jLoader.ensureAvailability();
-            log.info("Brotli native decoder loaded");
-            return true;
-        } catch (Throwable e) {
-            log.error("Unable to load Brotli native decoder: Brotli-encoded TL/AIA/OCSP/CRL downloads will fail", e);
-            return false;
-        }
     }
 
     /**
@@ -164,7 +143,7 @@ public class TrustedListsCertificateSourceConfig {
     private DSSFileLoader onlineLoader() {
         FileCacheDataLoader onlineFileLoader = new FileCacheDataLoader();
         onlineFileLoader.setCacheExpirationTime(0);
-        onlineFileLoader.setDataLoader(new CommonsDataLoader());
+        onlineFileLoader.setDataLoader(new UncompressedDataLoader());
         onlineFileLoader.setFileCacheDirectory(tlCacheDirectory());
         return onlineFileLoader;
     }

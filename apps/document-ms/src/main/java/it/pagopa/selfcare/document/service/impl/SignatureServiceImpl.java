@@ -21,6 +21,7 @@ import eu.europa.esig.validationreport.jaxb.SignatureValidationReportType;
 import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.infrastructure.Infrastructure;
 import it.pagopa.selfcare.document.config.TenantPadesSignServiceResolver;
+import it.pagopa.selfcare.document.config.UncompressedDataLoader;
 import it.pagopa.selfcare.document.exception.InvalidRequestException;
 import it.pagopa.selfcare.document.exception.ResourceNotFoundException;
 import it.pagopa.selfcare.document.model.FormItem;
@@ -84,8 +85,9 @@ public class SignatureServiceImpl implements SignatureService {
     CertificateVerifier certificateVerifier = new CommonCertificateVerifier();
     certificateVerifier.setTrustedCertSources(trustedListsCertificateSource);
     certificateVerifier.setAIASource(new DefaultAIASource());
-    certificateVerifier.setOcspSource(new OnlineOCSPSource());
-    certificateVerifier.setCrlSource(new OnlineCRLSource());
+    certificateVerifier.setOcspSource(new OnlineOCSPSource(
+        new UncompressedDataLoader(UncompressedDataLoader.OCSP_REQUEST_CONTENT_TYPE)));
+    certificateVerifier.setCrlSource(new OnlineCRLSource(new UncompressedDataLoader()));
     try {
       DSSDocument document = new InMemoryDocument(bytes);
       SignedDocumentValidator documentValidator = SignedDocumentValidator.fromDocument(document);
