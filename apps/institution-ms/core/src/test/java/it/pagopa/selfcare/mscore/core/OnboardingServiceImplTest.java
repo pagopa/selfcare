@@ -1,5 +1,6 @@
 package it.pagopa.selfcare.mscore.core;
 
+import it.pagopa.selfcare.commons.tenant.TenantContext;
 import it.pagopa.selfcare.mscore.api.InstitutionConnector;
 import it.pagopa.selfcare.mscore.api.MailNotificationConnector;
 import it.pagopa.selfcare.mscore.config.InstitutionSendMailConfig;
@@ -44,6 +45,9 @@ class OnboardingServiceImplTest {
 
     @InjectMocks
     private OnboardingServiceImpl onboardingServiceImpl;
+
+    @Mock
+    private TenantContext tenantContext;
 
     @Mock
     private InstitutionService institutionService;
