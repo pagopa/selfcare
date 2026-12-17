@@ -29,10 +29,15 @@ locals {
     memory       = "1Gi"
   }
 
+  contracts_storage_accounts = {
+    AR   = "sc${module.local.config.env_short}${module.local.config.location_short}ardocumentsst01"
+    PNPG = "selc${module.local.config.env_short}${module.local.config.location_short}pnpgcheckoutst01"
+  }
+
   app_settings = [
     {
       name  = "TENANT_SUPPORTED_TENANTS"
-      value = "AR,PNPG"
+      value = join(",", keys(module.local.config.tenant_registry))
     },
     {
       name  = "JWT_TENANT_CLAIM_REQUIRED"
@@ -41,42 +46,21 @@ locals {
     {
       name = "SELFCARE_TENANT_DATA_ISOLATION"
       value = jsonencode({
-        AR = {
+        for tenant_id, tenant in module.local.config.tenant_registry :
+        tenant_id => {
           jwt = {
-            publicKeyEnvVar = "JWT_PUBLIC_KEY_AR"
+            publicKeyEnvVar = "JWT_PUBLIC_KEY_${tenant_id}"
             issuers         = ["SPID", "PAGOPA"]
-            audiences       = ["api.dev.selfcare.pagopa.it"]
+            audiences       = distinct([tenant.jwt_audience, trimprefix(tenant.api_uri, "https://")])
           }
-          userRegistry = {
-            apiKeyEnvVar = "USER_REGISTRY_API_KEY_AR"
-          }
+          userRegistry = module.local.config.tenant_credential_resources[tenant_id].userRegistry
           storages = {
             contracts = {
-              account   = "sc${module.local.config.env_short}${module.local.config.location_short}ardocumentsst01"
+              account   = local.contracts_storage_accounts[tenant_id]
               container = "sc-${module.local.config.env_short}-documents-blob"
               authentication = {
                 type                   = "CONNECTION_STRING"
-                connectionStringEnvVar = "CONTRACTS_STORAGE_CONNECTION_STRING_AR"
-              }
-            }
-          }
-        },
-        PNPG = {
-          jwt = {
-            publicKeyEnvVar = "JWT_PUBLIC_KEY_PNPG"
-            issuers         = ["SPID", "PAGOPA"]
-            audiences       = ["pnpg.dev.selfcare.pagopa.it", "api-pnpg.dev.selfcare.pagopa.it"]
-          }
-          userRegistry = {
-            apiKeyEnvVar = "USER_REGISTRY_API_KEY_PNPG"
-          }
-          storages = {
-            contracts = {
-              account   = "selc${module.local.config.env_short}${module.local.config.location_short}pnpgcheckoutst01"
-              container = "sc-${module.local.config.env_short}-documents-blob"
-              authentication = {
-                type                   = "CONNECTION_STRING"
-                connectionStringEnvVar = "CONTRACTS_STORAGE_CONNECTION_STRING_PNPG"
+                connectionStringEnvVar = "CONTRACTS_STORAGE_CONNECTION_STRING_${tenant_id}"
               }
             }
           }
