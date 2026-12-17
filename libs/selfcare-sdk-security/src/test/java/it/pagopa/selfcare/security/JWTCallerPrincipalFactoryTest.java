@@ -389,6 +389,29 @@ class JWTCallerPrincipalFactoryTest {
   }
 
   @Test
+  void parse_spidSession_selectsTenantPemDespiteIssuerKid() throws Exception {
+    RsaJsonWebKey ar = jwk("issuer-ar");
+    TenantRegistry registry = Mockito.mock(TenantRegistry.class);
+    Mockito.when(registry.supportedTenantIds()).thenReturn(Set.of("AR", "PNPG"));
+    Mockito.when(registry.jwtPublicKey("AR"))
+        .thenReturn(Optional.of(Base64.getEncoder().encodeToString(ar.getPublicKey().getEncoded())));
+    Mockito.when(registry.jwtPublicKey("PNPG")).thenReturn(Optional.of(TEST_PUBLIC_KEY));
+    JWTCallerPrincipalFactory sessions = new JWTCallerPrincipalFactory("", registry);
+
+    assertNotNull(sessions.parse(signedToken(ar, "AR", "api.ar", null, "SPID"), authContextInfo));
+  }
+
+  @Test
+  void parse_session_rejectsMatchingKidFromAnotherTenant() throws Exception {
+    RsaJsonWebKey ar = jwk("ar");
+    JWTCallerPrincipalFactory sessions =
+        tenantFactory(Map.of("AR", ar, "PNPG", jwk("pnpg")), Map.of());
+
+    String token = signedToken(ar, "PNPG", "api.pnpg", null);
+    assertThrows(ParseException.class, () -> sessions.parse(token, authContextInfo));
+  }
+
+  @Test
   void parse_multiTenantKeys_tokenVerifiedOnlyWithKeyOfItsTenant() throws Exception {
     RsaJsonWebKey arJwk = jwk("ar");
     RsaJsonWebKey pnpgJwk = jwk("pnpg");
@@ -466,8 +489,13 @@ class JWTCallerPrincipalFactoryTest {
 
   private static String signedToken(RsaJsonWebKey jwk, String tenant, String aud, String tokenUse)
       throws Exception {
+    return signedToken(jwk, tenant, aud, tokenUse, "PAGOPA");
+  }
+
+  private static String signedToken(
+      RsaJsonWebKey jwk, String tenant, String aud, String tokenUse, String issuer) throws Exception {
     JwtClaims claims = new JwtClaims();
-    claims.setIssuer("PAGOPA");
+    claims.setIssuer(issuer);
     claims.setClaim("uid", "service-uid");
     claims.setClaim("tenant_id", tenant);
     claims.setAudience(aud);
