@@ -73,6 +73,22 @@ locals {
 
   app_settings_iam_ms = [
     {
+      name                = "MONGODB_CONNECTION_STRING_PNPG"
+      key_vault_secret_id = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets/mongodb-connection-string"
+    },
+    {
+      name                = "JWT_PUBLIC_KEY_PNPG"
+      key_vault_secret_id = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets/jwt-public-key"
+    },
+    {
+      name                = "SELFCARE_DATA_ENCRIPTION_KEY_PNPG"
+      key_vault_secret_id = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets/selfcare-data-encryption-key"
+    },
+    {
+      name                = "SELFCARE_DATA_ENCRIPTION_IV_PNPG"
+      key_vault_secret_id = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets/selfcare-data-encryption-iv"
+    },
+    {
       name  = "JAVA_TOOL_OPTIONS"
       value = "-javaagent:applicationinsights-agent.jar -XX:-UseBASE64Intrinsics"
     },
@@ -86,19 +102,19 @@ locals {
         for tenant_id, tenant in module.local.config.tenant_registry :
         tenant_id => {
           mongo = {
-            account                = module.local.config.mongo_db.cosmosdb_account_mongodb_name
+            account                = "cosmos-${lower(tenant_id)}"
             database               = module.cosmosdb.database_name
             connectionStringEnvVar = "MONGODB_CONNECTION_STRING_${tenant_id}"
           }
           jwt = {
             publicKeyEnvVar = "JWT_PUBLIC_KEY_${tenant_id}"
           }
-        } if tenant_id == local.tenant_id_iam_ms
+        }
       })
     },
     {
       name  = "TENANT_SUPPORTED_TENANTS"
-      value = local.tenant_id_iam_ms
+      value = "AR,PNPG"
     },
     {
       name  = "TENANT_DEFAULT"
@@ -138,15 +154,7 @@ locals {
     {
       name  = "INSTITUTION_API_URL"
       value = "https://selc-${module.local.config.env_short}-institution-ms-ca.${module.local.config.private_dns_name_domain}"
-    },
-    {
-      name  = "TENANT_SUPPORTED_TENANTS"
-      value = "AR"
-    },
-    {
-      name  = "TENANT_REGISTRY_JSON"
-      value = "{\"AR\":{\"mongo\":{\"account\":\"cosmos-ar\",\"database\":\"selcIam\",\"connectionStringEnvVar\":\"MONGODB_CONNECTION_STRING_AR\"},\"jwt\":{\"publicKeyEnvVar\":\"JWT_PUBLIC_KEY_AR\"}}}"
-    },
+    }
   ]
 
   secrets_names_iam_ms = {
