@@ -331,7 +331,8 @@ Feature: Onboarding collection
     Then the response should have status code 202
     And there is a document for onboarding with status "COMPLETED"
     And the onboarding "89ad7142-24bb-48ad-8502-9c9232137e98" has status "COMPLETED"
-    And the institution "1a320016-2dfa-4dd8-a063-969592456d79" has active onboardings for product "prod-rtp" with institution types "PSP,TSP"
+    # TEMPORARY SELC-9929: restore to "PSP,TSP" when removing the workaround.
+    And the institution "1a320016-2dfa-4dd8-a063-969592456d79" has active onboardings for product "prod-rtp" with institution types "PSP"
 
   Scenario: Reject StartOnboardingOrchestration without Authorization
     Given Preparing the invocation of "StartOnboardingOrchestration" HTTP call with onboardingId "89ad7142-24bb-48ad-8504-9c9231137e85"

@@ -1,0 +1,24 @@
+[
+  {
+    "id": "1a320016-2dfa-4dd8-a063-969592456d79",
+    "origin": "SELC",
+    "originId": "12345678950",
+    "description": "RTP payment service provider",
+    "institutionType": "PSP",
+    "digitalAddress": "psp-multitype@test.legalmail.it",
+    "address": "Via Roma 1",
+    "zipCode": "00100",
+    "taxCode": "12345678950",
+    "city": "Roma",
+    "county": "RM",
+    "country": "IT",
+    "imported": false,
+    "paymentServiceProvider": {
+      "abiCode": "12345",
+      "businessRegisterNumber": "12345678901",
+      "legalRegisterName": "Roma",
+      "legalRegisterNumber": "12345",
+      "vatNumberGroup": false
+    }
+  }
+]

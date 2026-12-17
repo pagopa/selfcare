@@ -1074,6 +1074,18 @@
           } ],
           "excludeRoleFromUserGroups" : false
         }
+      },
+      "TSP" : {
+        "MANAGER" : {
+          "skipUserCreation" : false,
+          "phasesAdditionAllowed" : [ "onboarding" ],
+          "roles" : [ {
+            "code" : "admin-tsp",
+            "label" : "Referente dei Pagamenti",
+            "description" : "Stipula il contratto e identifica gli amministratori"
+          } ],
+          "excludeRoleFromUserGroups" : false
+        }
       }
     },
     "enabled" : true,
