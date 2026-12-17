@@ -43,8 +43,10 @@ import org.jose4j.jwk.PublicJsonWebKey;
  * </ul>
  *
  * <p>With tenant keys configured, the unverified {@code tenant_id} only narrows the candidate
- * keys. The signature must verify with a key of that tenant. Sessions without the claim use
- * the global key map.
+ * keys. The signature must verify with a key of that tenant. SPID sessions without the claim
+ * (e.g. the PNPG SPID hub) use the keys of {@code DEFAULT_TENANT}, the same tenant {@link
+ * JwtTenantValidator} attributes them to; other sessions without the claim use the global key
+ * map.
  */
 @ApplicationScoped
 @Alternative
@@ -54,8 +56,12 @@ public class JWTCallerPrincipalFactory extends DefaultJWTCallerPrincipalFactory 
   private static final Logger LOG = Logger.getLogger(JWTCallerPrincipalFactory.class);
 
   static final String PAGOPA_ISSUER = "PAGOPA";
+  static final String SPID_ISSUER = "SPID";
 
-  private final Set<String> validIssuers = Set.of("SPID", PAGOPA_ISSUER);
+  private final Set<String> validIssuers = Set.of(SPID_ISSUER, PAGOPA_ISSUER);
+
+  /** Resolves the tenant of SPID tokens without {@code tenant_id}; replaceable in tests. */
+  JwtTenantValidator tenantValidator = JwtTenantValidator.fromEnvironment();
 
   /** Keyed by {@code kid}; empty/synthetic key when the config holds a single legacy PEM key. */
   final Map<String, PublicKey> publicKeysByKid;
@@ -99,7 +105,9 @@ public class JWTCallerPrincipalFactory extends DefaultJWTCallerPrincipalFactory 
         throw new ParseException("Invalid service token issuer or tenant");
       }
       List<PublicKey> candidateKeys =
-          selectCandidateKeys(extractKidFromJwt(token), tokenTenant);
+          selectCandidateKeys(
+              extractKidFromJwt(token),
+              tokenTenant != null ? tokenTenant : defaultKeyTenant(issuer));
 
       ParseException lastFailure = null;
       for (PublicKey candidateKey : candidateKeys) {
@@ -129,6 +137,20 @@ public class JWTCallerPrincipalFactory extends DefaultJWTCallerPrincipalFactory 
     } catch (Exception e) {
       throw new ParseException("Token validation failed");
     }
+  }
+
+  /**
+   * Tenant whose keys verify an SPID token without {@code tenant_id}: {@code DEFAULT_TENANT}, when
+   * the registry configures keys for it. Otherwise {@code null}, keeping the global key map.
+   */
+  private String defaultKeyTenant(String issuer) {
+    if (!SPID_ISSUER.equals(issuer)) {
+      return null;
+    }
+    String defaultTenant = tenantValidator.defaultTenantForMissingClaim();
+    return defaultTenant != null && publicKeysByTenant.containsKey(defaultTenant)
+        ? defaultTenant
+        : null;
   }
 
   /**
