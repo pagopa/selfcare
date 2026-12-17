@@ -18,7 +18,6 @@ import java.util.Map;
 
 /**
  * Centralized service for emitting custom Application Insights events from document-ms.
- * comment added to trigger m2 cache usage
  * <p>
  * Since document-ms is an internal service (not exposed via APIM), the standard opex
  * dashboard approach used for BFFs is not applicable. This service provides the equivalent
