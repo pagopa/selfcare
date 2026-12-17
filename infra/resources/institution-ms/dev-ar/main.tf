@@ -25,6 +25,16 @@ data "azurerm_storage_account" "product_storage" {
   resource_group_name = "selc-${module.local.config.env_short}-checkout-fe-rg"
 }
 
+data "azurerm_storage_account" "pnpg_product_storage" {
+  name                = "selc${module.local.config.env_short}${module.local.config.location_short}pnpgcheckoutst01"
+  resource_group_name = "selc-${module.local.config.env_short}-${module.local.config.location_short}-pnpg-checkout-fe-rg"
+}
+
+data "azurerm_user_assigned_identity" "pnpg_product_storage_blob_identity" {
+  name                = "selc-${module.local.config.env_short}-pnpg-product-storage-blob-managed-identity"
+  resource_group_name = "selc-${module.local.config.env_short}-pnpg-user-managed-identity-rg"
+}
+
 data "azurerm_user_assigned_identity" "product_storage_blob_identity" {
   name                = "selc-${module.local.config.env_short}-${module.local.config.domain}-product-storage-blob-managed-identity"
   resource_group_name = "selc-${module.local.config.env_short}-${module.local.config.domain}-user-managed-identity-rg"
@@ -146,11 +156,12 @@ locals {
     },
     {
       name  = "TENANT_SUPPORTED_TENANTS"
-      value = "AR"
+      value = "AR,PNPG"
     },
     {
+      # SPID tokens without tenant_id (hub-spid-login) belong to PNPG; AR tokens always carry tenant_id
       name  = "TENANT_DEFAULT"
-      value = "AR"
+      value = "PNPG"
     },
     {
       name  = "TENANT_MONGODB_ENABLED"
@@ -219,6 +230,51 @@ locals {
               authentication = {
                 type                          = "MANAGED_IDENTITY"
                 managedIdentityClientIdEnvVar = "INSTITUTION_MAIL_TEMPLATES_STORAGE_CLIENT_ID"
+              }
+            }
+          }
+        }
+        # PNPG tenant: values copied from the dedicated dev-pnpg deploy
+        PNPG = {
+          mongo = {
+            account                = "cosmos-pnpg"
+            database               = module.cosmosdb.database_name
+            connectionStringEnvVar = "MONGODB_CONNECTION_STRING_PNPG"
+          }
+          jwt = {
+            publicKeyEnvVar = "JWT_PUBLIC_KEY_PNPG"
+            session         = { audience = module.local.config.tenant_registry["PNPG"].jwt_audience }
+          }
+          userRegistry = {
+            apiKeyEnvVar = "USER_REGISTRY_API_KEY_PNPG"
+          }
+          oneMail = {
+            url          = "https://uat.onemail.pagopa.it"
+            sender       = "noreply@selfcare.pagopa.it"
+            apiKeyEnvVar = "ONE_MAIL_API_KEY_PNPG"
+          }
+          pec = {
+            host           = "smtps.pec.aruba.it"
+            port           = 465
+            sender         = "noreply@areariservata.pagopa.it"
+            usernameEnvVar = "SMTP_USR_PNPG"
+            passwordEnvVar = "SMTP_PSW_PNPG"
+          }
+          storages = {
+            products = {
+              account   = data.azurerm_storage_account.pnpg_product_storage.name
+              container = "selc-d-product"
+              authentication = {
+                type                          = "MANAGED_IDENTITY"
+                managedIdentityClientIdEnvVar = "INSTITUTION_PRODUCTS_STORAGE_CLIENT_ID_PNPG"
+              }
+            }
+            mail-templates = {
+              account   = data.azurerm_storage_account.pnpg_product_storage.name
+              container = "$web"
+              authentication = {
+                type                          = "MANAGED_IDENTITY"
+                managedIdentityClientIdEnvVar = "INSTITUTION_MAIL_TEMPLATES_STORAGE_CLIENT_ID_PNPG"
               }
             }
           }
@@ -300,6 +356,48 @@ locals {
     {
       name  = "INSTITUTION_ID_SEQ_TENANTS"
       value = ""
+    },
+    # PNPG tenant: per-tenant overrides and storage identities
+    {
+      name  = "PEC_NOTIFICATION_DISABLED_TENANTS"
+      value = "PNPG"
+    },
+    {
+      name  = "LOGO_URL_PNPG"
+      value = "https://pnpg.dev.selfcare.pagopa.it/institutions/"
+    },
+    {
+      name  = "INSTITUTION_PRODUCTS_STORAGE_CLIENT_ID_PNPG"
+      value = data.azurerm_user_assigned_identity.pnpg_product_storage_blob_identity.client_id
+    },
+    {
+      name  = "INSTITUTION_MAIL_TEMPLATES_STORAGE_CLIENT_ID_PNPG"
+      value = data.azurerm_user_assigned_identity.pnpg_product_storage_blob_identity.client_id
+    },
+    # PNPG secrets read from the PNPG Key Vault
+    {
+      name                = "MONGODB_CONNECTION_STRING_PNPG"
+      key_vault_secret_id = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets/mongodb-connection-string"
+    },
+    {
+      name                = "JWT_PUBLIC_KEY_PNPG"
+      key_vault_secret_id = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets/jwt-public-key"
+    },
+    {
+      name                = "USER_REGISTRY_API_KEY_PNPG"
+      key_vault_secret_id = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets/user-registry-api-key"
+    },
+    {
+      name                = "ONE_MAIL_API_KEY_PNPG"
+      key_vault_secret_id = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets/onemail-api-key"
+    },
+    {
+      name                = "SMTP_USR_PNPG"
+      key_vault_secret_id = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets/smtp-usr"
+    },
+    {
+      name                = "SMTP_PSW_PNPG"
+      key_vault_secret_id = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets/smtp-psw"
     }
   ]
 
@@ -332,6 +430,7 @@ module "container_app_institution_ms" {
   tags                           = module.local.config.tags
   additional_user_assigned_identity_ids = [
     data.azurerm_user_assigned_identity.product_storage_blob_identity.id,
+    data.azurerm_user_assigned_identity.pnpg_product_storage_blob_identity.id,
     data.azurerm_user_assigned_identity.documents_storage_blob_identity.id,
     data.azurerm_user_assigned_identity.delegations_eventhub_sender_identity.id
   ]

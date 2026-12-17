@@ -1,5 +1,6 @@
 package it.pagopa.selfcare.mscore.core;
 
+import it.pagopa.selfcare.commons.tenant.TenantContext;
 import it.pagopa.selfcare.commons.base.security.PartyRole;
 import it.pagopa.selfcare.commons.base.security.SelfCareUser;
 import it.pagopa.selfcare.mscore.api.DelegationConnector;
@@ -58,6 +59,9 @@ class InstitutionServiceImplTest {
 
     @InjectMocks
     private InstitutionServiceImpl institutionServiceImpl;
+
+    @Mock
+    private TenantContext tenantContext;
 
     @Mock
     private PartyRegistryProxyConnector partyRegistryProxyConnector;
