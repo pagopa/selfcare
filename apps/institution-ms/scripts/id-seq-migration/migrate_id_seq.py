@@ -8,8 +8,8 @@ existing data before the tenant is added to that list:
 
   1. imports the progressive of the CRM codes already issued, read from a contracts_crm extract
      (CSV: `contract_id` like `pagopa-psp-09` gives "09"), as written in the code, matching each
-     row by tax code to a pagoPA PSP of the tenant (the parent, without subunitCode, when several
-     share the tax code);
+     row by tax code, ignoring case and surrounding spaces, to a pagoPA PSP of the tenant (the
+     parent, without subunitCode, when several share the tax code);
   2. initializes the tenant counter to the highest number found, in the CSV or already stored;
   3. gives the next numbers of the counter to the institutions that still have no `idSeq`, with at
      least two digits like institution-ms ("09", "10").
@@ -75,7 +75,6 @@ IMPORT = "IMPORT"
 ALREADY_SET = "ALREADY_SET"
 NOT_FOUND = "NOT_FOUND"
 NO_PAGOPA_PSP = "NO_PAGOPA_PSP"
-TAX_CODE_MISMATCH = "TAX_CODE_MISMATCH"
 MISSING_TAX_CODE = "MISSING_TAX_CODE"
 INVALID_CONTRACT_ID = "INVALID_CONTRACT_ID"
 CONFLICT_PREFIX = "CONFLICT_"
@@ -87,13 +86,6 @@ NUMBER_ALREADY_USED = "CONFLICT_NUMBER_ALREADY_USED"
 PSP_SELECTED = "PSP_SELECTED"
 PARENT_SELECTED = "PARENT_SELECTED"
 
-# Rows without a pagoPA PSP to import into are also written to a report of their own.
-UNMATCHED_REPORTS = {NOT_FOUND: "not_found", NO_PAGOPA_PSP: "no_pagopa_psp",
-                     TAX_CODE_MISMATCH: "tax_code_mismatch"}
-
-# Stored tax codes with lower case letters or surrounding spaces: the CSV ones are normalized, so
-# these never match exactly and are only reported.
-NOT_NORMALIZED_TAX_CODE = {"$regex": r"[a-z]|^\s|\s$"}
 MATCHING_PROJECTION = {"taxCode": 1, "subunitCode": 1, "onboarding.productId": 1,
                        "onboarding.institutionType": 1}
 
@@ -116,11 +108,7 @@ class ContractRow:
     name: str
     number: Optional[int]
     # the progressive as written in contract_id (e.g. "09"): the value to store
-    idSeq: Optional[str] = None
-
-    def __post_init__(self):
-        if self.idSeq is None and self.number is not None:
-            self.idSeq = formatIdSeq(self.number)
+    idSeq: Optional[str]
 
     def isValid(self):
         return bool(self.taxCode) and self.number is not None
@@ -132,9 +120,6 @@ class RowOutcome:
     outcome: str
     institutionIds: List[str] = field(default_factory=list)
     note: str = ""
-    # NOT_FOUND, NO_PAGOPA_PSP or TAX_CODE_MISMATCH when the row has no pagoPA PSP to import into,
-    # also when the row is a conflict
-    unmatched: str = ""
 
     def isConflict(self):
         return self.outcome.startswith(CONFLICT_PREFIX)
@@ -236,30 +221,21 @@ def parseContractIdSeq(contractId):
     return match.group(1)
 
 
-def parseContractNumber(contractId):
-    idSeq = parseContractIdSeq(contractId)
-    return None if idSeq is None else int(idSeq)
-
-
 def formatIdSeq(number):
     """The idSeq that institution-ms gives to the counter value: at least two digits."""
     return f"{number:02d}"
 
 
 def idSeqNumber(idSeq):
-    """The number of a stored idSeq, also of a value stored as a number; None if it is not one."""
-    if isinstance(idSeq, bool):
-        return None
-    if isinstance(idSeq, int):
-        return idSeq
+    """The number of a stored idSeq, or None if it is not a string of digits."""
     if isinstance(idSeq, str) and ID_SEQ_DIGITS.fullmatch(idSeq):
         return int(idSeq)
     return None
 
 
 def isValidIdSeq(idSeq):
-    """institution-ms stores idSeq as a string of digits."""
-    return isinstance(idSeq, str) and 0 < (idSeqNumber(idSeq) or 0) <= MAX_ID_SEQ
+    """institution-ms stores idSeq as a string of digits, starting from 1."""
+    return (idSeqNumber(idSeq) or 0) > 0
 
 
 def normalizeTaxCode(taxCode):
@@ -296,20 +272,11 @@ def _joinNotes(*notes):
     return "; ".join(note for note in notes if note)
 
 
-def _describeMismatched(institutions):
-    return ", ".join(
-        f"{institution['_id']} {institution.get('taxCode')!r}"
-        + (f" ({PAGOPA_PRODUCT} {PSP})" if isPagopaPsp(institution) else "")
-        for institution in sorted(institutions, key=lambda institution: institution["_id"]))
-
-
-def _matchRow(row, institutionsByTaxCode, mismatchedByTaxCode):
+def _matchRow(row, institutionsByTaxCode):
     """Return (outcome for a row that cannot be imported, or None; matched institution id; note).
 
     The CSV codes belong to pagoPA PSPs: the row is imported into the only pagoPA PSP with its tax
-    code or, when several share it, into the parent (the only one without subunitCode). Without a
-    pagoPA PSP, institutions whose stored tax code differs only in case or surrounding spaces are
-    reported, not matched."""
+    code or, when several share it, into the parent (the only one without subunitCode)."""
     if not row.taxCode:
         return RowOutcome(row, MISSING_TAX_CODE), None, ""
     if row.number is None:
@@ -317,22 +284,13 @@ def _matchRow(row, institutionsByTaxCode, mismatchedByTaxCode):
     candidates = institutionsByTaxCode.get(row.taxCode, [])
     candidateIds = sorted(candidate["_id"] for candidate in candidates)
     psps = [candidate for candidate in candidates if isPagopaPsp(candidate)]
-    mismatched = mismatchedByTaxCode.get(row.taxCode, [])
-    if not psps and mismatched:
-        note = "stored tax code differs in case or spaces: " + _describeMismatched(mismatched)
-        if candidates:
-            note += ("; exact tax code only on institutions that are not pagoPA PSPs: "
-                     + ", ".join(candidateIds))
-        mismatchedIds = sorted(institution["_id"] for institution in mismatched)
-        return RowOutcome(row, TAX_CODE_MISMATCH, mismatchedIds, note,
-                          unmatched=TAX_CODE_MISMATCH), None, ""
     if not candidates:
-        return RowOutcome(row, NOT_FOUND, unmatched=NOT_FOUND), None, ""
+        return RowOutcome(row, NOT_FOUND), None, ""
     if not psps:
         return RowOutcome(
             row, NO_PAGOPA_PSP, candidateIds,
             f"{len(candidates)} institution(s) with this tax code, none onboarded to "
-            f"{PAGOPA_PRODUCT} as {PSP}", unmatched=NO_PAGOPA_PSP), None, ""
+            f"{PAGOPA_PRODUCT} as {PSP}"), None, ""
     if len(psps) == 1:
         if len(candidates) == 1:
             return None, psps[0]["_id"], ""
@@ -351,19 +309,17 @@ def _matchRow(row, institutionsByTaxCode, mismatchedByTaxCode):
         f"code ({', '.join(pspIds)})")
 
 
-def planImport(rows, institutionsByTaxCode, existingIdSeqs, mismatchedByTaxCode=None):
+def planImport(rows, institutionsByTaxCode, existingIdSeqs):
     """Decide what to import from the CSV rows, without touching the database.
 
-    institutionsByTaxCode: tax code -> institution documents with that tax code.
+    institutionsByTaxCode: normalized tax code -> institution documents with that tax code.
     existingIdSeqs: institution id -> idSeq already stored.
-    mismatchedByTaxCode: normalized tax code -> institution documents whose stored tax code is not
-    normalized (lower case letters or surrounding spaces).
     """
     unmatched = {}
     matched = {}
     excluded = set()
     for row in rows:
-        outcome, institutionId, note = _matchRow(row, institutionsByTaxCode, mismatchedByTaxCode or {})
+        outcome, institutionId, note = _matchRow(row, institutionsByTaxCode)
         if outcome is None:
             matched[row.line] = (institutionId, note)
         else:
@@ -412,8 +368,7 @@ def planImport(rows, institutionsByTaxCode, existingIdSeqs, mismatchedByTaxCode=
             if conflicts:
                 base = [outcome.outcome] if outcome.isConflict() else []
                 outcome = RowOutcome(row, ";".join(base + conflicts), outcome.institutionIds,
-                                     _joinNotes("" if base else outcome.outcome, outcome.note, *notes),
-                                     unmatched=outcome.unmatched)
+                                     _joinNotes("" if base else outcome.outcome, outcome.note, *notes))
             outcomes.append(outcome)
             continue
 
@@ -465,22 +420,15 @@ def tenantScope(tenant, query=None):
 
 
 def loadInstitutionsByTaxCode(institutions, tenant, taxCodes, batchSize):
-    result = defaultdict(list)
-    codes = sorted(taxCodes)
-    for start in range(0, len(codes), batchSize):
-        query = tenantScope(tenant, {"taxCode": {"$in": codes[start:start + batchSize]}})
-        for institution in withRetry(lambda: list(institutions.find(query, MATCHING_PROJECTION))):
-            result[institution.get("taxCode")].append(institution)
-    return result
+    """Institutions of the tenant by normalized tax code, only for the given (normalized) codes.
 
-
-def loadMismatchedByTaxCode(institutions, tenant, batchSize):
-    """Institutions whose stored tax code is not normalized, by normalized tax code."""
+    The whole tenant is read, because a tax code stored with lower case letters or surrounding
+    spaces must match too, and an exact `$in` query would miss it."""
     result = defaultdict(list)
-    query = tenantScope(tenant, {"taxCode": NOT_NORMALIZED_TAX_CODE})
-    for institution in findPaged(institutions, query, MATCHING_PROJECTION, batchSize):
-        if isinstance(institution.get("taxCode"), str):
-            result[normalizeTaxCode(institution["taxCode"])].append(institution)
+    for institution in findPaged(institutions, tenantScope(tenant), MATCHING_PROJECTION, batchSize):
+        taxCode = institution.get("taxCode")
+        if isinstance(taxCode, str) and normalizeTaxCode(taxCode) in taxCodes:
+            result[normalizeTaxCode(taxCode)].append(institution)
     return result
 
 
@@ -565,8 +513,7 @@ def buildPlan(institutions, tenant, rows, batchSize):
     institutionsByTaxCode = loadInstitutionsByTaxCode(
         institutions, tenant, {row.taxCode for row in rows if row.taxCode}, batchSize)
     return planImport(rows, institutionsByTaxCode,
-                      loadExistingIdSeqs(institutions, tenant, batchSize),
-                      loadMismatchedByTaxCode(institutions, tenant, batchSize))
+                      loadExistingIdSeqs(institutions, tenant, batchSize))
 
 
 def run(institutions, counters, tenant, rows, apply, batchSize=500):
@@ -576,10 +523,6 @@ def run(institutions, counters, tenant, rows, apply, batchSize=500):
     counterTarget = max(plan.maxNumber, int(counter["value"]) if counter else 0)
     toNumber = [institutionId for institutionId in loadIdsWithoutIdSeq(institutions, tenant, batchSize)
                 if institutionId not in plan.imports and institutionId not in plan.excluded]
-    if counterTarget + len(toNumber) > MAX_ID_SEQ:
-        raise RuntimeError(
-            f"Numbering {len(toNumber)} institution(s) after {counterTarget} would exceed the "
-            f"highest idSeq accepted by institution-ms ({MAX_ID_SEQ})")
     result = RunResult(plan, counterTarget, toNumber)
     if not apply:
         return result
@@ -620,7 +563,7 @@ def verify(institutions, counters, tenant, rows, batchSize=500):
         else:
             invalidIdSeqs[repr(idSeq)].append(institutionId)
     for idSeq, ids in sorted(invalidIdSeqs.items()):
-        problems.append(f"idSeq {idSeq} is not a string of digits between 1 and {MAX_ID_SEQ}: "
+        problems.append(f"idSeq {idSeq} is not a string of digits starting from 1: "
                         + ", ".join(sorted(ids)))
     for number, ids in sorted(institutionsByNumber.items()):
         if len(ids) > 1:
@@ -642,8 +585,6 @@ def verify(institutions, counters, tenant, rows, batchSize=500):
     elif int(counter["value"]) < plan.maxNumber:
         problems.append(f"the counter ({counter['value']}) is behind the highest number in the CSV "
                         f"or in the database ({plan.maxNumber})")
-    elif int(counter["value"]) >= MAX_ID_SEQ:
-        problems.append(f"the counter ({counter['value']}) has no numbers left")
     return problems
 
 
@@ -658,15 +599,6 @@ def writeReport(path, outcomes):
                              " ".join(outcome.institutionIds), outcome.note])
 
 
-def unmatchedReportPath(reportPath, unmatched):
-    base, extension = os.path.splitext(reportPath)
-    return f"{base}_{UNMATCHED_REPORTS[unmatched]}{extension or '.csv'}"
-
-
-def unmatchedOutcomes(outcomes, unmatched):
-    return [outcome for outcome in outcomes if outcome.unmatched == unmatched]
-
-
 def printSummary(result, apply, reportPath):
     counts = defaultdict(int)
     for outcome in result.plan.outcomes:
@@ -675,8 +607,7 @@ def printSummary(result, apply, reportPath):
     for outcome, count in sorted(counts.items()):
         if outcome.startswith(CONFLICT_PREFIX):
             color = AnsiColors.ERROR
-        elif outcome in (NOT_FOUND, NO_PAGOPA_PSP, TAX_CODE_MISMATCH, MISSING_TAX_CODE,
-                         INVALID_CONTRACT_ID):
+        elif outcome in (NOT_FOUND, NO_PAGOPA_PSP, MISSING_TAX_CODE, INVALID_CONTRACT_ID):
             color = AnsiColors.WARNING
         else:
             color = AnsiColors.OK
@@ -688,16 +619,11 @@ def printSummary(result, apply, reportPath):
         if selected:
             print(f"  {AnsiColors.WARNING}{selected} row(s) {description} with the same tax code "
                   f"({selection} in the report): check them{AnsiColors.ENDC}")
-    for unmatched, description in (
-            (NOT_FOUND, "match no institution of the tenant by tax code"),
-            (NO_PAGOPA_PSP, "match only institutions that are not pagoPA PSPs"),
-            (TAX_CODE_MISMATCH, "match institutions only ignoring case or spaces in their stored "
-                                "tax code")):
-        count = len(unmatchedOutcomes(result.plan.outcomes, unmatched))
-        if count:
-            print(f"  {AnsiColors.WARNING}{count} row(s) {description}: nothing is imported, their "
-                  f"numbers are reserved, check them in "
-                  f"{unmatchedReportPath(reportPath, unmatched)}{AnsiColors.ENDC}")
+    unmatched = counts[NOT_FOUND] + counts[NO_PAGOPA_PSP]
+    if unmatched:
+        print(f"  {AnsiColors.WARNING}{unmatched} row(s) without a pagoPA PSP to import into: "
+              "their numbers are reserved, but check them before --apply, or a PSP missed because "
+              f"of wrong data gets a new number instead of its CRM code{AnsiColors.ENDC}")
     print(f"\nCounter: {result.counterTarget} (highest number in the CSV and in the database)")
     if result.plan.excluded:
         print(f"{AnsiColors.WARNING}{len(result.plan.excluded)} institution(s) in conflict get no "
@@ -759,10 +685,6 @@ def main():
         reportPath = args.report or (
             f"id_seq_report_{args.tenant}_{datetime.now().strftime('%Y%m%d%H%M%S')}.csv")
         writeReport(reportPath, result.plan.outcomes)
-        for unmatched in UNMATCHED_REPORTS:
-            outcomes = unmatchedOutcomes(result.plan.outcomes, unmatched)
-            if outcomes:
-                writeReport(unmatchedReportPath(reportPath, unmatched), outcomes)
         printSummary(result, args.apply, reportPath)
         if result.plan.conflicts():
             return 1

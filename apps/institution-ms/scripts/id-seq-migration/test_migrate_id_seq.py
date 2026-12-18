@@ -44,15 +44,13 @@ def outcomesOf(plan):
 class ReadContractsTest(unittest.TestCase):
 
     def test_parses_the_number_of_the_contract_id(self):
-        self.assertEqual(382, MIGRATION.parseContractNumber("pagopa-psp-382"))
-        self.assertEqual(1, MIGRATION.parseContractNumber("pagopa-psp-01"))
-        self.assertEqual("09", MIGRATION.parseContractIdSeq("pagopa-psp-09"))
         self.assertEqual("382", MIGRATION.parseContractIdSeq("pagopa-psp-382"))
-        self.assertEqual(2 ** 63 - 1, MIGRATION.parseContractNumber(f"pagopa-psp-{2 ** 63 - 1}"))
-        self.assertIsNone(MIGRATION.parseContractNumber(f"pagopa-psp-{2 ** 63}"))
+        self.assertEqual("09", MIGRATION.parseContractIdSeq("pagopa-psp-09"))
+        self.assertEqual(str(2 ** 63 - 1), MIGRATION.parseContractIdSeq(f"pagopa-psp-{2 ** 63 - 1}"))
+        self.assertIsNone(MIGRATION.parseContractIdSeq(f"pagopa-psp-{2 ** 63}"))
         self.assertIsNone(MIGRATION.parseContractIdSeq("pagopa-psp-00"))
-        self.assertIsNone(MIGRATION.parseContractNumber("pagopa-psp-"))
-        self.assertIsNone(MIGRATION.parseContractNumber("382"))
+        self.assertIsNone(MIGRATION.parseContractIdSeq("pagopa-psp-"))
+        self.assertIsNone(MIGRATION.parseContractIdSeq("382"))
 
     def test_formats_the_counter_values_like_institution_ms(self):
         self.assertEqual(["01", "09", "10", "100"],
@@ -92,8 +90,6 @@ class PlanImportTest(unittest.TestCase):
 
         self.assertEqual([(2, MIGRATION.IMPORT, ["i1"]), (3, MIGRATION.NOT_FOUND, [])],
                          outcomesOf(plan))
-        self.assertEqual([plan.outcomes[1]],
-                         MIGRATION.unmatchedOutcomes(plan.outcomes, MIGRATION.NOT_FOUND))
         self.assertEqual({"i1": "10"}, plan.imports)
         self.assertEqual(50, plan.maxNumber)
 
@@ -126,7 +122,7 @@ class PlanImportTest(unittest.TestCase):
             self.assertEqual({}, plan.imports)
             self.assertEqual({"a", "b"}, plan.excluded)
 
-    def test_rows_without_a_pagopa_psp_are_reported_apart_and_reserve_their_number(self):
+    def test_rows_without_a_pagopa_psp_reserve_their_number(self):
         plan = MIGRATION.planImport(
             [row(2, "T1", 10), row(3, "T2", 20)],
             byTaxCode(institution("pa", "T1", "PA"), institution("io-psp", "T2", productId="prod-io")),
@@ -134,25 +130,7 @@ class PlanImportTest(unittest.TestCase):
 
         self.assertEqual([(2, MIGRATION.NO_PAGOPA_PSP, ["pa"]), (3, MIGRATION.NO_PAGOPA_PSP, ["io-psp"])],
                          outcomesOf(plan))
-        self.assertEqual(plan.outcomes,
-                         MIGRATION.unmatchedOutcomes(plan.outcomes, MIGRATION.NO_PAGOPA_PSP))
         self.assertEqual(({}, set(), 20), (plan.imports, plan.excluded, plan.maxNumber))
-
-    def test_tax_codes_stored_with_another_case_or_spaces_are_reported_apart(self):
-        plan = MIGRATION.planImport(
-            [row(2, "T1", 10), row(3, "T2", 20), row(4, "T3", 30)],
-            byTaxCode(institution("pa", "T2", "PA"), institution("psp-3", "T3")), {},
-            {"T1": [institution("psp-1", "t1 ")], "T2": [institution("psp-2", " t2")],
-             "T3": [institution("other", "t3")]})
-
-        self.assertEqual([(2, MIGRATION.TAX_CODE_MISMATCH, ["psp-1"]),
-                          (3, MIGRATION.TAX_CODE_MISMATCH, ["psp-2"]),
-                          (4, MIGRATION.IMPORT, ["psp-3"])], outcomesOf(plan))
-        self.assertIn("psp-1 't1 ' (prod-pagopa PSP)", plan.outcomes[0].note)
-        self.assertIn("not pagoPA PSPs: pa", plan.outcomes[1].note)
-        self.assertEqual(plan.outcomes[:2],
-                         MIGRATION.unmatchedOutcomes(plan.outcomes, MIGRATION.TAX_CODE_MISMATCH))
-        self.assertEqual(({"psp-3": "30"}, set(), 30), (plan.imports, plan.excluded, plan.maxNumber))
 
     def test_same_institution_with_different_codes_is_a_conflict(self):
         plan = MIGRATION.planImport(
@@ -198,8 +176,6 @@ class PlanImportTest(unittest.TestCase):
         self.assertEqual([(2, MIGRATION.NUMBER_ALREADY_USED, ["i1"]),
                           (3, MIGRATION.NUMBER_ALREADY_USED, [])], outcomesOf(plan))
         self.assertIn(MIGRATION.NOT_FOUND, plan.outcomes[1].note)
-        self.assertEqual([plan.outcomes[1]],
-                         MIGRATION.unmatchedOutcomes(plan.outcomes, MIGRATION.NOT_FOUND))
         self.assertEqual(set(), plan.excluded)
 
     def test_rows_without_tax_code_or_number_are_reported(self):
@@ -215,27 +191,18 @@ class PlanImportTest(unittest.TestCase):
         plan = MIGRATION.planImport(
             [row(2, "T1", 9), row(3, "T2", 20), row(4, "T3", 5, idSeq="5"), row(5, "T3", 5)],
             byTaxCode(institution("i1", "T1"), institution("i2", "T2"), institution("i3", "T3")),
-            {"i1": 9, "i4": "020"})
+            {"i1": "9", "i4": "020"})
 
         self.assertEqual([(2, MIGRATION.EXISTING_DIFFERENT_ID_SEQ, ["i1"]),
                           (3, MIGRATION.NUMBER_ALREADY_USED, ["i2"]),
                           (4, MIGRATION.DIFFERENT_CODES, ["i3"]),
                           (5, MIGRATION.DIFFERENT_CODES, ["i3"])], outcomesOf(plan))
-        self.assertIn("stored idSeq: 9", plan.outcomes[0].note)
+        self.assertIn("stored idSeq: '9'", plan.outcomes[0].note)
         self.assertIn("numbers in the CSV for the same institution: 05, 5", plan.outcomes[2].note)
         self.assertEqual(({}, {"i2", "i3"}, 20), (plan.imports, plan.excluded, plan.maxNumber))
 
 
 class SafetyTest(unittest.TestCase):
-
-    def test_names_the_unmatched_reports_after_the_report(self):
-        self.assertEqual(os.path.join("out", "report_not_found.csv"),
-                         MIGRATION.unmatchedReportPath(os.path.join("out", "report.csv"),
-                                                       MIGRATION.NOT_FOUND))
-        self.assertEqual("report_no_pagopa_psp.csv",
-                         MIGRATION.unmatchedReportPath("report", MIGRATION.NO_PAGOPA_PSP))
-        self.assertEqual("report_tax_code_mismatch.csv",
-                         MIGRATION.unmatchedReportPath("report", MIGRATION.TAX_CODE_MISMATCH))
 
     def test_validates_the_account_and_the_tenant(self):
         cosmos = "mongodb://user:secret@selc-d-cosmosdb-mongodb-account.mongo.cosmos.azure.com:10255/"
@@ -347,16 +314,14 @@ class MongoMigrationTest(unittest.TestCase):
                          self.idSeqs())
         self.assertEqual([], self.verify(rows))
 
-    def test_reports_the_tax_codes_stored_with_another_case_or_spaces(self):
+    def test_matches_tax_codes_stored_with_another_case_or_spaces(self):
         self.institutions.insert_many([institution("psp-lower", "t5 "),
                                        institution("pnpg-lower", "t5", tenantId="PNPG")])
 
-        result = MIGRATION.run(self.institutions, self.counters, "AR",
-                               self.rows + [row(5, "T5", 600)], apply=False, batchSize=2)
+        result = self.apply(self.rows + [row(5, "T5", 600)])
 
-        self.assertEqual([(2, MIGRATION.IMPORT, ["psp-1"]), (3, MIGRATION.IMPORT, ["psp-2"]),
-                          (4, MIGRATION.NOT_FOUND, []), (5, MIGRATION.TAX_CODE_MISMATCH, ["psp-lower"])],
-                         outcomesOf(result.plan))
+        self.assertEqual((5, MIGRATION.IMPORT, ["psp-lower"]), outcomesOf(result.plan)[3])
+        self.assertEqual(("600", None), (self.idSeqs()["psp-lower"], self.idSeqs()["pnpg-lower"]))
 
     def test_resumes_after_an_interruption(self):
         # State left by a run interrupted while numbering: two numbers reserved, one written.
@@ -418,15 +383,6 @@ class MongoMigrationTest(unittest.TestCase):
         self.assertIn("idSeq 501 is not a string of digits", problems[0])
         self.assertIn("idSeq number 502 is used by 2 institutions: pa-2 ('502'), pa-3 ('0502')",
                       problems[1])
-
-    def test_refuses_to_number_beyond_the_counter_range(self):
-        self.counters.insert_one({"_id": "idSeq", "tenantId": "AR", "value": MIGRATION.MAX_ID_SEQ - 1})
-
-        with self.assertRaisesRegex(RuntimeError, "would exceed"):
-            self.apply()
-
-        self.assertEqual(set([None]), set(self.idSeqs().values()))
-        self.assertEqual(MIGRATION.MAX_ID_SEQ - 1, self.counterValue())
 
     def test_refuses_a_counter_of_another_tenant_or_untagged_institutions(self):
         self.counters.insert_one({"_id": "idSeq", "tenantId": "PNPG", "value": 5})
