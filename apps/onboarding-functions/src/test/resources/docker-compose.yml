@@ -35,6 +35,7 @@ services:
 
   onboarding-function:
     platform: linux/amd64
+    image: selfcare/onboarding-functions-it:local
     build:
       context: ../../../../..
       dockerfile: ./apps/onboarding-functions/src/test/resources/Dockerfile-fn
