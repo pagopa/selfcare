@@ -21,6 +21,8 @@
     "description": "Pending RTP payment service provider",
     "digitalAddress": "psp-pending@test.legalmail.it",
     "city": "Roma",
+    "county": "RM",
+    "istatCode": "058091",
     "country": "IT"
   },
   "billing": {
