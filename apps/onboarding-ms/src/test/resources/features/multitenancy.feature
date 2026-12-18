@@ -59,7 +59,7 @@ Feature: Tenant isolation AR / PNPG
       | 5d1f6c7e-3b2a-4e8f-9a10-0c2b3d4e5f60 | PNPG  | 400    |
       | 5d1f6c7e-3b2a-4e8f-9a10-0c2b3d4e5f60 | AR    | 400    |
 
-  Scenario Outline: A request is routed to the downstream services of its own tenant
+  Scenario Outline: Both tenants use the same product-ms endpoint with their own tenant header
     When I request product "prod-io" for tenant "<tenant>"
     Then the response status code should be 200
     And the response should have field "tenantId" with value "<tenant>"
@@ -68,4 +68,4 @@ Feature: Tenant isolation AR / PNPG
     Examples:
       | tenant | host           |
       | AR     | localhost:1080 |
-      | PNPG   | 127.0.0.1:1080 |
+      | PNPG   | localhost:1080 |
