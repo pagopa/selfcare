@@ -76,7 +76,7 @@ resource "azurerm_dns_ns_record" "uat_selfcare" {
 
 # Prod ONLY record to IO public DNS delegation
 resource "azurerm_dns_ns_record" "io_selfcare" {
-  count               = var.env_short == "p" ? 1 : 0
+  count               = var.env_short == "disabled" ? 1 : 0 //TODO verify if still needed
   name                = "io"
   zone_name           = azurerm_dns_zone.selfcare_public[0].name
   resource_group_name = var.rg_vnet_name
@@ -104,17 +104,6 @@ resource "azurerm_dns_ns_record" "firmaconio_selfcare" {
   ]
   ttl  = var.dns_default_ttl_sec
   tags = var.tags
-}
-
-# INTEROP public DNS delegation
-resource "azurerm_dns_ns_record" "interop_selfcare" {
-  count               = var.dns_ns_interop_selfcare != null ? 1 : 0
-  name                = "interop"
-  zone_name           = azurerm_dns_zone.selfcare_public[0].name
-  resource_group_name = var.rg_vnet_name
-  records             = var.dns_ns_interop_selfcare
-  ttl                 = var.dns_default_ttl_sec
-  tags                = var.tags
 }
 
 resource "azurerm_dns_caa_record" "caa_selfcare" {

@@ -54,6 +54,6 @@ public class InstitutionResponse {
     private String logo;
     private Boolean isTest;
     private String legalForm;
-    private Integer idSeq;
+    private String idSeq;
 
 }

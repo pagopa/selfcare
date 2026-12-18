@@ -39,7 +39,11 @@ COPY apps/onboarding-functions/src/test/resources/fn/entrypoint.sh entrypoint.sh
 
 RUN chmod +x entrypoint.sh
 
+# Keep the cache reusable across builds, but persist resolved artifacts for the runtime Maven invocation.
 RUN --mount=type=secret,id=maven_settings,target=/run/secrets/maven_settings,required=true \
-    mvn -s /run/secrets/maven_settings clean install -DskipTests -q
+    --mount=type=cache,target=/root/.m2/repository-cache \
+    mvn -s /run/secrets/maven_settings -Dmaven.repo.local=/root/.m2/repository-cache clean install -DskipTests -q \
+    && mkdir -p /root/.m2/repository \
+    && cp -a /root/.m2/repository-cache/. /root/.m2/repository/
 
 CMD ["./entrypoint.sh"]
