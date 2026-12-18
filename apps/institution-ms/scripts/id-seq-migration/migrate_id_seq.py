@@ -86,7 +86,7 @@ NUMBER_ALREADY_USED = "CONFLICT_NUMBER_ALREADY_USED"
 PSP_SELECTED = "PSP_SELECTED"
 PARENT_SELECTED = "PARENT_SELECTED"
 
-MATCHING_PROJECTION = {"taxCode": 1, "subunitCode": 1, "onboarding.productId": 1,
+MATCHING_PROJECTION = {"taxCode": 1, "subunitCode": 1, "idSeq": 1, "onboarding.productId": 1,
                        "onboarding.institutionType": 1}
 
 REPORT_COLUMNS = ["line", "contract_id", "tax_code", "csv_name", "id_seq", "outcome",
@@ -106,12 +106,15 @@ class ContractRow:
     contractId: str
     taxCode: str
     name: str
-    number: Optional[int]
-    # the progressive as written in contract_id (e.g. "09"): the value to store
+    # the progressive as written in contract_id (e.g. "09"), the value to store; None if invalid
     idSeq: Optional[str]
 
+    @property
+    def number(self):
+        return None if self.idSeq is None else int(self.idSeq)
+
     def isValid(self):
-        return bool(self.taxCode) and self.number is not None
+        return bool(self.taxCode) and self.idSeq is not None
 
 
 @dataclass
@@ -147,6 +150,17 @@ class RunResult:
     imported: int = 0
     numbered: int = 0
     remainingWithoutIdSeq: int = 0
+
+
+@dataclass
+class TenantData:
+    """The tenant's institutions, read once per run."""
+    # normalized tax code -> institutions with that tax code
+    byTaxCode: Dict[str, List[dict]]
+    # institution id -> idSeq, only for the institutions that have one
+    idSeqs: Dict[str, object]
+    # ids of the institutions without idSeq, ordered
+    withoutIdSeq: List[str]
 
 
 def parseArguments():
@@ -251,14 +265,12 @@ def readContracts(path, delimiter=","):
         rows = []
         for line, record in enumerate(reader, start=2):
             contractId = (record.get("contract_id") or "").strip()
-            idSeq = parseContractIdSeq(contractId)
             rows.append(ContractRow(
                 line=line,
                 contractId=contractId,
                 taxCode=normalizeTaxCode(record.get("tax_code")),
                 name=(record.get("name") or "").strip(),
-                number=None if idSeq is None else int(idSeq),
-                idSeq=idSeq))
+                idSeq=parseContractIdSeq(contractId)))
         return rows
 
 
@@ -419,17 +431,18 @@ def tenantScope(tenant, query=None):
     return {"tenantId": tenant, **(query or {})}
 
 
-def loadInstitutionsByTaxCode(institutions, tenant, taxCodes, batchSize):
-    """Institutions of the tenant by normalized tax code, only for the given (normalized) codes.
-
-    The whole tenant is read, because a tax code stored with lower case letters or surrounding
-    spaces must match too, and an exact `$in` query would miss it."""
-    result = defaultdict(list)
+def loadTenant(institutions, tenant, batchSize):
+    """Read every institution of the tenant once. Tax codes are grouped ignoring case and
+    surrounding spaces, so that a tax code stored in lower case still matches the CSV."""
+    byTaxCode, idSeqs, withoutIdSeq = defaultdict(list), {}, []
     for institution in findPaged(institutions, tenantScope(tenant), MATCHING_PROJECTION, batchSize):
-        taxCode = institution.get("taxCode")
-        if isinstance(taxCode, str) and normalizeTaxCode(taxCode) in taxCodes:
-            result[normalizeTaxCode(taxCode)].append(institution)
-    return result
+        if isinstance(institution.get("taxCode"), str):
+            byTaxCode[normalizeTaxCode(institution["taxCode"])].append(institution)
+        if institution.get("idSeq") is None:
+            withoutIdSeq.append(institution["_id"])
+        else:
+            idSeqs[institution["_id"]] = institution["idSeq"]
+    return TenantData(byTaxCode, idSeqs, withoutIdSeq)
 
 
 def findPaged(collection, query, projection, batchSize):
@@ -443,18 +456,6 @@ def findPaged(collection, query, projection, batchSize):
         if len(page) < batchSize:
             return
         lastId = page[-1]["_id"]
-
-
-def loadExistingIdSeqs(institutions, tenant, batchSize):
-    query = tenantScope(tenant, {"idSeq": {"$ne": None}})
-    return {institution["_id"]: institution["idSeq"]
-            for institution in findPaged(institutions, query, {"idSeq": 1}, batchSize)}
-
-
-def loadIdsWithoutIdSeq(institutions, tenant, batchSize):
-    query = tenantScope(tenant, WITHOUT_ID_SEQ)
-    return sorted(institution["_id"]
-                  for institution in findPaged(institutions, query, {"_id": 1}, batchSize))
 
 
 def readCounter(counters, tenant):
@@ -509,19 +510,17 @@ def numberInstitutions(institutions, counters, tenant, ids, batchSize):
                     batchSize)
 
 
-def buildPlan(institutions, tenant, rows, batchSize):
-    institutionsByTaxCode = loadInstitutionsByTaxCode(
-        institutions, tenant, {row.taxCode for row in rows if row.taxCode}, batchSize)
-    return planImport(rows, institutionsByTaxCode,
-                      loadExistingIdSeqs(institutions, tenant, batchSize))
+def buildPlan(data, rows):
+    return planImport(rows, data.byTaxCode, data.idSeqs)
 
 
 def run(institutions, counters, tenant, rows, apply, batchSize=500):
     checkTenantTagging(institutions)
     counter = readCounter(counters, tenant)
-    plan = buildPlan(institutions, tenant, rows, batchSize)
+    data = loadTenant(institutions, tenant, batchSize)
+    plan = buildPlan(data, rows)
     counterTarget = max(plan.maxNumber, int(counter["value"]) if counter else 0)
-    toNumber = [institutionId for institutionId in loadIdsWithoutIdSeq(institutions, tenant, batchSize)
+    toNumber = [institutionId for institutionId in data.withoutIdSeq
                 if institutionId not in plan.imports and institutionId not in plan.excluded]
     result = RunResult(plan, counterTarget, toNumber)
     if not apply:
@@ -529,17 +528,13 @@ def run(institutions, counters, tenant, rows, apply, batchSize=500):
 
     writeIdSeqs(institutions, tenant, sorted(plan.imports.items()), batchSize)
     initializeCounter(counters, tenant, counterTarget)
-    # Read again after the import: it gives numbers to some institutions, and an interrupted run
-    # may already have numbered part of the others.
-    toNumber = [institutionId for institutionId in loadIdsWithoutIdSeq(institutions, tenant, batchSize)
-                if institutionId not in plan.excluded]
     numberInstitutions(institutions, counters, tenant, toNumber, batchSize)
 
     # Cosmos DB under-reports modified counts after a throttled retry: count what is stored instead.
-    stored = loadExistingIdSeqs(institutions, tenant, batchSize)
-    stillWithout = set(loadIdsWithoutIdSeq(institutions, tenant, batchSize))
+    stored = loadTenant(institutions, tenant, batchSize)
+    stillWithout = set(stored.withoutIdSeq)
     result.imported = sum(1 for institutionId, idSeq in plan.imports.items()
-                          if stored.get(institutionId) == idSeq)
+                          if stored.idSeqs.get(institutionId) == idSeq)
     result.numbered = sum(1 for institutionId in toNumber if institutionId not in stillWithout)
     result.remainingWithoutIdSeq = len(stillWithout)
     return result
@@ -551,13 +546,13 @@ def verify(institutions, counters, tenant, rows, batchSize=500):
     untagged = countUntagged(institutions)
     if untagged:
         problems.append(f"{untagged} institution(s) have no tenantId")
-    withoutIdSeq = loadIdsWithoutIdSeq(institutions, tenant, batchSize)
-    if withoutIdSeq:
-        problems.append(f"{len(withoutIdSeq)} institution(s) have no idSeq, e.g. "
-                        + ", ".join(withoutIdSeq[:5]))
+    data = loadTenant(institutions, tenant, batchSize)
+    if data.withoutIdSeq:
+        problems.append(f"{len(data.withoutIdSeq)} institution(s) have no idSeq, e.g. "
+                        + ", ".join(data.withoutIdSeq[:5]))
     institutionsByNumber = defaultdict(list)
     invalidIdSeqs = defaultdict(list)
-    for institutionId, idSeq in loadExistingIdSeqs(institutions, tenant, batchSize).items():
+    for institutionId, idSeq in data.idSeqs.items():
         if isValidIdSeq(idSeq):
             institutionsByNumber[int(idSeq)].append(f"{institutionId} ({idSeq!r})")
         else:
@@ -572,7 +567,7 @@ def verify(institutions, counters, tenant, rows, batchSize=500):
 
     # The CSV conflicts are checked again: a conflict on an institution that already has an
     # idSeq (e.g. a different stored value) leaves no trace in the checks above.
-    plan = buildPlan(institutions, tenant, rows, batchSize)
+    plan = buildPlan(data, rows)
     conflicts = plan.conflicts()
     if conflicts:
         problems.append(f"{len(conflicts)} CSV row(s) in conflict (see the report of a dry run), "

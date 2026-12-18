@@ -79,8 +79,9 @@ The report and the CSV contain tax codes and e-mail addresses: keep them out of 
 * **Tenant checks**: `--account-name` must match `MONGO_HOST` and belong to `--tenant`, and every
   query is restricted to the tenant. The run stops before writing if some institution has no
   `tenantId` (run `backfill_tenant_id.py` first) or if the counter belongs to another tenant.
-* **Throttling**: reads go in pages and writes in batches of `--batch-size`, retried with backoff
-  when Cosmos DB answers 16500; the results are counted on the stored data.
+* **Throttling**: the tenant is read once per run (once more at the end of `--apply`, to count what
+  is stored) in pages of `--batch-size`, and the writes go in batches of the same size; every
+  request is retried with backoff when Cosmos DB answers 16500.
 
 ## Usage
 
@@ -122,7 +123,7 @@ problems found by `--verify`; `2` invalid arguments or errors.
 * `--delimiter <char>` (default `,`), `--database <name>` (default `selcMsCore`), `--report <file>`.
 * `--apply`: perform the writes. `--verify`: check only, see above.
 * `--batch-size <n>` (default `500`): lower it if Cosmos DB keeps throttling. In PROD run outside
-  peak hours: the script reads the whole tenant.
+  peak hours: every run reads the whole tenant.
 
 Requires `pymongo` (`pip install pymongo`).
 

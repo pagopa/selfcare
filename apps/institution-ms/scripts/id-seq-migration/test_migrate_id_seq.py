@@ -20,7 +20,7 @@ def row(line, taxCode, number, contractId=None, idSeq=None):
     idSeq = idSeq or (None if number is None else MIGRATION.formatIdSeq(number))
     return MIGRATION.ContractRow(
         line=line, contractId=contractId or f"pagopa-psp-{idSeq}", taxCode=taxCode, name="",
-        number=number, idSeq=idSeq)
+        idSeq=idSeq)
 
 
 def institution(institutionId, taxCode, institutionType="PSP", tenantId="AR",
