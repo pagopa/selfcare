@@ -59,10 +59,10 @@ public class InstitutionIdSeqGenerator {
     }
 
     /**
-     * Atomically increments the tenant counter and returns the new value.
+     * Atomically increments the tenant counter and returns the new value as an idSeq.
      * The counter is never created here: until it is initialized, no idSeq is generated.
      */
-    public Optional<Integer> next() {
+    public Optional<String> next() {
         Query query = ownershipPolicy.scope(Query.query(
                 Criteria.where(InstitutionCounterEntity.Fields.id.name()).is(ID_SEQ_COUNTER_ID)));
         Update update = new Update().inc(InstitutionCounterEntity.Fields.value.name(), 1);
@@ -71,7 +71,15 @@ public class InstitutionIdSeqGenerator {
                 update,
                 FindAndModifyOptions.options().upsert(false).returnNew(true),
                 InstitutionCounterEntity.class);
-        return Optional.ofNullable(counter).map(found -> Math.toIntExact(found.getValue()));
+        return Optional.ofNullable(counter).map(found -> format(found.getValue()));
+    }
+
+    /**
+     * Formats a counter value as an idSeq with at least two digits (e.g. 9 becomes "09"),
+     * the same format as the progressive of the CRM codes.
+     */
+    static String format(long value) {
+        return String.format(Locale.ROOT, "%02d", value);
     }
 
     /**

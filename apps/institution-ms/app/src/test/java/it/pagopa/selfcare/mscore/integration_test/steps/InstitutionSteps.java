@@ -129,8 +129,8 @@ public class InstitutionSteps {
         institutionRepository.save(entity);
     }
 
-    @And("A mock institution with id {string} and idSeq {int}")
-    public void createMockInstitutionWithIdSeq(String id, int idSeq) {
+    @And("A mock institution with id {string} and idSeq {string}")
+    public void createMockInstitutionWithIdSeq(String id, String idSeq) {
         createMockInstitutionWithId(id);
         final InstitutionEntity entity = institutionRepository.findById(id).orElseThrow();
         entity.setIdSeq(idSeq);
