@@ -10,6 +10,7 @@ import io.smallrye.mutiny.Multi;
 import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.helpers.test.UniAssertSubscriber;
 import it.pagopa.selfcare.onboarding.common.InstitutionType;
+import it.pagopa.selfcare.onboarding.common.Origin;
 import it.pagopa.selfcare.onboarding.common.PartyRole;
 import it.pagopa.selfcare.onboarding.controller.request.UserRequest;
 import it.pagopa.selfcare.onboarding.entity.Billing;
@@ -44,6 +45,125 @@ class OnboardingValidationHelperTest {
 
     @InjectMock
     OnboardingRepository onboardingRepository;
+
+    @ParameterizedTest
+    @CsvSource({
+            "city, Roma, RM, IT, 058091",
+            "county, Roma, ' ', IT, 058091",
+            "country, Roma, RM, ' ', 058091",
+            "istatCode, Roma, RM, IT, ' '"
+    })
+    void validateGeographicData_missingField_failsWith0055(
+            String missingField, String city, String county, String country, String istatCode) {
+        Institution institution = geographicInstitution(InstitutionType.GSP, Origin.SELC);
+        institution.setCity("city".equals(missingField) ? null : city);
+        institution.setCounty("county".equals(missingField) ? null : county);
+        institution.setCountry("country".equals(missingField) ? null : country);
+        institution.setIstatCode("istatCode".equals(missingField) ? null : istatCode);
+
+        Throwable failure = helper.validateGeographicData(institution)
+                .subscribe().withSubscriber(UniAssertSubscriber.create())
+                .assertFailed()
+                .getFailure();
+
+        InvalidRequestException ex = assertInstanceOf(InvalidRequestException.class, failure);
+        assertEquals("0055", ex.getCode());
+        assertEquals("Missing required institution fields: " + missingField, ex.getMessage());
+    }
+
+    @Test
+    void validateGeographicData_partialAndWhitespaceFields_listsAllMissingFields() {
+        Institution institution = geographicInstitution(InstitutionType.GSP, Origin.SELC);
+        institution.setCity(" ");
+        institution.setCounty(null);
+        institution.setCountry("");
+        institution.setIstatCode("058091");
+
+        Throwable failure = helper.validateGeographicData(institution)
+                .subscribe().withSubscriber(UniAssertSubscriber.create())
+                .assertFailed()
+                .getFailure();
+
+        InvalidRequestException ex = assertInstanceOf(InvalidRequestException.class, failure);
+        assertEquals("Missing required institution fields: city, county, country", ex.getMessage());
+    }
+
+    @Test
+    void validateGeographicData_completeData_succeeds() {
+        Institution institution = geographicInstitution(InstitutionType.GSP, Origin.SELC);
+
+        helper.validateGeographicData(institution)
+                .subscribe().withSubscriber(UniAssertSubscriber.create())
+                .assertCompleted()
+                .assertItem(null);
+    }
+
+    @Test
+    void validateGeographicData_nullOrigin_usesSelcAndRequiresData() {
+        Institution institution = geographicInstitution(InstitutionType.GSP, null);
+        institution.setIstatCode(null);
+
+        helper.validateGeographicData(institution)
+                .subscribe().withSubscriber(UniAssertSubscriber.create())
+                .assertFailedWith(InvalidRequestException.class);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(
+            value = InstitutionType.class,
+            names = {"PA", "PRV_PF"})
+    void validateGeographicData_exemptInstitutionTypes_succeed(InstitutionType institutionType) {
+        Institution institution = geographicInstitution(institutionType, Origin.SELC);
+        institution.setCity(null);
+        institution.setCounty(null);
+        institution.setCountry(null);
+        institution.setIstatCode(null);
+
+        helper.validateGeographicData(institution)
+                .subscribe().withSubscriber(UniAssertSubscriber.create())
+                .assertCompleted()
+                .assertItem(null);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"IPA", "ANAC", "IVASS", "INFOCAMERE", "PDND_INFOCAMERE", "ADE"})
+    void validateGeographicData_registryBackedOrigins_succeed(String origin) {
+        Institution institution = geographicInstitution(InstitutionType.GSP, Origin.valueOf(origin));
+        institution.setCity(null);
+        institution.setCounty(null);
+        institution.setCountry(null);
+        institution.setIstatCode(null);
+
+        helper.validateGeographicData(institution)
+                .subscribe().withSubscriber(UniAssertSubscriber.create())
+                .assertCompleted()
+                .assertItem(null);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"SELC", "MOCK", "UNKNOWN"})
+    void validateGeographicData_selcEffectiveOrigins_requireData(String origin) {
+        Institution institution = geographicInstitution(InstitutionType.GSP, Origin.valueOf(origin));
+        institution.setCity(null);
+        institution.setCounty(null);
+        institution.setCountry(null);
+        institution.setIstatCode(null);
+
+        helper.validateGeographicData(institution)
+                .subscribe().withSubscriber(UniAssertSubscriber.create())
+                .assertFailed();
+    }
+
+    private static Institution geographicInstitution(InstitutionType institutionType, Origin origin) {
+        Institution institution = new Institution();
+        institution.setInstitutionType(institutionType);
+        institution.setOrigin(origin);
+        institution.setCity("Roma");
+        institution.setCounty("RM");
+        institution.setCountry("IT");
+        institution.setIstatCode("058091");
+        return institution;
+    }
 
     @Test
     void verifySameUserManagerAndDelegate_flagTrue_skipsValidation() {

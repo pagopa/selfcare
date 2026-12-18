@@ -149,9 +149,10 @@ public class OnboardingServiceDefault implements OnboardingService {
         log.info("Starting onboarding: description={}, origin={}, institutionType={}",
                 onboarding.getInstitution().getDescription(), onboarding.getInstitution().getOrigin(),
                 onboarding.getInstitution().getInstitutionType());
-        return fillUsersAndOnboarding(onboarding, userRequests, aggregates, false, userRequester,
-                admissionHelper.admit(onboarding, OnboardingChannel.SELF_SERVICE, null,
-                        decision -> applySelfServiceDecision(onboarding, decision)));
+        return validationHelper.validateGeographicData(onboarding.getInstitution())
+                .chain(() -> fillUsersAndOnboarding(onboarding, userRequests, aggregates, false, userRequester,
+                        admissionHelper.admit(onboarding, OnboardingChannel.SELF_SERVICE, null,
+                                decision -> applySelfServiceDecision(onboarding, decision))));
     }
 
     /**
@@ -275,8 +276,10 @@ public class OnboardingServiceDefault implements OnboardingService {
                                                                 List<AggregateInstitutionRequest> aggregates,
                                                                 UserRequesterDto userRequester) {
         onboarding.setStatus(PENDING);
-        return fillUsersAndOnboardingForImport(onboarding, userRequests, aggregates, contractImported, userRequester,
-                admitManaged(onboarding, WorkflowType.IMPORT_AGGREGATION, NO_SETTINGS));
+        return validationHelper.validateGeographicData(onboarding.getInstitution())
+                .chain(() -> fillUsersAndOnboardingForImport(onboarding, userRequests, aggregates,
+                        contractImported, userRequester,
+                        admitManaged(onboarding, WorkflowType.IMPORT_AGGREGATION, NO_SETTINGS)));
     }
 
     @Override
@@ -284,8 +287,9 @@ public class OnboardingServiceDefault implements OnboardingService {
                                                      OnboardingImportContract contractImported,
                                                      UserRequesterDto userRequester) {
         onboarding.setStatus(PENDING);
-        return fillUsersAndOnboardingForImport(onboarding, userRequests, null, contractImported, userRequester,
-                admitManaged(onboarding, WorkflowType.IMPORT, NO_SETTINGS));
+        return validationHelper.validateGeographicData(onboarding.getInstitution())
+                .chain(() -> fillUsersAndOnboardingForImport(onboarding, userRequests, null, contractImported,
+                        userRequester, admitManaged(onboarding, WorkflowType.IMPORT, NO_SETTINGS)));
     }
 
     @Override

@@ -24,6 +24,8 @@
     "description": "Payment service provider without a matrix",
     "digitalAddress": "psp-no-matrix@test.legalmail.it",
     "city": "Roma",
+    "county": "RM",
+    "istatCode": "058091",
     "country": "IT"
   },
   "billing": {

@@ -9,6 +9,10 @@
     "origin":"SELC",
     "taxCode":"06874351006",
     "originId":"06874351006",
+    "city":"Roma",
+    "county":"RM",
+    "country":"IT",
+    "istatCode":"058091",
     "paymentServiceProvider":{
       "abiCode":"36081",
       "businessRegisterNumber":"06874351007",
