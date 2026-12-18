@@ -150,6 +150,15 @@ locals {
     }
   ]
 
+  pnpg_secrets = {
+    JWT_PUBLIC_KEY_PNPG              = "jwt-public-key"
+    NATIONAL_REGISTRY_API_KEY_PNPG   = "national-registry-api-key"
+    PDND_INFOCAMERE_CLIENT_ID_PNPG   = "infocamere-interop-client-id"
+    PDND_INFOCAMERE_PRIVATE_KEY_PNPG = "infocamere-interop-certificate-client-private-key"
+    PDND_INFOCAMERE_KID_PNPG         = "infocamere-interop-kid"
+    PDND_INFOCAMERE_PURPOSE_ID_PNPG  = "infocamere-interop-purpose-id"
+  }
+
   registry_proxy_app_settings = [
     {
       name  = "SERVICE_TOKEN_ENFORCE"
@@ -157,7 +166,11 @@ locals {
     },
     {
       name  = "TENANT_SUPPORTED_TENANTS"
-      value = "AR"
+      value = join(",", keys(module.local.config.tenant_registry))
+    },
+    {
+      name  = "JWT_TENANT_CLAIM_REQUIRED"
+      value = "true"
     },
     {
       name  = "TENANT_DEFAULT"
@@ -166,38 +179,39 @@ locals {
     {
       name = "SELFCARE_TENANT_DATA_ISOLATION"
       value = jsonencode({
-        AR = {
+        for tenant_id, tenant in module.local.config.tenant_registry :
+        tenant_id => {
           jwt = {
-            publicKeyEnvVar = "JWT_PUBLIC_KEY_AR"
-            session         = { audience = module.local.config.tenant_registry["AR"].jwt_audience }
+            publicKeyEnvVar = "JWT_PUBLIC_KEY_${tenant_id}"
+            session         = { audience = tenant.jwt_audience }
             issuers         = ["SPID", "PAGOPA"]
-            audiences       = ["api.dev.selfcare.pagopa.it"]
+            audiences       = distinct([tenant.jwt_audience, trimprefix(tenant.api_uri, "https://")])
           }
           registryProxy = {
-            search = {
+            search = tenant_id == "AR" ? {
               endpoint        = "https://selc-d-weu-ar-srch.search.windows.net"
               onboardingIndex = "onboarding-index-ar"
               apiKeyEnvVar    = "AZURE_SEARCH_API_KEY"
-            }
+            } : null
             nationalRegistries = {
               endpoint     = "https://api-selcpg.dev.notifichedigitali.it/national-registries-private"
-              apiKeyEnvVar = "NATIONAL_REGISTRY_API_KEY_AR"
+              apiKeyEnvVar = "NATIONAL_REGISTRY_API_KEY_${tenant_id}"
             }
             pdnd = {
-              clientIdEnvVar   = "PDND_INFOCAMERE_CLIENT_ID_AR"
-              privateKeyEnvVar = "PDND_INFOCAMERE_PRIVATE_KEY_AR"
-              kidEnvVar        = "PDND_INFOCAMERE_KID_AR"
-              purposeIdEnvVar  = "PDND_INFOCAMERE_PURPOSE_ID_AR"
+              clientIdEnvVar   = "PDND_INFOCAMERE_CLIENT_ID_${tenant_id}"
+              privateKeyEnvVar = "PDND_INFOCAMERE_PRIVATE_KEY_${tenant_id}"
+              kidEnvVar        = "PDND_INFOCAMERE_KID_${tenant_id}"
+              purposeIdEnvVar  = "PDND_INFOCAMERE_PURPOSE_ID_${tenant_id}"
               audience         = "auth.interop.pagopa.it/client-assertion"
             }
-            pdndInvitalia = {
+            pdndInvitalia = tenant_id == "AR" ? {
               clientIdEnvVar   = "PDND_INVITALIA_INFOCAMERE_CLIENT_ID_AR"
               privateKeyEnvVar = "PDND_INVITALIA_INFOCAMERE_PRIVATE_KEY_AR"
               kidEnvVar        = "PDND_INVITALIA_INFOCAMERE_KID_AR"
               purposeIdEnvVar  = "PDND_INVITALIA_INFOCAMERE_PURPOSE_ID_AR"
               audience         = "auth.interop.pagopa.it/client-assertion"
-            }
-            invitaliaProducts = ["prod-idpay-merchant", "prod-registro-beni"]
+            } : null
+            invitaliaProducts = tenant_id == "AR" ? ["prod-idpay-merchant", "prod-registro-beni"] : []
           }
         }
       })
@@ -375,7 +389,12 @@ locals {
     "REDIS_PASSWORD"                           = "redis-primary-access-key"
   }
 
-  app_settings = concat(local.registry_proxy_app_settings, local.dapr_settings)
+  app_settings = concat(local.registry_proxy_app_settings, local.dapr_settings, [
+    for name, secret in local.pnpg_secrets : {
+      name                = name
+      key_vault_secret_id = "https://${module.local.config.project}-pnpg-kv.vault.azure.net/secrets/${secret}"
+    }
+  ])
 
   probes = [
     {
