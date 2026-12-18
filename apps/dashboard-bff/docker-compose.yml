@@ -48,7 +48,7 @@ services:
       - develop-network
 
   userms:
-    image: ghcr.io/pagopa/selfcare-user-ms:latest
+    image: ghcr.io/pagopa/selfcare-user-ms:latest@sha256:b52ec17601a4de2927c94aa6d1738f42e723f6f166c2a5a22a9eb051cb342536
     pull_policy: always
     platform: linux/amd64
     ports:
@@ -61,7 +61,7 @@ services:
       - mongodb
 
   onboardingms:
-    image: ghcr.io/pagopa/selfcare-onboarding-ms:latest
+    image: ghcr.io/pagopa/selfcare-onboarding-ms:latest@sha256:3f916ce1248dbec1236d00be69072636c70102538f43c7d1a932be240aaed08e
     pull_policy: always
     platform: linux/amd64
     ports:
@@ -75,7 +75,7 @@ services:
       - productms
 
   documentms:
-    image: ghcr.io/pagopa/selfcare-document-ms:latest
+    image: ghcr.io/pagopa/selfcare-document-ms:latest@sha256:5cf4d672480d64ab4a7b91f3095072a88fcd21e136d500aa37b691886948c208
     pull_policy: always
     platform: linux/amd64
     ports:
@@ -88,7 +88,7 @@ services:
       - mongodb
 
   institutionms:
-    image: ghcr.io/pagopa/selfcare-institution-ms:latest
+    image: ghcr.io/pagopa/selfcare-institution-ms:latest@sha256:d96019380895fd73f446854bd2e0e8bb68a350291931bf2fb1d8ccaff7eb79cf
     pull_policy: always
     platform: linux/amd64
     ports:
@@ -101,7 +101,7 @@ services:
       - mongodb
 
   usergroupms:
-    image: ghcr.io/pagopa/selfcare-user-group-ms:latest
+    image: ghcr.io/pagopa/selfcare-user-group-ms:latest@sha256:cfdd47201c6a2e7d43fb999136f32c0b47c48250b1898979b5ab6654b0a3a485
     pull_policy: always
     platform: linux/amd64
     ports:
@@ -114,7 +114,7 @@ services:
       - mongodb
 
   iamms:
-    image: ghcr.io/pagopa/selfcare-iam-ms:latest
+    image: ghcr.io/pagopa/selfcare-iam-ms:latest@sha256:33647b0e77fd1f9bfe39857efa9d1bccb82bb0ce6bcc75c27270148303942cd2
     pull_policy: always
     platform: linux/amd64
     ports:
@@ -127,7 +127,7 @@ services:
       - mongodb
 
   productms:
-    image: ghcr.io/pagopa/selfcare-product-ms:latest
+    image: ghcr.io/pagopa/selfcare-product-ms:latest@sha256:1cf129b0c986ed27a784ac66f59f0385d6f41f17db0d52729d225b6fa2643192
     pull_policy: always
     platform: linux/amd64
     env_file:

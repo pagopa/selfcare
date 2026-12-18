@@ -45,7 +45,7 @@ jobs:
         fetch-depth: 0
 
     - name: Cloud Login
-      uses: pagopa/dx/actions/csp-login@main
+      uses: pagopa/dx/actions/csp-login@d2ad542b1eaa148b085191b7c7475eb90596967c # main
     
     # - name: Install azcopy
     #   run: |

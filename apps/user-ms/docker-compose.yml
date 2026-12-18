@@ -51,7 +51,7 @@ services:
       - develop-network
 
   usergroupms:
-    image: ghcr.io/pagopa/selfcare-user-group-ms:latest
+    image: ghcr.io/pagopa/selfcare-user-group-ms:latest@sha256:cfdd47201c6a2e7d43fb999136f32c0b47c48250b1898979b5ab6654b0a3a485
     pull_policy: always
     platform: linux/amd64
     ports:

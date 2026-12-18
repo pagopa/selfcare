@@ -54,7 +54,7 @@ services:
 
   institutionms:
     platform: linux/amd64
-    image: ghcr.io/pagopa/selfcare-institution-ms:latest
+    image: ghcr.io/pagopa/selfcare-institution-ms:latest@sha256:d96019380895fd73f446854bd2e0e8bb68a350291931bf2fb1d8ccaff7eb79cf
     ports:
       - "8082:8082"
     networks:
@@ -71,7 +71,7 @@ services:
 
   userms:
     platform: linux/amd64
-    image: ghcr.io/pagopa/selfcare-user-ms:latest
+    image: ghcr.io/pagopa/selfcare-user-ms:latest@sha256:b52ec17601a4de2927c94aa6d1738f42e723f6f166c2a5a22a9eb051cb342536
     ports:
       - "8087:8087"
     env_file:
