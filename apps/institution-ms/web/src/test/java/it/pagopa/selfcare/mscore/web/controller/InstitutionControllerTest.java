@@ -367,14 +367,14 @@ class InstitutionControllerTest {
     @Test
     void testRetrieveInstitutionByIdReturnsIdSeq() throws Exception {
         Institution institution = createInstitution();
-        institution.setIdSeq(42);
+        institution.setIdSeq("09");
         when(institutionService.retrieveInstitutionById("42")).thenReturn(institution);
 
         MockMvcBuilders.standaloneSetup(institutionController)
                 .build()
                 .perform(get("/institutions/{id}", "42").param("productId", "example"))
                 .andExpect(MockMvcResultMatchers.status().isOk())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.idSeq").value(42));
+                .andExpect(MockMvcResultMatchers.jsonPath("$.idSeq").value("09"));
     }
 
     @Test
@@ -382,17 +382,17 @@ class InstitutionControllerTest {
         Authentication authentication = Mockito.mock(Authentication.class);
         when(authentication.getPrincipal()).thenReturn(SelfCareUser.builder("id").build());
         Institution institution = createInstitution();
-        institution.setIdSeq(42);
+        institution.setIdSeq("42");
         when(institutionService.updateInstitution(eq("42"), any(), eq("id"))).thenReturn(institution);
 
         MockMvcBuilders.standaloneSetup(institutionController)
                 .build()
                 .perform(MockMvcRequestBuilders.put("/institutions/{id}", "42")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"description\":\"desc\",\"idSeq\":99}")
+                        .content("{\"description\":\"desc\",\"idSeq\":\"99\"}")
                         .principal(authentication))
                 .andExpect(MockMvcResultMatchers.status().isOk())
-                .andExpect(MockMvcResultMatchers.jsonPath("$.idSeq").value(42));
+                .andExpect(MockMvcResultMatchers.jsonPath("$.idSeq").value("42"));
     }
 
     @Test
