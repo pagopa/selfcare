@@ -142,12 +142,12 @@ locals {
       "FD_TOKEN_CLIENT_SECRET"                  = "@Microsoft.KeyVault(SecretUri=https://selc-d-kv.vault.azure.net/secrets/prod-fd-client-secret/)"
       "EMAIL_SERVICE_AVAILABLE"                 = "true"
       # service tokens issued by Auth through the M2M proxy of the tenant
-      "M2M_TOKEN_ENDPOINT"                      = data.terraform_remote_state.auth.outputs.m2m_proxy_endpoint
-      "PROD_FD_URL"                                        = "https://fid00001fe.siachain.sv.sia.eu:30008"
-      "FD_TOKEN_GRANT_TYPE"                                = "@Microsoft.KeyVault(SecretUri=https://selc-d-kv.vault.azure.net/secrets/prod-fd-grant-type/)"
-      "FD_TOKEN_CLIENT_ID"                                 = "@Microsoft.KeyVault(SecretUri=https://selc-d-kv.vault.azure.net/secrets/prod-fd-client-id/)"
-      "FD_TOKEN_CLIENT_SECRET"                             = "@Microsoft.KeyVault(SecretUri=https://selc-d-kv.vault.azure.net/secrets/prod-fd-client-secret/)"
-      "EMAIL_SERVICE_AVAILABLE"                            = "true"
+      "M2M_TOKEN_ENDPOINT"      = data.terraform_remote_state.auth.outputs.m2m_proxy_endpoint
+      "PROD_FD_URL"             = "https://fid00001fe.siachain.sv.sia.eu:30008"
+      "FD_TOKEN_GRANT_TYPE"     = "@Microsoft.KeyVault(SecretUri=https://selc-d-kv.vault.azure.net/secrets/prod-fd-grant-type/)"
+      "FD_TOKEN_CLIENT_ID"      = "@Microsoft.KeyVault(SecretUri=https://selc-d-kv.vault.azure.net/secrets/prod-fd-client-id/)"
+      "FD_TOKEN_CLIENT_SECRET"  = "@Microsoft.KeyVault(SecretUri=https://selc-d-kv.vault.azure.net/secrets/prod-fd-client-secret/)"
+      "EMAIL_SERVICE_AVAILABLE" = "true"
       # service tokens issued by Auth through the M2M proxy of each tenant
       "M2M_TOKEN_ENDPOINT_AR"                   = data.terraform_remote_state.auth.outputs.m2m_proxy_endpoint
       "M2M_TOKEN_ENDPOINT_PNPG"                 = data.terraform_remote_state.auth_pnpg.outputs.m2m_proxy_endpoint
@@ -160,20 +160,6 @@ locals {
       "NAMIRIAL_SIGN_SERVICE_IDENTITY_USER"     = "@Microsoft.KeyVault(SecretUri=https://selc-d-kv.vault.azure.net/secrets/namirial-sign-service-user/)"
       "NAMIRIAL_SIGN_SERVICE_IDENTITY_PASSWORD" = "@Microsoft.KeyVault(SecretUri=https://selc-d-kv.vault.azure.net/secrets/namirial-sign-service-psw/)"
       "TENANT_SUPPORTED_TENANTS"                = "AR,PNPG"
-
-      # per-tenant URLs required with several tenants: AR keeps its CAE, PNPG targets the same PNPG CAE
-      # services as the legacy PNPG Function (MS_DOCUMENT_URL_PNPG included: PNPG has no document-ms and
-      # never calls it, PG institutions skip contracts)
-      "MS_USER_URL_AR"             = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}"
-      "MS_USER_URL_PNPG"           = "https://selc-${module.local.config.env_short}-pnpg-user-ms-ca.${local.pnpg_private_dns_name_domain}"
-      "MS_CORE_URL_AR"             = "https://selc-${module.local.config.env_short}-institution-ms-ca.${module.local.config.private_dns_name_domain}"
-      "MS_CORE_URL_PNPG"           = "https://selc-${module.local.config.env_short}-pnpg-institution-ms-ca.${local.pnpg_private_dns_name_domain}"
-      "MS_DOCUMENT_URL_AR"         = "https://selc-${module.local.config.env_short}-document-ms-ca.${module.local.config.private_dns_name_domain}"
-      "MS_DOCUMENT_URL_PNPG"       = "https://selc-${module.local.config.env_short}-pnpg-document-ms-ca.${local.pnpg_private_dns_name_domain}"
-      "MS_PRODUCT_URL_AR"          = "https://selc-${module.local.config.env_short}-product-ms-ca.${module.local.config.private_dns_name_domain}"
-      "MS_PRODUCT_URL_PNPG"        = "https://selc-${module.local.config.env_short}-pnpg-product-ms-ca.${local.pnpg_private_dns_name_domain}"
-      "MS_PARTY_REGISTRY_URL_AR"   = "https://selc-${module.local.config.env_short}-party-reg-proxy-ca.${module.local.config.private_dns_name_domain}"
-      "MS_PARTY_REGISTRY_URL_PNPG" = "https://selc-${module.local.config.env_short}-pnpg-party-reg-proxy-ca.${local.pnpg_private_dns_name_domain}"
 
       # mail per tenant (TenantMailSettings): AR values of this stack, PNPG values of the legacy dev-pnpg stack
       "MAIL_SERVER_USERNAME_AR"                               = "@Microsoft.KeyVault(SecretUri=https://selc-d-kv.vault.azure.net/secrets/smtp-usr/)"
@@ -285,9 +271,6 @@ data "azurerm_key_vault" "pnpg" {
 }
 
 locals {
-  # private DNS domain of the PNPG Container Apps Environment (same as the legacy dev-pnpg stack)
-  pnpg_private_dns_name_domain = "blackhill-644148c0.westeurope.azurecontainerapps.io"
-
   # contracts storage per tenant, referenced by TENANT_REGISTRY_JSON (PNPG: same as the legacy dev-pnpg stack)
   contract_storages = {
     AR = {

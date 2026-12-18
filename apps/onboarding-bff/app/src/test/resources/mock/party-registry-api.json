@@ -305,9 +305,10 @@
     }
   },
   {
+    "priority": 10,
     "httpRequest": {
       "method": "GET",
-      "path": "/party-registry-mock-pnpg/institutions/ipa",
+      "path": "/party-registry-mock/institutions/ipa",
       "headers": {
         "X-Tenant-Id": [
           "PNPG"
