@@ -143,6 +143,12 @@ Feature: Onboarding collection
     And the response should have field "status" with value "REQUEST"
     And the response should have field "workflowType" with value "FOR_APPROVE"
 
+  Scenario: Reject incomplete geographic data before standard onboarding side effects
+    Given I have a request object named "missing_istat_code_request"
+    When I send a POST request to "" with this request
+    Then the response status code should be 400
+    And the response should contain the text "Missing required institution fields: istatCode"
+
   Scenario: Successfully store onboarding in status REQUEST
     Given I have a request object named "success_rec_request"
     When I send a POST request to "" with this request

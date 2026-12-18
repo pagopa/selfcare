@@ -206,6 +206,33 @@ class OnboardingServiceDefaultTest {
             .file(testFile)
             .build();
 
+    @Test
+    void incompleteGeographicData_standardAndImportHaveNoSideEffects() {
+        clearInvocations(productService, orchestrationService);
+
+        Onboarding onboarding = new Onboarding();
+        Institution institution = new Institution();
+        institution.setInstitutionType(InstitutionType.GSP);
+        institution.setOrigin(Origin.SELC);
+        institution.setCity("Roma");
+        institution.setCounty("RM");
+        institution.setCountry("IT");
+        institution.setIstatCode(null);
+        onboarding.setInstitution(institution);
+        onboarding.setProductId("prod-pagopa");
+
+        onboardingService.onboarding(onboarding, List.of(), null, null)
+                .subscribe().withSubscriber(UniAssertSubscriber.create())
+                .assertFailedWith(InvalidRequestException.class);
+        verifyNoInteractions(productService, orchestrationService);
+
+        clearInvocations(productService, orchestrationService);
+        onboardingService.onboardingImport(onboarding, List.of(), null, null)
+                .subscribe().withSubscriber(UniAssertSubscriber.create())
+                .assertFailedWith(InvalidRequestException.class);
+        verifyNoInteractions(productService, orchestrationService);
+    }
+
     static {
         managerResource = new UserResource();
         managerResource.setId(UUID.randomUUID());
@@ -532,6 +559,7 @@ class OnboardingServiceDefaultTest {
         onboardingRequest.setProductId("prod-pagopa");
         Institution institutionBaseRequest = new Institution();
         institutionBaseRequest.setInstitutionType(InstitutionType.PT);
+        withGeographicData(institutionBaseRequest);
         onboardingRequest.setInstitution(institutionBaseRequest);
 
         ProductResponse productResource = new ProductResponse().productId(onboardingRequest.getProductId())
@@ -1642,6 +1670,7 @@ class OnboardingServiceDefaultTest {
         onboardingRequest.setProductId(PROD_IO.getValue());
         onboardingRequest.getInstitution().setOrigin(Origin.SELC);
         onboardingRequest.getInstitution().setInstitutionType(PSP);
+        withGeographicData(onboardingRequest.getInstitution());
         onboardingRequest.setUserRequester(userRequester);
 
         mockPersistOnboarding(asserter);
@@ -1681,6 +1710,7 @@ class OnboardingServiceDefaultTest {
         institutionPspRequest.setOrigin(Origin.SELC);
         institutionPspRequest.setInstitutionType(PSP);
         institutionPspRequest.setTaxCode("taxCode");
+        withGeographicData(institutionPspRequest);
         onboardingRequest.setInstitution(institutionPspRequest);
         onboardingRequest.setUserRequester(userRequester);
 
@@ -1887,6 +1917,7 @@ class OnboardingServiceDefaultTest {
         request.setProductId(PROD_PAGOPA.getValue());
         request.getInstitution().setInstitutionType(InstitutionType.GSP);
         request.getInstitution().setOrigin(Origin.SELC);
+        withGeographicData(request.getInstitution());
 
         UserRequesterDto userRequesterDto = new UserRequesterDto();
         userRequesterDto.setName("name");
@@ -1999,6 +2030,7 @@ class OnboardingServiceDefaultTest {
         request.setProductId(PROD_IO.getValue());
         request.setInstitution(dummyInstitution());
         request.getInstitution().setOrigin(Origin.SELC);
+        withGeographicData(request.getInstitution());
         request.setUserRequester(userRequester);
         final UUID createUserId = UUID.randomUUID();
 
@@ -2049,6 +2081,7 @@ class OnboardingServiceDefaultTest {
         Institution institution = new Institution();
         institution.setInstitutionType(InstitutionType.GSP);
         institution.setOrigin(Origin.SELC);
+        withGeographicData(institution);
         onboardingDefaultRequest.setInstitution(institution);
         onboardingDefaultRequest.setProductId(PROD_PAGOPA.getValue());
         List<UserRequest> users = List.of(manager);
@@ -3092,6 +3125,7 @@ class OnboardingServiceDefaultTest {
         paymentServiceProvider.setAbiCode("abiCode");
         institutionBaseRequest.setPaymentServiceProvider(paymentServiceProvider);
         institutionBaseRequest.setTaxCode("taxCode");
+        withGeographicData(institutionBaseRequest);
         request.setInstitution(institutionBaseRequest);
         OnboardingImportContract contractImported = new OnboardingImportContract();
         contractImported.setFileName("filename");
@@ -4675,6 +4709,13 @@ class OnboardingServiceDefaultTest {
         return institution;
     }
 
+    private static void withGeographicData(Institution institution) {
+        institution.setCity("Roma");
+        institution.setCounty("RM");
+        institution.setCountry("IT");
+        institution.setIstatCode("058091");
+    }
+
     @Test
     @RunOnVertxContext
     void onboarding_prv_whenProductIsNotAllowedAndInstitutionTaxCodeIsAllowed(UniAsserter asserter) {
@@ -5924,6 +5965,7 @@ class OnboardingServiceDefaultTest {
         institution.setDigitalAddress(DIGITAL_ADDRESS_FIELD);
         institution.setDescription(DESCRIPTION_FIELD);
         institution.setTaxCode(companyTaxCode);
+        withGeographicData(institution);
         onboardingRequest.setInstitution(institution);
         onboardingRequest.setUserRequester(userRequester);
 
@@ -5992,6 +6034,7 @@ class OnboardingServiceDefaultTest {
         institution.setInstitutionType(InstitutionType.PT);
         institution.setDescription(DESCRIPTION_FIELD);
         institution.setDigitalAddress(DIGITAL_ADDRESS_FIELD);
+        withGeographicData(institution);
         // no billing / recipientCode set on purpose: PT onboarding has no SDI field
 
         mockPersistOnboarding(asserter);

@@ -21,6 +21,8 @@
     "description": "RTP PSP",
     "digitalAddress": "psp@test.legalmail.it",
     "city": "Roma",
+    "county": "RM",
+    "istatCode": "058091",
     "country": "IT"
   },
   "billing": {

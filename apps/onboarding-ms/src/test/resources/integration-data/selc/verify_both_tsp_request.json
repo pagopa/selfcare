@@ -17,6 +17,8 @@
     "description": "RTP technical solution provider for verification",
     "digitalAddress": "tsp-verify-both@test.legalmail.it",
     "city": "Roma",
+    "county": "RM",
+    "istatCode": "058091",
     "country": "IT"
   },
   "billing": {
