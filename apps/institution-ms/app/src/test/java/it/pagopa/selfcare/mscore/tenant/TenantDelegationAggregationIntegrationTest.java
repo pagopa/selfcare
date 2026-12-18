@@ -514,9 +514,9 @@ class TenantDelegationAggregationIntegrationTest {
                 "A tenant missing from the enabled list must not use its counter");
 
         Institution created = connector.save(replacementInstitution("new", "original"));
-        assertEquals(42, created.getIdSeq());
+        assertEquals("42", created.getIdSeq());
         created.setDescription("updated");
-        assertEquals(42, connector.save(created).getIdSeq());
+        assertEquals("42", connector.save(created).getIdSeq());
         assertNull(connector.save(replacementInstitution("without-counter", "updated")).getIdSeq(),
                 "An existing institution without idSeq must not get one");
         assertEquals(42L, idSeqCounterValue(mongoTemplate));
@@ -534,10 +534,10 @@ class TenantDelegationAggregationIntegrationTest {
                 mongoTemplate, new TenantOwnershipPolicy(tenantContext, true), tenantContext, "AR");
         int threads = 8;
         int callsPerThread = 25;
-        List<Callable<List<Integer>>> tasks = new ArrayList<>();
+        List<Callable<List<String>>> tasks = new ArrayList<>();
         for (int i = 0; i < threads; i++) {
             tasks.add(() -> tenantContext.withTenant("AR", () -> {
-                List<Integer> values = new ArrayList<>();
+                List<String> values = new ArrayList<>();
                 for (int call = 0; call < callsPerThread; call++) {
                     values.add(generator.next().orElseThrow());
                 }
@@ -545,18 +545,31 @@ class TenantDelegationAggregationIntegrationTest {
             }));
         }
 
-        List<Integer> values = new ArrayList<>();
+        List<String> values = new ArrayList<>();
         ExecutorService executor = Executors.newFixedThreadPool(threads);
         try {
-            for (Future<List<Integer>> future : executor.invokeAll(tasks)) {
+            for (Future<List<String>> future : executor.invokeAll(tasks)) {
                 values.addAll(future.get());
             }
         } finally {
             executor.shutdownNow();
         }
 
-        assertEquals(IntStream.rangeClosed(101, 300).boxed().toList(), values.stream().sorted().toList());
+        assertEquals(IntStream.rangeClosed(101, 300).mapToObj(String::valueOf).toList(),
+                values.stream().sorted().toList());
         assertEquals(300L, idSeqCounterValue(mongoTemplate));
+    }
+
+    @Test
+    void legacyNumericIdSeqIsReadAsString() throws Exception {
+        TenantContext tenantContext = new TenantContext();
+        tenantContext.setTenantId("AR");
+        MongoTemplate mongoTemplate = institutionWriteTemplate(tenantContext, "tenant_id_seq_legacy_test");
+        mongoTemplate.dropCollection(InstitutionEntity.class);
+        mongoTemplate.getCollection("Institution").insertOne(
+                new org.bson.Document("_id", "legacy").append("tenantId", "AR").append("idSeq", 7));
+
+        assertEquals("7", mongoTemplate.findById("legacy", InstitutionEntity.class).getIdSeq());
     }
 
     @Test

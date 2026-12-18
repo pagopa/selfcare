@@ -57,6 +57,6 @@ public class InstitutionEntity {
     private boolean delegation;
     private Boolean isTest;
     private String legalForm;
-    private Integer idSeq;
+    private String idSeq;
 
 }

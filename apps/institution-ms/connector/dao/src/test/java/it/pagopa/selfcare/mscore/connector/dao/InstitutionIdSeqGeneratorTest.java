@@ -75,11 +75,11 @@ class InstitutionIdSeqGeneratorTest {
     @Test
     void nextIncrementsTheTenantCounterWithoutCreatingIt() {
         InstitutionCounterEntity counter = new InstitutionCounterEntity();
-        counter.setValue(42L);
+        counter.setValue(9L);
         when(mongoOperations.findAndModify(any(Query.class), any(Update.class),
                 any(FindAndModifyOptions.class), eq(InstitutionCounterEntity.class))).thenReturn(counter);
 
-        assertEquals(Optional.of(42), generator.next());
+        assertEquals(Optional.of("09"), generator.next());
 
         verify(mongoOperations).findAndModify(queryCaptor.capture(), updateCaptor.capture(),
                 optionsCaptor.capture(), eq(InstitutionCounterEntity.class));
@@ -111,7 +111,15 @@ class InstitutionIdSeqGeneratorTest {
         generator.assignNext(numbered);
         generator.assignNext(withoutCounter);
 
-        assertEquals(42, numbered.getIdSeq());
+        assertEquals("42", numbered.getIdSeq());
         assertNull(withoutCounter.getIdSeq());
+    }
+
+    @Test
+    void formatPadsTheCounterValueToAtLeastTwoDigits() {
+        assertEquals("01", InstitutionIdSeqGenerator.format(1));
+        assertEquals("09", InstitutionIdSeqGenerator.format(9));
+        assertEquals("10", InstitutionIdSeqGenerator.format(10));
+        assertEquals("100", InstitutionIdSeqGenerator.format(100));
     }
 }
