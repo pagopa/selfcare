@@ -24,6 +24,7 @@
     "city": "Reggio Calabria",
     "country": "IT",
     "county": "RC",
+    "istatCode": "080063",
     "description": "GPU",
     "digitalAddress": "gpu@pec.test.it",
     "address": "Via Municipio N. 8",

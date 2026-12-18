@@ -24,6 +24,7 @@
     "city": "Reggio Calabria",
     "country": "IT",
     "county": "RC",
+    "istatCode": "080063",
     "description": "GSP non IPA",
     "digitalAddress": "gspnotipa@pec.test.it",
     "address": "Via Municipio N. 8",

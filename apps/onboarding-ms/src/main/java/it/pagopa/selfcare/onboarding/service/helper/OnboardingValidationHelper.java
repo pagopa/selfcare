@@ -5,6 +5,7 @@ import io.smallrye.mutiny.Uni;
 import io.smallrye.mutiny.infrastructure.Infrastructure;
 import it.pagopa.selfcare.onboarding.common.InstitutionType;
 import it.pagopa.selfcare.onboarding.common.OnboardingStatus;
+import it.pagopa.selfcare.onboarding.common.Origin;
 import it.pagopa.selfcare.onboarding.common.PartyRole;
 import it.pagopa.selfcare.onboarding.controller.request.AggregateInstitutionRequest;
 import it.pagopa.selfcare.onboarding.controller.request.UserRequest;
@@ -28,7 +29,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.WebApplicationException;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.bson.Document;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
@@ -85,6 +85,40 @@ public class OnboardingValidationHelper {
 
     @Inject
     OnboardingRepository onboardingRepository;
+
+    /**
+     * Rejects incomplete geographic data only for institutions routed through the SELC registry.
+     * PA and private-person institutions keep their existing behavior.
+     */
+    public Uni<Void> validateGeographicData(Institution institution) {
+        if (institution == null
+                || InstitutionType.PA.equals(institution.getInstitutionType())
+                || InstitutionType.PRV_PF.equals(institution.getInstitutionType())
+                || !RegistryResourceFactory.effectiveOrigin(institution.getOrigin()).equals(Origin.SELC)) {
+            return Uni.createFrom().voidItem();
+        }
+
+        List<String> missingFields = new ArrayList<>();
+        if (StringUtils.isBlank(institution.getCity())) {
+            missingFields.add("city");
+        }
+        if (StringUtils.isBlank(institution.getCounty())) {
+            missingFields.add("county");
+        }
+        if (StringUtils.isBlank(institution.getCountry())) {
+            missingFields.add("country");
+        }
+        if (StringUtils.isBlank(institution.getIstatCode())) {
+            missingFields.add("istatCode");
+        }
+
+        if (missingFields.isEmpty()) {
+            return Uni.createFrom().voidItem();
+        }
+        return Uni.createFrom().failure(new InvalidRequestException(
+                String.format(INSTITUTION_GEOGRAPHIC_DATA_REQUIRED.getMessage(), String.join(", ", missingFields)),
+                INSTITUTION_GEOGRAPHIC_DATA_REQUIRED.getCode()));
+    }
 
     // -------------------------------------------------------------------------
     // Verifica duplicati onboarding

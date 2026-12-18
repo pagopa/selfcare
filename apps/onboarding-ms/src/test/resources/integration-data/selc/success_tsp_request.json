@@ -17,7 +17,9 @@
     "description": "RTP service provider",
     "digitalAddress": "rtp@test.legalmail.it",
     "city": "Roma",
-    "country": "IT"
+    "county": "RM",
+    "country": "IT",
+    "istatCode": "058091"
   },
   "billing": {
     "recipientCode": "RTP123"
