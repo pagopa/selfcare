@@ -79,9 +79,8 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/${{ inputs.app }}-m2
-          key: ${{ runner.os }}-${{ inputs.app }}-m2-v1-${{ hashFiles(format('apps/{0}/**/pom.xml', inputs.app), inputs.dockerfile_path) }}-${{ github.sha }}
+          key: ${{ runner.os }}-${{ inputs.app }}-m2-v1-${{ hashFiles(format('apps/{0}/**/pom.xml', inputs.app), inputs.dockerfile_path) }}
           restore-keys: |
-            ${{ runner.os }}-${{ inputs.app }}-m2-v1-${{ hashFiles(format('apps/{0}/**/pom.xml', inputs.app), inputs.dockerfile_path) }}-
             ${{ runner.os }}-${{ inputs.app }}-m2-v1-
 
       - name: Inject and extract ${{ inputs.app }} Maven cache
