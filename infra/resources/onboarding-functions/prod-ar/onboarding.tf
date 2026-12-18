@@ -215,18 +215,6 @@ locals {
       "FORCE_INSTITUTION_PERSIST_PNPG" = "true"
       "NOTIFICATIONS_ENABLED_AR"       = "true"
       "NOTIFICATIONS_ENABLED_PNPG"     = "false"
-
-      # per-tenant URLs required with several tenants: PNPG targets the PNPG CAE services as the legacy PNPG Function (MS_DOCUMENT_URL_PNPG included: PNPG has no document-ms and never calls it)
-      "MS_CORE_URL_AR"             = "https://selc-${module.local.config.env_short}-institution-ms-ca.${module.local.config.private_dns_name_domain}"
-      "MS_CORE_URL_PNPG"           = "https://selc-${module.local.config.env_short}-pnpg-institution-ms-ca.${local.pnpg_private_dns_name_domain}"
-      "MS_USER_URL_AR"             = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}"
-      "MS_USER_URL_PNPG"           = "https://selc-${module.local.config.env_short}-pnpg-user-ms-ca.${local.pnpg_private_dns_name_domain}"
-      "MS_DOCUMENT_URL_AR"         = "https://selc-${module.local.config.env_short}-document-ms-ca.${module.local.config.private_dns_name_domain}"
-      "MS_DOCUMENT_URL_PNPG"       = "https://selc-${module.local.config.env_short}-pnpg-document-ms-ca.${local.pnpg_private_dns_name_domain}"
-      "MS_PRODUCT_URL_AR"          = "https://selc-${module.local.config.env_short}-product-ms-ca.${module.local.config.private_dns_name_domain}"
-      "MS_PRODUCT_URL_PNPG"        = "https://selc-${module.local.config.env_short}-pnpg-product-ms-ca.${local.pnpg_private_dns_name_domain}"
-      "MS_PARTY_REGISTRY_URL_AR"   = "https://selc-${module.local.config.env_short}-party-reg-proxy-ca.${module.local.config.private_dns_name_domain}"
-      "MS_PARTY_REGISTRY_URL_PNPG" = "https://selc-${module.local.config.env_short}-pnpg-party-reg-proxy-ca.${local.pnpg_private_dns_name_domain}"
     }
   }
 }
@@ -292,9 +280,6 @@ data "azurerm_key_vault" "pnpg" {
 }
 
 locals {
-  # private DNS domain of the PNPG Container Apps Environment (same as the legacy prod-pnpg stack)
-  pnpg_private_dns_name_domain = "calmmoss-0be48755.westeurope.azurecontainerapps.io"
-
   # contracts storage per tenant, referenced by TENANT_REGISTRY_JSON (PNPG: same as the legacy prod-pnpg stack)
   contract_storages = {
     AR = {
