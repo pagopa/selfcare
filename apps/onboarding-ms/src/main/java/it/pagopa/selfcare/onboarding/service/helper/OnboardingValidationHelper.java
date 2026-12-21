@@ -259,7 +259,7 @@ public class OnboardingValidationHelper {
         Institution institution = onboarding.getInstitution();
         String origin = institution.getOrigin() != null ? institution.getOrigin().getValue() : null;
         return verifyOnboarding(institution.getTaxCode(), institution.getSubunitCode(),
-                        origin, institution.getOriginId(), COMPLETED, product.getProductId(), institution.getInstitutionType())
+                        origin, institution.getOriginId(), COMPLETED, product.getProductId(), institution.getInstitutionType(), institution.isImported())
                 .onItem().transformToUni(responses -> {
                     boolean hasNonConfirmationAggregate = responses.stream()
                             .anyMatch(r -> !Objects.equals(r.getWorkflowType(),
@@ -558,10 +558,21 @@ public class OnboardingValidationHelper {
             String taxCode, String subunitCode, String origin, String originId,
             OnboardingStatus status, String productId, InstitutionType institutionType) {
 
-        return buildQueryParams(taxCode, originId, institutionType)
-                .onItem().transformToUni(queryParams -> {
-                    if (Objects.isNull(queryParams)) return Uni.createFrom().item(List.of());
-                    return findOnboardings(queryParams.taxCode(), queryParams.originId(),
+        return verifyOnboarding(taxCode, subunitCode, origin, originId, status, productId, institutionType, false);
+    }
+
+    /**
+     * Same as the overload without {@code imported}; {@code imported} allows an origin-based
+     * lookup for origins registered in {@link InstitutionIdentity#ORIGIN_IDENTIFIABLE_WHEN_IMPORTED}.
+     */
+    public Uni<List<OnboardingResponse>> verifyOnboarding(
+            String taxCode, String subunitCode, String origin, String originId,
+            OnboardingStatus status, String productId, InstitutionType institutionType, boolean imported) {
+
+        return InstitutionIdentity.resolve(taxCode, origin, originId, institutionType, imported, this::findUserId)
+                .onItem().transformToUni(identity -> {
+                    if (Objects.isNull(identity)) return Uni.createFrom().item(List.of());
+                    return findOnboardings(identity.taxCode(), identity.originId(),
                             subunitCode, origin, status, productId);
                 });
     }
@@ -603,7 +614,7 @@ public class OnboardingValidationHelper {
         String origin = institution.getOrigin() != null ? institution.getOrigin().getValue() : null;
         InstitutionType lookupInstitutionType = institution.getInstitutionType();
         return verifyOnboarding(institution.getTaxCode(), institution.getSubunitCode(),
-                origin, institution.getOriginId(), COMPLETED, productId, lookupInstitutionType);
+                origin, institution.getOriginId(), COMPLETED, productId, lookupInstitutionType, institution.isImported());
     }
 
     /**
@@ -718,34 +729,21 @@ public class OnboardingValidationHelper {
         return enabled || allowedTaxCodes.stream().anyMatch(current -> current.equalsIgnoreCase(taxCode));
     }
 
-    record QueryParams(String taxCode, String originId) {}
-
     /**
-     * Builds the identity parameters used to query onboarding records, resolving personal tax codes
-     * to registry user identifiers when required.
+     * Resolves a personal tax code to the user registry identifier.
      *
-     * @param taxCode the institution or individual's tax code
-     * @param originId the identifier assigned by the institution origin
-     * @param institutionType the institution type
-     * @return a {@link Uni} containing the resolved query parameters, or {@code null} when the
-     *         personal user cannot be found
+     * @return a {@link Uni} containing the user identifier, or {@code null} when the user is not found
      */
-    private Uni<QueryParams> buildQueryParams(String taxCode, String originId, InstitutionType institutionType) {
-        if (InstitutionType.PRV_PF.equals(institutionType)) {
-            return userRegistryApi.searchUsingPOST(UserRegistryHelper.USERS_FIELD_LIST,
-                            new UserSearchDto().fiscalCode(taxCode))
-                    .onItem().transform(u -> {
-                        String userId = u.getId().toString();
-                        return new QueryParams(userId, userId);
-                    })
-                    .onFailure().recoverWithUni(t -> {
-                        if (t instanceof WebApplicationException wae && wae.getResponse().getStatus() == 404) {
-                            return Uni.createFrom().nullItem();
-                        }
-                        return Uni.createFrom().failure(t);
-                    });
-        }
-        return Uni.createFrom().item(new QueryParams(taxCode, originId));
+    private Uni<String> findUserId(String taxCode) {
+        return userRegistryApi.searchUsingPOST(UserRegistryHelper.USERS_FIELD_LIST,
+                        new UserSearchDto().fiscalCode(taxCode))
+                .onItem().transform(u -> u.getId().toString())
+                .onFailure().recoverWithUni(t -> {
+                    if (t instanceof WebApplicationException wae && wae.getResponse().getStatus() == 404) {
+                        return Uni.createFrom().nullItem();
+                    }
+                    return Uni.createFrom().failure(t);
+                });
     }
 
     /**
