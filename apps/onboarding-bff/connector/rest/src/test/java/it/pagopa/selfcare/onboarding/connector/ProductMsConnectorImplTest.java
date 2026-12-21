@@ -1,5 +1,6 @@
 package it.pagopa.selfcare.onboarding.connector;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import it.pagopa.selfcare.onboarding.connector.model.product.OriginResult;
 import it.pagopa.selfcare.onboarding.connector.model.product.Product;
 import it.pagopa.selfcare.onboarding.connector.model.product.RequiredDocumentModel;
@@ -35,6 +36,17 @@ class ProductMsConnectorImplTest {
 
     @InjectMocks
     private ProductMsConnectorImpl productMsConnector;
+
+    @Test
+    void productResponse_deserializesTspInstitutionType() throws Exception {
+        String json = """
+                {"productId":"prod-rtp","tenantId":"AR","institutionOrigins":[{"institutionType":"TSP"}]}
+                """;
+
+        ProductResponse response = new ObjectMapper().readValue(json, ProductResponse.class);
+
+        assertEquals(InstitutionType.TSP, response.getInstitutionOrigins().get(0).getInstitutionType());
+    }
 
     @Test
     void getOriginsTest_success() {
