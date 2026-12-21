@@ -431,6 +431,20 @@ Feature: Onboarding collection
     When I send a HEAD request to verify product "prod-pagopa" for tax code "12345678911" and institution type "TSP"
     Then the response status code should be 204
 
+  Scenario: HEAD verify blocks the same institution type even when the origin differs
+    Given I have a request object named "verify_psp_cross_origin_request"
+    When I send a POST request for PSP to "/psp" with this request
+    Then the response status code should be 200
+    Given the "PSP" onboarding for product "prod-rtp" and tax code "12345678913" is marked completed
+    When I send a HEAD request to verify product "prod-rtp" for tax code "12345678913" and institution type "PSP" with origin "PDND_INFOCAMERE"
+    Then the response status code should be 204
+    When I send a HEAD request to verify product "prod-rtp" for tax code "12345678913" and institution type "TSP" with origin "PDND_INFOCAMERE"
+    Then the response status code should be 404
+
+  Scenario: HEAD verify rejects a request without tax code when the origin requires it
+    When I send a HEAD request to verify product "prod-rtp" for tax code " " and institution type "PSP" with origin "PDND_INFOCAMERE"
+    Then the response status code should be 400
+
   Scenario: HEAD verify rejects an invalid institution type
     When I send a HEAD request to verify product "prod-rtp" for tax code "12345678912" and institution type "UNKNOWN"
     Then the response status code should be 400
