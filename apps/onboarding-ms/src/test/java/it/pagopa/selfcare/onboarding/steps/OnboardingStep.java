@@ -348,6 +348,19 @@ public class OnboardingStep extends CucumberQuarkusTest {
     validatableResponse = requestSpecification.head("/verify").then();
   }
 
+  @When("I send a HEAD request to verify product {string} for tax code {string} and institution type {string} with origin {string}")
+  public void verifyOnboardingByOrigin(String productId, String taxCode, String institutionType, String origin) {
+    RequestSpecification requestSpecification = authenticatedRequest()
+            .queryParam("productId", productId)
+            .queryParam("origin", origin)
+            .queryParam("originId", "another-origin-id")
+            .queryParam("institutionType", institutionType);
+    if (!taxCode.isBlank()) {
+      requestSpecification.queryParam("taxCode", taxCode);
+    }
+    validatableResponse = requestSpecification.head("/verify").then();
+  }
+
   @When("I request product {string} for tenant {string}")
   public void requestProduct(String productId, String tenantId) {
     validatableResponse = authenticatedRequest(tenantId).basePath("")

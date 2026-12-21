@@ -1850,6 +1850,7 @@ class OnboardingServiceDefaultTest {
         institutionPspRequest.setDescription(DESCRIPTION_FIELD);
         institutionPspRequest.setDigitalAddress(DIGITAL_ADDRESS_FIELD);
         institutionPspRequest.setOrigin(Origin.IPA);
+        institutionPspRequest.setTaxCode("taxCode");
         institutionPspRequest.setInstitutionType(InstitutionType.GSP);
         request.setInstitution(institutionPspRequest);
         AdditionalInformations adds = new AdditionalInformations();
@@ -2030,6 +2031,7 @@ class OnboardingServiceDefaultTest {
         request.setProductId(PROD_IO.getValue());
         request.setInstitution(dummyInstitution());
         request.getInstitution().setOrigin(Origin.SELC);
+        request.getInstitution().setTaxCode("taxCode");
         withGeographicData(request.getInstitution());
         request.setUserRequester(userRequester);
         final UUID createUserId = UUID.randomUUID();
@@ -2081,6 +2083,7 @@ class OnboardingServiceDefaultTest {
         Institution institution = new Institution();
         institution.setInstitutionType(InstitutionType.GSP);
         institution.setOrigin(Origin.SELC);
+        institution.setTaxCode("taxCode");
         withGeographicData(institution);
         onboardingDefaultRequest.setInstitution(institution);
         onboardingDefaultRequest.setProductId(PROD_PAGOPA.getValue());
@@ -3868,7 +3871,7 @@ class OnboardingServiceDefaultTest {
 
     @Test
     @RunOnVertxContext
-    void verifyOnboarding_withoutTaxCodeKeepsOriginFallbackAndGuard(UniAsserter asserter) {
+    void verifyOnboarding_withoutTaxCodeUsesOriginOnlyForIvass(UniAsserter asserter) {
         asserter.execute(() -> {
             PanacheMock.mock(Onboarding.class);
             ReactivePanacheQuery query = Mockito.mock(ReactivePanacheQuery.class);
@@ -3878,37 +3881,30 @@ class OnboardingServiceDefaultTest {
 
         asserter.assertThat(
                 () -> onboardingService.verifyOnboarding(
-                        null, null, "IPA", "foreign-origin-id",
+                        null, null, "IVASS", "ivass-origin-id",
                         OnboardingStatus.COMPLETED, "productId", null),
                 result -> assertThat(result).hasSize(1));
-        asserter.assertThat(
+        asserter.assertFailedWith(
+                () -> onboardingService.verifyOnboarding(
+                        null, null, "IPA", "foreign-origin-id",
+                        OnboardingStatus.COMPLETED, "productId", null),
+                InvalidRequestException.class);
+        asserter.assertFailedWith(
                 () -> onboardingService.verifyOnboarding(
                         null, null, null, null,
                         OnboardingStatus.COMPLETED, "productId", null),
-                result -> assertThat(result).hasSize(1));
+                InvalidRequestException.class);
 
         asserter.execute(() -> {
             ArgumentCaptor<Document> queryCaptor = ArgumentCaptor.forClass(Document.class);
-            PanacheMock.verify(Onboarding.class, times(2)).find(queryCaptor.capture());
-            Document foreignQuery = queryCaptor.getAllValues().get(0);
-            List<Document> foreignConditions = queryConditions(foreignQuery);
-            assertThat(queryCondition(foreignQuery, "institution.origin"))
-                    .containsEntry("institution.origin", "IPA");
-            assertThat(queryCondition(foreignQuery, "institution.originId"))
-                    .containsEntry("institution.originId", "foreign-origin-id");
-            assertThat(foreignConditions)
-                    .noneMatch(condition -> condition.containsKey("institution.subunitCode"));
-
-            Document guardQuery = queryCaptor.getAllValues().get(1);
-            List<Document> guardConditions = queryConditions(guardQuery);
-            assertThat(guardConditions)
+            PanacheMock.verify(Onboarding.class, times(1)).find(queryCaptor.capture());
+            Document ivassQuery = queryCaptor.getValue();
+            assertThat(queryCondition(ivassQuery, "institution.origin"))
+                    .containsEntry("institution.origin", "IVASS");
+            assertThat(queryCondition(ivassQuery, "institution.originId"))
+                    .containsEntry("institution.originId", "ivass-origin-id");
+            assertThat(queryConditions(ivassQuery))
                     .noneMatch(condition -> condition.containsKey("institution.taxCode"));
-            assertThat(guardConditions)
-                    .noneMatch(condition -> condition.containsKey("institution.origin"));
-            assertThat(guardConditions)
-                    .noneMatch(condition -> condition.containsKey("institution.originId"));
-            assertThat(guardConditions)
-                    .noneMatch(condition -> condition.containsKey("institution.subunitCode"));
         });
     }
 
