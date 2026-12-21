@@ -5,7 +5,9 @@ import it.pagopa.selfcare.commons.tenant.TenantDefinition;
 import it.pagopa.selfcare.commons.tenant.TenantRegistry;
 import jakarta.annotation.PostConstruct;
 import java.net.URI;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.springframework.core.env.Environment;
@@ -30,11 +32,18 @@ public class RegistryProxyTenantResources {
 
   @PostConstruct
   void initialize() {
+    boolean tenantClaimRequired =
+        environment.getProperty("jwt.tenant-claim-required", Boolean.class, false);
+    boolean tenantAudienceResolutionEnabled =
+        environment.getProperty("jwt.tenant-audience-resolution-enabled", Boolean.class, false);
     if (registry.supportedTenantIds().size() > 1
-        && !environment.getProperty("jwt.tenant-claim-required", Boolean.class, false)) {
-      throw new IllegalStateException("Shared deployments require the JWT tenant claim");
+        && !tenantClaimRequired
+        && !tenantAudienceResolutionEnabled) {
+      throw new IllegalStateException(
+          "Shared deployments require tenant JWT binding by claim or audience");
     }
     Set<String> indexes = new HashSet<>();
+    Map<String, String> audienceOwners = new HashMap<>();
     for (String tenant : registry.supportedTenantIds()) {
       if (registry.resolve(tenant).jwt() == null) {
         throw new IllegalStateException("Missing JWT configuration for tenant " + tenant);
@@ -43,6 +52,15 @@ public class RegistryProxyTenantResources {
       if (registry.supportedTenantIds().size() > 1
           && (jwt.issuers().isEmpty() || jwt.audiences().isEmpty())) {
         throw new IllegalStateException("Shared deployments require tenant JWT issuers and audiences");
+      }
+      if (registry.supportedTenantIds().size() > 1 && tenantAudienceResolutionEnabled) {
+        for (String audience : jwt.audiences()) {
+          String owner = audienceOwners.putIfAbsent(audience, tenant);
+          if (owner != null && !owner.equals(tenant)) {
+            throw new IllegalStateException(
+                "JWT audience " + audience + " is configured for multiple tenants");
+          }
+        }
       }
       TenantDefinition.RegistryProxyDefinition resources = registry.resolve(tenant).registryProxy();
       if (resources == null) {
