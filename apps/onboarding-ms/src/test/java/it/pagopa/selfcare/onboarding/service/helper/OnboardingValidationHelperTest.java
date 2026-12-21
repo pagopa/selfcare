@@ -518,6 +518,51 @@ class OnboardingValidationHelperTest {
         assertEquals(1, findBlocking(InstitutionType.TSP).size());
     }
 
+    @Test
+    void verifyAlreadyOnboarding_sameTaxCodeAndTypeWithDifferentOrigin_failsWithConflict() {
+        mockActiveOnboardings("PRV");
+        Institution institution = institutionWithType(InstitutionType.PRV);
+        institution.setOrigin(Origin.PDND_INFOCAMERE);
+        institution.setOriginId("other-origin-id");
+
+        Throwable failure = helper.verifyAlreadyOnboarding(institution, null, enabledProduct(PRODUCT_ID))
+                .subscribe().withSubscriber(UniAssertSubscriber.create())
+                .assertFailed()
+                .getFailure();
+
+        assertInstanceOf(ResourceConflictException.class, failure);
+    }
+
+    @Test
+    void verifyAlreadyOnboarding_withoutTaxCodeAndNotIvass_failsWithInvalidRequest() {
+        Institution institution = institution(InstitutionType.PA);
+        institution.setOrigin(Origin.SELC);
+
+        helper.verifyAlreadyOnboarding(institution, null, enabledProduct(PRODUCT_ID))
+                .subscribe().withSubscriber(UniAssertSubscriber.create())
+                .assertFailedWith(InvalidRequestException.class);
+    }
+
+    @Test
+    void verifyAlreadyOnboarding_ivassWithoutTaxCode_isUnchanged() {
+        mockActiveOnboardings(java.util.stream.Stream.empty());
+        Institution institution = institution(InstitutionType.AS);
+        institution.setOrigin(Origin.IVASS);
+        institution.setOriginId("ivass-id");
+
+        helper.verifyAlreadyOnboarding(institution, null, enabledProduct(PRODUCT_ID))
+                .subscribe().withSubscriber(UniAssertSubscriber.create())
+                .assertCompleted();
+    }
+
+    @Test
+    void findBlockingOnboardings_withoutTaxCodeAndNotIvass_failsWithInvalidRequest() {
+        helper.findBlockingOnboardings(null, null, "SELC", null,
+                        it.pagopa.selfcare.onboarding.common.OnboardingStatus.COMPLETED, PRODUCT_ID, InstitutionType.PA)
+                .subscribe().withSubscriber(UniAssertSubscriber.create())
+                .assertFailedWith(InvalidRequestException.class);
+    }
+
     private List<?> findBlocking(InstitutionType requestedType) {
         return helper.findBlockingOnboardings("taxCode", null, null, null,
                         it.pagopa.selfcare.onboarding.common.OnboardingStatus.COMPLETED, PRODUCT_ID, requestedType)
