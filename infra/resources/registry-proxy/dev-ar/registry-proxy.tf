@@ -170,6 +170,10 @@ locals {
     },
     {
       name  = "JWT_TENANT_CLAIM_REQUIRED"
+      value = "false"
+    },
+    {
+      name  = "JWT_TENANT_AUDIENCE_RESOLUTION_ENABLED"
       value = "true"
     },
     {
