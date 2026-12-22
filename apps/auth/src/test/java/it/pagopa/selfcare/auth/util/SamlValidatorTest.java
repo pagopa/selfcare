@@ -401,7 +401,7 @@ public class SamlValidatorTest {
     Document doc = samlValidator.parseXmlDocument(cleanedXml);
 
     // When
-    Map<String, String> result = samlValidator.extractSamlInfo(doc);
+    Map<String, String> result = samlValidator.extractSamlInfo(assertionOf(doc));
 
     // Then
     assertNotNull(result);
@@ -420,7 +420,7 @@ public class SamlValidatorTest {
     Document doc = samlValidator.parseXmlDocument(cleanedXml);
 
     // When
-    Map<String, String> result = samlValidator.extractSamlInfo(doc);
+    Map<String, String> result = samlValidator.extractSamlInfo(assertionOf(doc));
 
     // Then
     assertNotNull(result);
@@ -636,7 +636,7 @@ public class SamlValidatorTest {
       Document doc = samlValidator.parseXmlDocument(cleanedXml);
 
       // When
-      Map<String, String> info = samlValidator.extractSamlInfo(doc);
+      Map<String, String> info = samlValidator.extractSamlInfo(assertionOf(doc));
 
       System.out.println("Extracted information:");
       info.forEach((key, value) -> System.out.println("  " + key + ": " + value));
@@ -732,6 +732,11 @@ public class SamlValidatorTest {
         () -> {
           samlValidator.fromBase64(base64WithTrailingSpaces);
         });
+  }
+
+  private static Element assertionOf(Document doc) {
+    return (Element)
+        doc.getElementsByTagNameNS("urn:oasis:names:tc:SAML:2.0:assertion", "Assertion").item(0);
   }
 
   private Document createTestDocument(String xmlString) throws Exception {
