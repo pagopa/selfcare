@@ -15,6 +15,7 @@
 - Create, read, patch and cancel product configurations (versioned per `productId`).
 - Upload, list and download contract template versions (HTML/PDF) stored in blob storage.
 - Evaluate onboarding admission rules: whether an `(institutionType, origin)` pair can join a product, through which channel and with which workflow (`service/OnboardingRules`), and validate product configurations on save.
+- Store the institution types allowed in the delegations of a product (`delegationRules`, one rule per delegation type `PT`, `AOO`, `EA`, `MEMBERSHIP`, `RECIPIENT` with `fromInstitutionTypes` for the delegator and `toInstitutionTypes` for the delegate; an absent or empty list puts no constraint on that side, a type without a rule is not constrained). product-ms only validates the rules on save (known delegation type, read ignoring case, not repeated, at least one side constrained, valid and not repeated institution types); the delegation types are an enum only here (`DelegationType`), and `products.json` publishes them as strings, so a new type needs a change only in product-ms. The check on the delegations is done by institution-ms, which reads the rules from `products.json` through [selfcare-onboarding-sdk-product](../libs/selfcare-onboarding-sdk-product.md).
 - Expose required documents, product origins, expiration days and role-mapping validation to the onboarding flows and the frontends.
 
 ## Architecture
