@@ -97,11 +97,17 @@ class RegistryProxyTenantResourcesTest {
     String json = configuration(false);
     environment.setProperty("jwt.tenant-claim-required", "false");
     assertThrows(IllegalStateException.class, () -> resources(json).initialize());
+    environment.setProperty("jwt.tenant-audience-resolution-enabled", "true");
+    resources(json).initialize();
+    assertThrows(IllegalStateException.class,
+        () -> resources(json.replace("audience-PNPG", "audience-AR")).initialize());
+    environment.setProperty("jwt.tenant-audience-resolution-enabled", "false");
     environment.setProperty("jwt.tenant-claim-required", "true");
     assertThrows(IllegalStateException.class,
         () -> resources(json.replace("\"issuers\":[\"SPID\"]", "\"issuers\":[]")).initialize());
     assertThrows(IllegalStateException.class,
-        () -> resources(json.replace("\"audiences\":[\"audience\"]", "\"audiences\":[]")).initialize());
+        () -> resources(json.replace(
+            "\"audiences\":[\"audience-AR\"]", "\"audiences\":[]")).initialize());
   }
 
   private RegistryProxyTenantResources resources(String json) {
@@ -123,7 +129,7 @@ class RegistryProxyTenantResourcesTest {
         "INVITALIA_CLIENT_" + tenant, "INVITALIA_PRIVATE_" + tenant,
         "INVITALIA_KID_" + tenant, "INVITALIA_PURPOSE_" + tenant, "invitalia-audience");
     return new TenantDefinition(null, new TenantDefinition.JwtDefinition(
-        "JWT_" + tenant, java.util.Set.of("SPID"), java.util.Set.of("audience")), Map.of(),
+        "JWT_" + tenant, java.util.Set.of("SPID"), java.util.Set.of("audience-" + tenant)), Map.of(),
         null, null, new TenantDefinition.RegistryProxyDefinition(
             omitSearch ? null : new TenantDefinition.SearchDefinition(
                 "https://shared-search.example", "onboarding-" + tenant.toLowerCase(), "SEARCH_" + tenant),

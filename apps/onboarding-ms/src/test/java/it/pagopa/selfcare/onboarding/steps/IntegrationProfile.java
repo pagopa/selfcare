@@ -36,12 +36,8 @@ public class IntegrationProfile implements QuarkusTestProfile {
         "tenant.enforcement.enabled",
         "true",
         "custom.jwt-token-test", tokenForTenant("AR"),
-        "custom.jwt-token-test-pnpg", tokenForTenant("PNPG"),
-        // Same mock-server through another host: proves PNPG calls use the PNPG product-ms URL.
-        "onboarding-ms.services.product-ms.url.pnpg", PNPG_PRODUCT_MS_URL);
+        "custom.jwt-token-test-pnpg", tokenForTenant("PNPG"));
   }
-
-  public static final String PNPG_PRODUCT_MS_URL = "http://127.0.0.1:1080";
 
   public static String tokenForTenant(String tenantId) {
     return tokenForTenant(tenantId, "SPID");

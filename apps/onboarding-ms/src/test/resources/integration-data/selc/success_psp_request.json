@@ -36,6 +36,7 @@
     "city": "Napoli",
     "country": "IT",
     "county": "NA",
+    "istatCode": "063049",
     "description": "Banca test",
     "digitalAddress": "bancatest@open.legalmail.it",
     "address": "Via Municipio N. 8",

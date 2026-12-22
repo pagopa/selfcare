@@ -21,6 +21,8 @@
     "description": "RTP payment service provider for verification",
     "digitalAddress": "psp-verify-same@test.legalmail.it",
     "city": "Roma",
+    "county": "RM",
+    "istatCode": "058091",
     "country": "IT"
   },
   "billing": {

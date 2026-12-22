@@ -206,6 +206,33 @@ class OnboardingServiceDefaultTest {
             .file(testFile)
             .build();
 
+    @Test
+    void incompleteGeographicData_standardAndImportHaveNoSideEffects() {
+        clearInvocations(productService, orchestrationService);
+
+        Onboarding onboarding = new Onboarding();
+        Institution institution = new Institution();
+        institution.setInstitutionType(InstitutionType.GSP);
+        institution.setOrigin(Origin.SELC);
+        institution.setCity("Roma");
+        institution.setCounty("RM");
+        institution.setCountry("IT");
+        institution.setIstatCode(null);
+        onboarding.setInstitution(institution);
+        onboarding.setProductId("prod-pagopa");
+
+        onboardingService.onboarding(onboarding, List.of(), null, null)
+                .subscribe().withSubscriber(UniAssertSubscriber.create())
+                .assertFailedWith(InvalidRequestException.class);
+        verifyNoInteractions(productService, orchestrationService);
+
+        clearInvocations(productService, orchestrationService);
+        onboardingService.onboardingImport(onboarding, List.of(), null, null)
+                .subscribe().withSubscriber(UniAssertSubscriber.create())
+                .assertFailedWith(InvalidRequestException.class);
+        verifyNoInteractions(productService, orchestrationService);
+    }
+
     static {
         managerResource = new UserResource();
         managerResource.setId(UUID.randomUUID());
@@ -532,6 +559,7 @@ class OnboardingServiceDefaultTest {
         onboardingRequest.setProductId("prod-pagopa");
         Institution institutionBaseRequest = new Institution();
         institutionBaseRequest.setInstitutionType(InstitutionType.PT);
+        withGeographicData(institutionBaseRequest);
         onboardingRequest.setInstitution(institutionBaseRequest);
 
         ProductResponse productResource = new ProductResponse().productId(onboardingRequest.getProductId())
@@ -1642,6 +1670,7 @@ class OnboardingServiceDefaultTest {
         onboardingRequest.setProductId(PROD_IO.getValue());
         onboardingRequest.getInstitution().setOrigin(Origin.SELC);
         onboardingRequest.getInstitution().setInstitutionType(PSP);
+        withGeographicData(onboardingRequest.getInstitution());
         onboardingRequest.setUserRequester(userRequester);
 
         mockPersistOnboarding(asserter);
@@ -1681,6 +1710,7 @@ class OnboardingServiceDefaultTest {
         institutionPspRequest.setOrigin(Origin.SELC);
         institutionPspRequest.setInstitutionType(PSP);
         institutionPspRequest.setTaxCode("taxCode");
+        withGeographicData(institutionPspRequest);
         onboardingRequest.setInstitution(institutionPspRequest);
         onboardingRequest.setUserRequester(userRequester);
 
@@ -1820,6 +1850,7 @@ class OnboardingServiceDefaultTest {
         institutionPspRequest.setDescription(DESCRIPTION_FIELD);
         institutionPspRequest.setDigitalAddress(DIGITAL_ADDRESS_FIELD);
         institutionPspRequest.setOrigin(Origin.IPA);
+        institutionPspRequest.setTaxCode("taxCode");
         institutionPspRequest.setInstitutionType(InstitutionType.GSP);
         request.setInstitution(institutionPspRequest);
         AdditionalInformations adds = new AdditionalInformations();
@@ -1887,6 +1918,7 @@ class OnboardingServiceDefaultTest {
         request.setProductId(PROD_PAGOPA.getValue());
         request.getInstitution().setInstitutionType(InstitutionType.GSP);
         request.getInstitution().setOrigin(Origin.SELC);
+        withGeographicData(request.getInstitution());
 
         UserRequesterDto userRequesterDto = new UserRequesterDto();
         userRequesterDto.setName("name");
@@ -1999,6 +2031,8 @@ class OnboardingServiceDefaultTest {
         request.setProductId(PROD_IO.getValue());
         request.setInstitution(dummyInstitution());
         request.getInstitution().setOrigin(Origin.SELC);
+        request.getInstitution().setTaxCode("taxCode");
+        withGeographicData(request.getInstitution());
         request.setUserRequester(userRequester);
         final UUID createUserId = UUID.randomUUID();
 
@@ -2049,6 +2083,8 @@ class OnboardingServiceDefaultTest {
         Institution institution = new Institution();
         institution.setInstitutionType(InstitutionType.GSP);
         institution.setOrigin(Origin.SELC);
+        institution.setTaxCode("taxCode");
+        withGeographicData(institution);
         onboardingDefaultRequest.setInstitution(institution);
         onboardingDefaultRequest.setProductId(PROD_PAGOPA.getValue());
         List<UserRequest> users = List.of(manager);
@@ -3092,6 +3128,7 @@ class OnboardingServiceDefaultTest {
         paymentServiceProvider.setAbiCode("abiCode");
         institutionBaseRequest.setPaymentServiceProvider(paymentServiceProvider);
         institutionBaseRequest.setTaxCode("taxCode");
+        withGeographicData(institutionBaseRequest);
         request.setInstitution(institutionBaseRequest);
         OnboardingImportContract contractImported = new OnboardingImportContract();
         contractImported.setFileName("filename");
@@ -3834,7 +3871,7 @@ class OnboardingServiceDefaultTest {
 
     @Test
     @RunOnVertxContext
-    void verifyOnboarding_withoutTaxCodeKeepsOriginFallbackAndGuard(UniAsserter asserter) {
+    void verifyOnboarding_withoutTaxCodeUsesOriginOnlyForIvass(UniAsserter asserter) {
         asserter.execute(() -> {
             PanacheMock.mock(Onboarding.class);
             ReactivePanacheQuery query = Mockito.mock(ReactivePanacheQuery.class);
@@ -3844,37 +3881,30 @@ class OnboardingServiceDefaultTest {
 
         asserter.assertThat(
                 () -> onboardingService.verifyOnboarding(
-                        null, null, "IPA", "foreign-origin-id",
+                        null, null, "IVASS", "ivass-origin-id",
                         OnboardingStatus.COMPLETED, "productId", null),
                 result -> assertThat(result).hasSize(1));
-        asserter.assertThat(
+        asserter.assertFailedWith(
+                () -> onboardingService.verifyOnboarding(
+                        null, null, "IPA", "foreign-origin-id",
+                        OnboardingStatus.COMPLETED, "productId", null),
+                InvalidRequestException.class);
+        asserter.assertFailedWith(
                 () -> onboardingService.verifyOnboarding(
                         null, null, null, null,
                         OnboardingStatus.COMPLETED, "productId", null),
-                result -> assertThat(result).hasSize(1));
+                InvalidRequestException.class);
 
         asserter.execute(() -> {
             ArgumentCaptor<Document> queryCaptor = ArgumentCaptor.forClass(Document.class);
-            PanacheMock.verify(Onboarding.class, times(2)).find(queryCaptor.capture());
-            Document foreignQuery = queryCaptor.getAllValues().get(0);
-            List<Document> foreignConditions = queryConditions(foreignQuery);
-            assertThat(queryCondition(foreignQuery, "institution.origin"))
-                    .containsEntry("institution.origin", "IPA");
-            assertThat(queryCondition(foreignQuery, "institution.originId"))
-                    .containsEntry("institution.originId", "foreign-origin-id");
-            assertThat(foreignConditions)
-                    .noneMatch(condition -> condition.containsKey("institution.subunitCode"));
-
-            Document guardQuery = queryCaptor.getAllValues().get(1);
-            List<Document> guardConditions = queryConditions(guardQuery);
-            assertThat(guardConditions)
+            PanacheMock.verify(Onboarding.class, times(1)).find(queryCaptor.capture());
+            Document ivassQuery = queryCaptor.getValue();
+            assertThat(queryCondition(ivassQuery, "institution.origin"))
+                    .containsEntry("institution.origin", "IVASS");
+            assertThat(queryCondition(ivassQuery, "institution.originId"))
+                    .containsEntry("institution.originId", "ivass-origin-id");
+            assertThat(queryConditions(ivassQuery))
                     .noneMatch(condition -> condition.containsKey("institution.taxCode"));
-            assertThat(guardConditions)
-                    .noneMatch(condition -> condition.containsKey("institution.origin"));
-            assertThat(guardConditions)
-                    .noneMatch(condition -> condition.containsKey("institution.originId"));
-            assertThat(guardConditions)
-                    .noneMatch(condition -> condition.containsKey("institution.subunitCode"));
         });
     }
 
@@ -4673,6 +4703,13 @@ class OnboardingServiceDefaultTest {
         Institution institution = new Institution();
         institution.setInstitutionType(InstitutionType.GSP);
         return institution;
+    }
+
+    private static void withGeographicData(Institution institution) {
+        institution.setCity("Roma");
+        institution.setCounty("RM");
+        institution.setCountry("IT");
+        institution.setIstatCode("058091");
     }
 
     @Test
@@ -5924,6 +5961,7 @@ class OnboardingServiceDefaultTest {
         institution.setDigitalAddress(DIGITAL_ADDRESS_FIELD);
         institution.setDescription(DESCRIPTION_FIELD);
         institution.setTaxCode(companyTaxCode);
+        withGeographicData(institution);
         onboardingRequest.setInstitution(institution);
         onboardingRequest.setUserRequester(userRequester);
 
@@ -5992,6 +6030,7 @@ class OnboardingServiceDefaultTest {
         institution.setInstitutionType(InstitutionType.PT);
         institution.setDescription(DESCRIPTION_FIELD);
         institution.setDigitalAddress(DIGITAL_ADDRESS_FIELD);
+        withGeographicData(institution);
         // no billing / recipientCode set on purpose: PT onboarding has no SDI field
 
         mockPersistOnboarding(asserter);

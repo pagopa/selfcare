@@ -152,7 +152,6 @@ data "azurerm_user_assigned_identity" "pnpg_product_storage_blob_identity" {
 locals {
   ar_key_vault_secrets_uri   = "https://${module.local.config.key_vault_name}.vault.azure.net/secrets"
   pnpg_key_vault_secrets_uri = "https://selc-${module.local.config.env_short}-pnpg-kv.vault.azure.net/secrets"
-  pnpg_private_dns_domain    = "thankfulsmoke-f977cdb9.westeurope.azurecontainerapps.io"
 
   app_settings_onboarding_ms = [
     {
@@ -192,30 +191,6 @@ locals {
       value = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}"
     },
     {
-      name  = "MS_CORE_URL_AR"
-      value = "https://selc-${module.local.config.env_short}-institution-ms-ca.${module.local.config.private_dns_name_domain}"
-    },
-    {
-      name  = "MS_CORE_URL_PNPG"
-      value = "https://selc-${module.local.config.env_short}-pnpg-institution-ms-ca.${local.pnpg_private_dns_domain}"
-    },
-    {
-      name  = "MS_PARTY_REGISTRY_URL_AR"
-      value = "https://selc-${module.local.config.env_short}-party-reg-proxy-ca.${module.local.config.private_dns_name_domain}"
-    },
-    {
-      name  = "MS_PARTY_REGISTRY_URL_PNPG"
-      value = "https://selc-${module.local.config.env_short}-pnpg-party-reg-proxy-ca.${local.pnpg_private_dns_domain}"
-    },
-    {
-      name  = "MS_USER_URL_AR"
-      value = "https://selc-${module.local.config.env_short}-user-ms-ca.${module.local.config.private_dns_name_domain}"
-    },
-    {
-      name  = "MS_USER_URL_PNPG"
-      value = "https://selc-${module.local.config.env_short}-pnpg-user-ms-ca.${local.pnpg_private_dns_domain}"
-    },
-    {
       name  = "PAGOPA_SIGNATURE_SOURCE"
       value = "namirial"
     },
@@ -246,24 +221,6 @@ locals {
     {
       name  = "MS_PRODUCT_URL"
       value = "https://selc-${module.local.config.env_short}-product-ms-ca.${module.local.config.private_dns_name_domain}"
-    },
-    {
-      name  = "MS_DOCUMENT_URL_AR"
-      value = "https://selc-${module.local.config.env_short}-document-ms-ca.${module.local.config.private_dns_name_domain}"
-    },
-    {
-      # Required at startup with several tenants, but never called: PNPG has no document-ms
-      # (same value as MS_DOCUMENT_URL_PNPG of the uat-ar onboarding-functions)
-      name  = "MS_DOCUMENT_URL_PNPG"
-      value = "https://selc-${module.local.config.env_short}-pnpg-document-ms-ca.${local.pnpg_private_dns_domain}"
-    },
-    {
-      name  = "MS_PRODUCT_URL_AR"
-      value = "https://selc-${module.local.config.env_short}-product-ms-ca.${module.local.config.private_dns_name_domain}"
-    },
-    {
-      name  = "MS_PRODUCT_URL_PNPG"
-      value = "https://selc-${module.local.config.env_short}-pnpg-product-ms-ca.${local.pnpg_private_dns_domain}"
     },
     {
       name  = "AZURE_STORAGE_ACCOUNT_NAME"

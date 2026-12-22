@@ -101,9 +101,14 @@ Before consolidating deployments:
 - Publish Spring commons `2.23.0` before releasing this application.
 - Set `TENANT_SUPPORTED_TENANTS=AR,PNPG`, supply both registry entries and
   secret-backed variables, and verify access to both tenants' downstream resources.
-- Set `JWT_TENANT_CLAIM_REQUIRED=true` after both issuers and machine clients emit
-  `tenant_id`. A multi-tenant deployment refuses to start without it. Legacy
-  Kubernetes tokens without a tenant binding are rejected in this mode.
+- Set `JWT_TENANT_AUDIENCE_RESOLUTION_ENABLED=true` to resolve the tenant from a
+  unique trusted JWT audience. Multi-tenant deployments require either this
+  setting or `JWT_TENANT_CLAIM_REQUIRED=true`. When audience resolution is
+  enabled, tokens may omit `tenant_id`; if present, the claim must still match
+  the audience-derived tenant and `X-Tenant-Id`. JWT audiences must be
+  unambiguous across tenants or startup fails.
+- Set `JWT_TENANT_CLAIM_REQUIRED=true` after all issuers and machine clients emit
+  `tenant_id`. Legacy tokens without a tenant binding are rejected in this mode.
 - Configure each tenant's JWT `issuers` and `audiences` consistently with the
   trusted issuer contracts (both are mandatory for shared deployments); configured
   routes enforce RS256 and expiration. The optional global `JWT_EXPECTED_ISSUER` /

@@ -16,142 +16,146 @@ overrides:
       response_time_threshold: 2 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v1/institutions/{externalInstitutionId}/geographic-taxonomy:
       response_time_threshold: 2 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v1/institutions/{externalInstitutionId}/legal-address:
       response_time_threshold: 1 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v1/institutions/{externalInstitutionId}/match:
       response_time_threshold: 1 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v1/institutions/{externalInstitutionId}/products/{productId}:
       response_time_threshold: 3 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v1/institutions/{externalInstitutionId}/products/{productId}/onboarded-institution-info:
       response_time_threshold: 1 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v1/institutions/{externalInstitutionId}/products/{productId}/onboarding:
       response_time_threshold: 1 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v1/institutions/company/onboarding:
       response_time_threshold: 1 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
+      availability_threshold: 0.99
+      availability_evaluation_frequency: 10
+      availability_evaluation_time_window: 30
+      availability_event_occurrences: 10
     /v1/institutions/from-infocamere/:
       response_time_threshold: 1 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v1/institutions/geographicTaxonomies:
       response_time_threshold: 1 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v1/institutions/onboarding:
       response_time_threshold: 4.5 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v1/institutions/onboarding/:
       response_time_threshold: 1 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v1/institutions/verification/legal-address:
       response_time_threshold: 1 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v1/institutions/verification/match:
       response_time_threshold: 1 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v1/pnPGInstitutions/{externalInstitutionId}/legal-address:
       response_time_threshold: 1 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v1/pnPGInstitutions/{externalInstitutionId}/match:
       response_time_threshold: 1 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v1/pnPGInstitutions/{externalInstitutionId}/products/{productId}/onboarding:
       response_time_threshold: 1 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v1/product/{id}:
       response_time_threshold: 1 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v1/tokens/{tokenId}/complete:
       response_time_threshold: 32 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v1/tokens/{tokenId}/verify:
       response_time_threshold: 1 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v1/users/validate:
       response_time_threshold: 2 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v2/institutions/onboarding:
       response_time_threshold: 1 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v2/institutions/{onboardingId}:
       response_time_threshold: 1.2 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v2/tokens/{onboardingId}:
       response_time_threshold: 2.2 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v2/tokens/{onboardingId}/approve:
       response_time_threshold: 1 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v2/tokens/{onboardingId}/complete:
       response_time_threshold: 1 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v2/tokens/{onboardingId}/reject:
       response_time_threshold: 1 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v2/tokens/{onboardingId}/verify:
       response_time_threshold: 1 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v1/users/check-manager:
       response_time_threshold: 3
       response_time_evaluation_frequency: 10 # Default: 10
@@ -168,21 +172,21 @@ overrides:
       response_time_evaluation_time_window: 30 # Default: 20
       response_time_event_occurrences: 5 # Default:
       availability_threshold: 0.99
-      availability_evaluation_frequency: 10 
+      availability_evaluation_frequency: 10
       availability_evaluation_time_window: 30
       availability_event_occurrences: 5
     /v2/institutions/company/onboarding:
       response_time_threshold: 5.2 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:
     /v2/institutions/onboarding/active:
       response_time_threshold: 1.1 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 3 # Default: 
+      response_time_event_occurrences: 3 # Default:
     /v2/institutions:
       response_time_threshold: 1.1 # Default: 1
       response_time_evaluation_frequency: 10 # Default: 10
       response_time_evaluation_time_window: 30 # Default: 20
-      response_time_event_occurrences: 5 # Default: 
+      response_time_event_occurrences: 5 # Default:

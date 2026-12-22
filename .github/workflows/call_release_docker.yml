@@ -76,19 +76,18 @@ jobs:
 
       - name: Restore ${{ inputs.app }} Maven cache
         id: maven-cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/${{ inputs.app }}-m2
-          key: ${{ runner.os }}-${{ inputs.app }}-m2-v1-${{ hashFiles(format('apps/{0}/**/pom.xml', inputs.app), inputs.dockerfile_path) }}-${{ github.sha }}
+          key: ${{ runner.os }}-${{ inputs.app }}-m2-v1-${{ hashFiles(format('apps/{0}/**/pom.xml', inputs.app), inputs.dockerfile_path) }}
           restore-keys: |
-            ${{ runner.os }}-${{ inputs.app }}-m2-v1-${{ hashFiles(format('apps/{0}/**/pom.xml', inputs.app), inputs.dockerfile_path) }}-
             ${{ runner.os }}-${{ inputs.app }}-m2-v1-
 
       - name: Inject and extract ${{ inputs.app }} Maven cache
         uses: reproducible-containers/buildkit-cache-dance@5422eac04292c961a382e0f584ea0f03ad9da723 # v3.4.0
         with:
           cache-map: '{"${{ runner.temp }}/${{ inputs.app }}-m2": "/root/.m2/repository"}'
-          skip-extraction: ${{ steps.maven-cache.outputs.cache-hit == 'true' }}
+          skip-extraction: ${{ steps.maven-cache.outputs.cache-hit == 'true' || github.ref != 'refs/heads/main' }}
 
       - name: Login to GitHub Container Registry
         uses: docker/login-action@343f7c4344506bcbf9b4de18042ae17996df046d # v3.0.0
@@ -129,6 +128,14 @@ jobs:
           secrets: |
             repo_username=${{ github.actor }}
             repo_password=${{ secrets.GITHUB_TOKEN }}
+
+      # Only main saves the Maven cache: feature and release branches restore it read-only
+      - name: Save ${{ inputs.app }} Maven cache
+        if: ${{ github.ref == 'refs/heads/main' && steps.maven-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/${{ inputs.app }}-m2
+          key: ${{ steps.maven-cache.outputs.cache-primary-key }}
 
   plan:
     uses: pagopa/dx/.github/workflows/infra_plan.yaml@main

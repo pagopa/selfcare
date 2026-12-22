@@ -20,6 +20,7 @@ public enum CustomError {
     TOO_MANY_CONTRACTS("0043","Too many contracts provided"),
     INDIVIDUAL_ONBOARDING_NOT_ALLOWED("0053","Individual onboarding is not allowed for this product"),
     COMPANY_ONBOARDING_NOT_ALLOWED("0054","Company onboarding is not allowed for this product"),
+    INSTITUTION_GEOGRAPHIC_DATA_REQUIRED("0055","Missing required institution fields: %s"),
 
     TOKEN_NOT_FOUND_OR_ALREADY_DELETED("Token with id %s not found or already deleted"),
     AT_LEAST_ONE_PRODUCT_ROLE_REQUIRED("At least one Product role related to %s Party role is required"),

@@ -7,7 +7,7 @@ Feature: Multitenancy - tenant resolved from JWT
     When I send a GET request to "/v2/product"
     Then The status code is 200
 
-  Scenario: PNPG token with PNPG header is accepted and propagated to the PNPG downstream (product not seeded for PNPG)
+  Scenario: PNPG token with PNPG header is accepted and the downstream has no product for PNPG
     Given User login with username "j.doe" and password "test" on tenant "PNPG"
     And The following query params:
       | productId | prod-test |
@@ -44,7 +44,7 @@ Feature: Multitenancy - tenant resolved from JWT
     When I send a GET request to "/v2/product"
     Then The status code is 401
 
-  Scenario: AR request keeps the AR registry-proxy target
+  Scenario: AR request reaches the registry-proxy base URL
     Given User login with username "j.doe" and password "test" on tenant "AR"
     When I send a GET request to "/v2/institutions/ipa?search=Ferrara&category=L6&page=0&pageSize=20"
     Then The status code is 200
@@ -52,7 +52,7 @@ Feature: Multitenancy - tenant resolved from JWT
       | items[0].id          | ipa-c-d548        |
       | items[0].description | Comune di Ferrara |
 
-  Scenario: PNPG request is routed to the PNPG registry-proxy target with X-Tenant-Id PNPG
+  Scenario: PNPG request reaches the registry-proxy base URL with X-Tenant-Id PNPG
     Given User login with username "j.doe" and password "test" on tenant "PNPG"
     When I send a GET request to "/v2/institutions/ipa?search=Ferrara&category=L6&page=0&pageSize=20"
     Then The status code is 200
