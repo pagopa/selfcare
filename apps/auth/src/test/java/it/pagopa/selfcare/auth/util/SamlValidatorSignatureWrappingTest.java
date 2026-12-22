@@ -37,7 +37,7 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 
-/** XML Signature Wrapping (XSW) attacks against a genuinely signed SAML response. */
+/** Attacks and invalid contents, starting from a genuinely signed SAML response. */
 class SamlValidatorSignatureWrappingTest {
 
   private static final String SAML = "urn:oasis:names:tc:SAML:2.0:assertion";
@@ -46,6 +46,9 @@ class SamlValidatorSignatureWrappingTest {
   private static final String SIGNED_USER = "user@example.com";
   private static final String FORGED_USER = "admin@example.com";
   private static final long INTERVAL_SECONDS = 60;
+  private static final String IDP = "https://idp.test";
+  private static final String SP = "https://sp.test";
+  private static final String ACS = "https://sp.test/saml/acs";
 
   private static KeyPair keyPair;
   private static X509Certificate certificate;
@@ -90,8 +93,9 @@ class SamlValidatorSignatureWrappingTest {
   void nameIdInSubjectConfirmation_isNotTheAuthenticatedUser() throws Exception {
     Document doc = unsignedResponse();
     Element subject = first(doc, SAML, "Subject");
-    Element confirmation = doc.createElementNS(SAML, "saml2:SubjectConfirmation");
-    confirmation.appendChild(nameId(doc, "confirming-entity@example.com"));
+    Element confirmation = first(doc, SAML, "SubjectConfirmation");
+    confirmation.insertBefore(
+        nameId(doc, "confirming-entity@example.com"), confirmation.getFirstChild());
     subject.insertBefore(confirmation, subject.getFirstChild());
 
     assertEquals(Map.of(SamlValidator.INTERNAL_ID, SIGNED_USER), validate(sign(doc)));
@@ -114,6 +118,141 @@ class SamlValidatorSignatureWrappingTest {
     attack.accept(doc);
 
     assertThrows(SamlSignatureException.class, () -> validate(doc));
+  }
+
+  @Test
+  void assertionNestedInTheSignedOne_isRejectedEvenIfSigned() throws Exception {
+    Document doc = unsignedResponse();
+    Element advice = doc.createElementNS(SAML, "saml2:Advice");
+    advice.appendChild(forgedAssertion(doc, "_nested"));
+    first(doc, SAML, "Conditions").getParentNode().appendChild(advice);
+
+    assertRejected("Multiple assertions found in the SAML document", sign(doc));
+  }
+
+  @Test
+  void multipleAssertions_areRejectedBeforeAnyOtherCheck() throws Exception {
+    Document doc = signedResponse();
+    response(doc).appendChild(forgedAssertion(doc, "_forged"));
+    response(doc).setAttribute("IssueInstant", "2020-01-01T00:00:00Z");
+
+    assertRejected("Multiple assertions found in the SAML document", doc);
+  }
+
+  @Test
+  void encryptedAssertion_isRejected() throws Exception {
+    Document doc = signedResponse();
+    response(doc).appendChild(doc.createElementNS(SAML, "saml2:EncryptedAssertion"));
+
+    assertRejected("Encrypted assertions are not allowed", doc);
+  }
+
+  @Test
+  void sha1Signature_isRejected() throws Exception {
+    Document doc = signedResponse();
+    first(doc, DSIG, "SignatureMethod")
+        .setAttribute("Algorithm", XMLSignature.ALGO_ID_SIGNATURE_RSA_SHA1);
+
+    assertRejected("Unsupported SignatureMethod algorithm", doc);
+  }
+
+  @Test
+  void replayedAssertionWithRefreshedResponse_isRejected() throws Exception {
+    Document doc = unsignedResponse();
+    set(doc, SAML, "Assertion", "IssueInstant", Instant.now().minusSeconds(120).toString());
+
+    assertRejected("Assertion IssueInstant out of the allowed interval", sign(doc));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("invalidContents")
+  void signedResponseWithInvalidContent_isRejected(String reason, Consumer<Document> change)
+      throws Exception {
+    Document doc = unsignedResponse();
+    change.accept(doc);
+
+    assertRejected(reason, sign(doc));
+  }
+
+  static Stream<Arguments> invalidContents() {
+    String past = Instant.now().minus(1, ChronoUnit.HOURS).toString();
+    String future = Instant.now().plus(1, ChronoUnit.HOURS).toString();
+    return Stream.of(
+        attack(
+            "Response Destination mismatch",
+            doc -> set(doc, SAMLP, "Response", "Destination", "https://other.test/saml/acs")),
+        attack(
+            "Response Issuer mismatch",
+            doc -> first(doc, SAML, "Issuer").setTextContent("https://other.test")),
+        attack(
+            "Response is not successful",
+            doc ->
+                set(
+                    doc,
+                    SAMLP,
+                    "StatusCode",
+                    "Value",
+                    "urn:oasis:names:tc:SAML:2.0:status:Responder")),
+        attack(
+            "Invalid assertion version", doc -> set(doc, SAML, "Assertion", "Version", "1.1")),
+        attack(
+            "Missing or invalid IssueInstant in Assertion",
+            doc -> assertion(doc).removeAttribute("IssueInstant")),
+        attack(
+            "Assertion Issuer mismatch",
+            doc ->
+                ((Element) assertion(doc).getElementsByTagNameNS(SAML, "Issuer").item(0))
+                    .setTextContent("https://other.test")),
+        attack(
+            "Invalid SubjectConfirmation method",
+            doc ->
+                set(
+                    doc,
+                    SAML,
+                    "SubjectConfirmation",
+                    "Method",
+                    "urn:oasis:names:tc:SAML:2.0:cm:sender-vouches")),
+        attack(
+            "Assertion Recipient mismatch",
+            doc ->
+                set(
+                    doc,
+                    SAML,
+                    "SubjectConfirmationData",
+                    "Recipient",
+                    "https://other.test/saml/acs")),
+        attack(
+            "Assertion has expired",
+            doc -> set(doc, SAML, "SubjectConfirmationData", "NotOnOrAfter", past)),
+        attack(
+            "Assertion has expired", doc -> set(doc, SAML, "Conditions", "NotOnOrAfter", past)),
+        attack(
+            "Assertion not yet valid", doc -> set(doc, SAML, "Conditions", "NotBefore", future)),
+        attack(
+            "Assertion Audience mismatch",
+            doc -> first(doc, SAML, "Audience").setTextContent("https://other.test")),
+        attack(
+            "Expected exactly one Audience in AudienceRestriction",
+            doc -> {
+              Element audience = first(doc, SAML, "Audience");
+              audience.getParentNode().appendChild(audience.cloneNode(true));
+            }),
+        attack(
+            "Expected exactly one Conditions in Assertion",
+            doc -> assertion(doc).removeChild(first(doc, SAML, "Conditions"))),
+        attack(
+            "Missing AuthnStatement",
+            doc -> assertion(doc).removeChild(first(doc, SAML, "AuthnStatement"))));
+  }
+
+  private void assertRejected(String reason, Document doc) {
+    assertEquals(
+        reason, assertThrows(SamlSignatureException.class, () -> validate(doc)).getMessage());
+  }
+
+  private static void set(
+      Document doc, String namespace, String element, String attribute, String value) {
+    first(doc, namespace, element).setAttribute(attribute, value);
   }
 
   static Stream<Arguments> wrappingAttacks() {
@@ -191,7 +330,8 @@ class SamlValidatorSignatureWrappingTest {
     String samlResponse =
         Base64.getEncoder().encodeToString(xml.toString().getBytes(StandardCharsets.UTF_8));
     return samlValidator
-        .validateSamlResponseAsync(samlResponse, idpCert, INTERVAL_SECONDS)
+        .validateSamlResponseAsync(
+            samlResponse, idpCert, INTERVAL_SECONDS, new SamlExpectedValues(IDP, SP, ACS))
         .await()
         .indefinitely();
   }
@@ -201,17 +341,30 @@ class SamlValidatorSignatureWrappingTest {
   }
 
   private Document unsignedResponse() throws Exception {
+    Instant now = Instant.now();
     return samlValidator.parseXmlDocument(
         """
-        <saml2p:Response xmlns:saml2p="%s" xmlns:saml2="%s" ID="_response" Version="2.0" IssueInstant="%s">
-          <saml2:Issuer>https://idp.test</saml2:Issuer>
-          <saml2:Assertion ID="_assertion" Version="2.0">
-            <saml2:Issuer>https://idp.test</saml2:Issuer>
-            <saml2:Subject><saml2:NameID>%s</saml2:NameID></saml2:Subject>
+        <saml2p:Response xmlns:saml2p="%1$s" xmlns:saml2="%2$s" ID="_response" Version="2.0" IssueInstant="%3$s" Destination="%7$s">
+          <saml2:Issuer>%5$s</saml2:Issuer>
+          <saml2p:Status><saml2p:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></saml2p:Status>
+          <saml2:Assertion ID="_assertion" Version="2.0" IssueInstant="%3$s">
+            <saml2:Issuer>%5$s</saml2:Issuer>
+            <saml2:Subject>
+              <saml2:NameID>%8$s</saml2:NameID>
+              <saml2:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer">
+                <saml2:SubjectConfirmationData NotOnOrAfter="%4$s" Recipient="%7$s"/>
+              </saml2:SubjectConfirmation>
+            </saml2:Subject>
+            <saml2:Conditions NotBefore="%3$s" NotOnOrAfter="%4$s">
+              <saml2:AudienceRestriction><saml2:Audience>%6$s</saml2:Audience></saml2:AudienceRestriction>
+            </saml2:Conditions>
+            <saml2:AuthnStatement AuthnInstant="%3$s">
+              <saml2:AuthnContext><saml2:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:unspecified</saml2:AuthnContextClassRef></saml2:AuthnContext>
+            </saml2:AuthnStatement>
           </saml2:Assertion>
         </saml2p:Response>
         """
-            .formatted(SAMLP, SAML, Instant.now(), SIGNED_USER));
+            .formatted(SAMLP, SAML, now, now.plus(5, ChronoUnit.MINUTES), IDP, SP, ACS, SIGNED_USER));
   }
 
   private static Document sign(Document doc) throws Exception {

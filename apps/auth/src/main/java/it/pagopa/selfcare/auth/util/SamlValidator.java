@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.IntStream;
@@ -27,6 +28,7 @@ import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.xml.security.algorithms.MessageDigestAlgorithm;
 import org.apache.xml.security.signature.SignedInfo;
 import org.apache.xml.security.signature.XMLSignature;
 import org.w3c.dom.Document;
@@ -41,18 +43,30 @@ public class SamlValidator {
 
   public static final String INTERNAL_ID = "internal_id";
 
-  private static final String SAML_ASSERTION_NS = "urn:oasis:names:tc:SAML:2.0:assertion";
-  private static final String SAML_PROTOCOL_NS = "urn:oasis:names:tc:SAML:2.0:protocol";
+  static final String SAML_ASSERTION_NS = "urn:oasis:names:tc:SAML:2.0:assertion";
+  static final String SAML_PROTOCOL_NS = "urn:oasis:names:tc:SAML:2.0:protocol";
   private static final String XML_DSIG_NS = "http://www.w3.org/2000/09/xmldsig#";
 
+  private static final Set<String> ALLOWED_SIGNATURE_METHODS =
+      Set.of(
+          XMLSignature.ALGO_ID_SIGNATURE_RSA_SHA256,
+          XMLSignature.ALGO_ID_SIGNATURE_RSA_SHA384,
+          XMLSignature.ALGO_ID_SIGNATURE_RSA_SHA512);
+  private static final Set<String> ALLOWED_DIGEST_METHODS =
+      Set.of(
+          MessageDigestAlgorithm.ALGO_ID_DIGEST_SHA256,
+          MessageDigestAlgorithm.ALGO_ID_DIGEST_SHA384,
+          MessageDigestAlgorithm.ALGO_ID_DIGEST_SHA512);
+
+  /** Checks certificate, signature and timestamp only, not the content of the assertion. */
   public boolean validateSamlResponse(String samlResponse, String idpCert, long interval)
       throws Exception {
     return createValidationPipeline(interval, fromBase64(idpCert)).apply(samlResponse);
   }
 
   public Uni<Map<String, String>> validateSamlResponseAsync(
-      String samlResponse, String idpCert, long interval) {
-    return createAsyncValidationPipeline(interval, fromBase64(idpCert))
+      String samlResponse, String idpCert, long interval, SamlExpectedValues expectedValues) {
+    return createAsyncValidationPipeline(interval, fromBase64(idpCert), expectedValues)
         .apply(samlResponse)
         .onItem()
         .invoke(result -> log.info("event=saml_validation_completed attributes={}", result.size()));
@@ -81,7 +95,7 @@ public class SamlValidator {
   }
 
   private Function<String, Uni<Map<String, String>>> createAsyncValidationPipeline(
-      long interval, String idpCertContent) {
+      long interval, String idpCertContent, SamlExpectedValues expectedValues) {
     return samlResponse ->
         Uni.createFrom()
             .item(samlResponse)
@@ -92,9 +106,13 @@ public class SamlValidator {
             .onItem()
             .transformToUni(this::parseXmlDocumentAsync)
             .onItem()
+            .invoke(this::validateStructure)
+            .onItem()
             .transformToUni(doc -> validateTimestampAsync(doc, interval))
             .onItem()
             .transformToUni(doc -> extractCertificateAsync(doc, idpCertContent))
+            .onItem()
+            .invoke(assertion -> validateAssertion(assertion, interval, expectedValues))
             .onItem()
             .transform(this::extractSamlInfo)
             .onItem()
@@ -200,7 +218,7 @@ public class SamlValidator {
     try {
       return Instant.parse(issueInstantString);
     } catch (Exception e) {
-      log.error("Failed to parse timestamp: {}", issueInstantString);
+      log.error("Failed to parse timestamp");
       throw new SamlSignatureException("Invalid timestamp format");
     }
   }
@@ -312,6 +330,27 @@ public class SamlValidator {
     return verifySignedAssertion(doc, publicKey) != null;
   }
 
+  /** Rejects wrapped or ambiguous documents before looking at any of their values. */
+  private void validateStructure(Document doc) {
+    try {
+      extractSignatureElement(doc, extractAssertion(doc));
+    } catch (SamlSignatureException e) {
+      log.warn("event=saml_signature_rejected reason=\"{}\"", e.getMessage());
+      throw e;
+    }
+  }
+
+  private void validateAssertion(
+      Element assertion, long interval, SamlExpectedValues expectedValues) {
+    try {
+      new SamlAssertionValidator(expectedValues, Duration.ofSeconds(interval), Instant.now())
+          .validate(assertion);
+    } catch (SamlSignatureException e) {
+      log.warn("event=saml_assertion_rejected reason=\"{}\"", e.getMessage());
+      throw e;
+    }
+  }
+
   /**
    * Verifies the signature and returns the assertion it covers. User data must be read only from
    * the returned element: anything else in the document is attacker-controlled (XML Signature
@@ -325,7 +364,15 @@ public class SamlValidator {
     return assertion;
   }
 
+  /** Counts the elements at any depth, so that nested ones are rejected too. */
   private Element extractAssertion(Document doc) {
+    if (doc.getElementsByTagNameNS(SAML_PROTOCOL_NS, "Response").getLength() > 1) {
+      throw new SamlSignatureException("Multiple responses found in the SAML document");
+    }
+    if (doc.getElementsByTagNameNS(SAML_ASSERTION_NS, "EncryptedAssertion").getLength() > 0) {
+      throw new SamlSignatureException("Encrypted assertions are not allowed");
+    }
+
     NodeList assertions = doc.getElementsByTagNameNS(SAML_ASSERTION_NS, "Assertion");
     if (assertions.getLength() == 0) {
       throw new SamlSignatureException("No <saml2:Assertion> element found in the document.");
@@ -365,7 +412,20 @@ public class SamlValidator {
     if (signature.getParentNode() != assertion) {
       throw new SamlSignatureException("Digital signature is not a direct child of the assertion");
     }
+    requireAllowedAlgorithm(signature, "SignatureMethod", ALLOWED_SIGNATURE_METHODS);
+    requireAllowedAlgorithm(signature, "DigestMethod", ALLOWED_DIGEST_METHODS);
     return signature;
+  }
+
+  private void requireAllowedAlgorithm(Element signature, String localName, Set<String> allowed) {
+    NodeList methods = signature.getElementsByTagNameNS(XML_DSIG_NS, localName);
+    boolean allAllowed =
+        IntStream.range(0, methods.getLength())
+            .mapToObj(i -> ((Element) methods.item(i)).getAttribute("Algorithm"))
+            .allMatch(allowed::contains);
+    if (!allAllowed) {
+      throw new SamlSignatureException("Unsupported " + localName + " algorithm");
+    }
   }
 
   private void validateXmlSignature(
@@ -414,8 +474,8 @@ public class SamlValidator {
 
   private String extractNameId(Element signedAssertion) {
     List<Element> nameIds =
-        children(signedAssertion, "Subject").stream()
-            .flatMap(subject -> children(subject, "NameID").stream())
+        children(signedAssertion, SAML_ASSERTION_NS, "Subject").stream()
+            .flatMap(subject -> children(subject, SAML_ASSERTION_NS, "NameID").stream())
             .toList();
     if (nameIds.size() != 1 || nameIds.get(0).getTextContent().isBlank()) {
       throw new SamlSignatureException("The signed assertion must contain exactly one NameID");
@@ -423,11 +483,11 @@ public class SamlValidator {
     return nameIds.get(0).getTextContent();
   }
 
-  private static List<Element> children(Element parent, String localName) {
+  static List<Element> children(Element parent, String namespace, String localName) {
     NodeList nodes = parent.getChildNodes();
     return IntStream.range(0, nodes.getLength())
         .mapToObj(nodes::item)
-        .filter(node -> isElement(node, SAML_ASSERTION_NS, localName))
+        .filter(node -> isElement(node, namespace, localName))
         .map(Element.class::cast)
         .toList();
   }
