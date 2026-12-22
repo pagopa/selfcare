@@ -108,6 +108,78 @@ Feature: Delegation
 
   @RemovePairOfMockInstitutionAfterScenario
   @RemoveCreatedDelegationAfterScenario
+  Scenario: Successfully create delegation with institution types allowed by the product delegation rules
+    Given User login with username "j.doe" and password "test"
+    And A pair of mock institutions with id "123","456" and taxcode "112233","445566" with subunitCode "","" with an onboarding on product "test-product2" and isTest "false", "false"
+    And The following request body:
+      """
+        {
+          "from": "123",
+          "to": "456",
+          "institutionFromName": "From Institution",
+          "institutionToName": "To Institution",
+          "productId": "test-product2",
+          "type": "EA",
+          "institutionFromRootName": "From Root Institution"
+        }
+      """
+    When I send a POST request to "/delegations"
+    Then The status code is 201
+    And The response body contains:
+      | institutionId   | 123           |
+      | brokerId        | 456           |
+      | type            | EA            |
+      | productId       | test-product2 |
+      | status          | ACTIVE        |
+      | institutionType | PT            |
+      | brokerType      | PT            |
+
+  @RemovePairOfMockInstitutionAfterScenario
+  Scenario: Institution type not allowed by the product delegation rules while creating delegation
+    Given User login with username "j.doe" and password "test"
+    And A pair of mock institutions with id "123","456" and taxcode "112233","445566" with subunitCode "","" with an onboarding on product "test-product2" and isTest "false", "false"
+    And The following request body:
+      """
+        {
+          "from": "123",
+          "to": "456",
+          "institutionFromName": "From Institution",
+          "institutionToName": "To Institution",
+          "productId": "test-product2",
+          "type": "AOO",
+          "institutionFromRootName": "From Root Institution"
+        }
+      """
+    When I send a POST request to "/delegations"
+    Then The status code is 400
+    And The response body contains:
+      | status | 400                                                                                                       |
+      | detail | Institution types [from: PT, to: PT] are not allowed for delegations of type AOO on product test-product2 |
+
+  @RemovePairOfMockInstitutionAfterScenario
+  Scenario: Product not found while creating delegation
+    Given User login with username "j.doe" and password "test"
+    And A pair of mock institutions with id "123","456" and taxcode "112233","445566" with subunitCode "","" with an onboarding on product "prod-io" and isTest "false", "false"
+    And The following request body:
+      """
+        {
+          "from": "123",
+          "to": "456",
+          "institutionFromName": "From Institution",
+          "institutionToName": "To Institution",
+          "productId": "prod-not-in-catalog",
+          "type": "AOO",
+          "institutionFromRootName": "From Root Institution"
+        }
+      """
+    When I send a POST request to "/delegations"
+    Then The status code is 400
+    And The response body contains:
+      | status | 400                                                             |
+      | detail | Cannot create delegation: product prod-not-in-catalog not found |
+
+  @RemovePairOfMockInstitutionAfterScenario
+  @RemoveCreatedDelegationAfterScenario
   Scenario: Reactivate a deleted delegation with updated institution names
     Given User login with username "j.doe" and password "test"
     And A pair of mock institutions with id "123","456" and taxcode "112233","445566" with subunitCode "","" with an onboarding on product "prod-pagopa" and isTest "true", "false"
