@@ -38,7 +38,14 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-          cache: maven
+
+      - name: Restore Maven cache (read-only)
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.m2/repository
+          key: maven-readonly-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            Linux-jdk17-temurin-maven
 
       - uses: s4u/maven-settings-action@60912582505985be4cc55d2b890eb32767f8de5f # pin@v2.8.0
         with:
