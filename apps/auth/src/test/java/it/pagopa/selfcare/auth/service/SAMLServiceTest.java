@@ -9,11 +9,13 @@ import static org.mockito.Mockito.when;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
+import io.quarkus.test.junit.TestProfile;
 import io.smallrye.mutiny.Uni;
 import it.pagopa.selfcare.auth.client.IamMsApi;
 import it.pagopa.selfcare.auth.context.AuthTenantContext;
 import it.pagopa.selfcare.auth.exception.SamlSignatureException;
 import it.pagopa.selfcare.auth.model.UserClaims;
+import it.pagopa.selfcare.auth.util.SamlExpectedValues;
 import it.pagopa.selfcare.auth.util.SamlValidator;
 import jakarta.inject.Inject;
 import java.lang.reflect.Method;
@@ -28,7 +30,11 @@ import org.openapi.quarkus.iam_json.model.SaveUserRequest;
 import org.w3c.dom.Document;
 
 @QuarkusTest
+@TestProfile(SAMLServiceTest.SAMLServiceTestProfile.class)
 public class SAMLServiceTest {
+  private static final SamlExpectedValues EXPECTED_VALUES =
+      new SamlExpectedValues("https://idp.test", "https://sp.test", "https://sp.test/saml/acs");
+
   @InjectMock SamlValidator samlValidator;
 
   @Inject SAMLService samlService;
@@ -187,7 +193,11 @@ public class SAMLServiceTest {
     @Override
     public Map<String, String> getConfigOverrides() {
       return Map.of(
-          "saml.idp.cert", FAKE_IDP_CERT, "saml.time.interval", String.valueOf(FAKE_TIME_INTERVAL));
+          "saml.idp.cert", FAKE_IDP_CERT,
+          "saml.time.interval", String.valueOf(FAKE_TIME_INTERVAL),
+          "saml.idp.entity-id", EXPECTED_VALUES.idpEntityId(),
+          "saml.sp.entity-id", EXPECTED_VALUES.spEntityId(),
+          "saml.sp.acs.url", EXPECTED_VALUES.acsUrl());
     }
   }
 
@@ -197,7 +207,7 @@ public class SAMLServiceTest {
 
     // Arrange: Configure the mock validator to return a successful Uni<Boolean>
     when(samlValidator.validateSamlResponseAsync(
-            FAKE_SAML_RESPONSE, FAKE_IDP_CERT, FAKE_TIME_INTERVAL))
+            FAKE_SAML_RESPONSE, FAKE_IDP_CERT, FAKE_TIME_INTERVAL, EXPECTED_VALUES))
         .thenReturn(Uni.createFrom().item(responseMap));
 
     UserClaims userClaims = new UserClaims();
@@ -221,7 +231,8 @@ public class SAMLServiceTest {
     assertNotNull(result, "Validation should be successful");
 
     verify(samlValidator)
-        .validateSamlResponseAsync(FAKE_SAML_RESPONSE, FAKE_IDP_CERT, FAKE_TIME_INTERVAL);
+        .validateSamlResponseAsync(
+            FAKE_SAML_RESPONSE, FAKE_IDP_CERT, FAKE_TIME_INTERVAL, EXPECTED_VALUES);
   }
 
   private static Map<String, String> generateReponseAttribute() {
@@ -234,7 +245,7 @@ public class SAMLServiceTest {
   public void testGenerateSessionToken_Failure() throws Exception {
     // Arrange: Configure the mock validator to return a failed Uni<Boolean>
     when(samlValidator.validateSamlResponseAsync(
-            FAKE_SAML_RESPONSE, FAKE_IDP_CERT, FAKE_TIME_INTERVAL))
+            FAKE_SAML_RESPONSE, FAKE_IDP_CERT, FAKE_TIME_INTERVAL, EXPECTED_VALUES))
         .thenThrow(new SamlSignatureException("error"));
 
     RuntimeException thrown =
@@ -242,7 +253,7 @@ public class SAMLServiceTest {
             SamlSignatureException.class,
             () -> {
               samlValidator.validateSamlResponseAsync(
-                  FAKE_SAML_RESPONSE, FAKE_IDP_CERT, FAKE_TIME_INTERVAL);
+                  FAKE_SAML_RESPONSE, FAKE_IDP_CERT, FAKE_TIME_INTERVAL, EXPECTED_VALUES);
             });
   }
 
@@ -252,7 +263,7 @@ public class SAMLServiceTest {
     RuntimeException mockException = new RuntimeException("Validation Error");
     try {
       when(samlValidator.validateSamlResponseAsync(
-              FAKE_SAML_RESPONSE, FAKE_IDP_CERT, FAKE_TIME_INTERVAL))
+              FAKE_SAML_RESPONSE, FAKE_IDP_CERT, FAKE_TIME_INTERVAL, EXPECTED_VALUES))
           .thenThrow(mockException);
     } catch (Exception e) {
       throw new RuntimeException(e);
@@ -273,7 +284,7 @@ public class SAMLServiceTest {
         RuntimeException.class,
         () -> {
           samlValidator.validateSamlResponseAsync(
-              FAKE_SAML_RESPONSE, FAKE_IDP_CERT, FAKE_TIME_INTERVAL);
+              FAKE_SAML_RESPONSE, FAKE_IDP_CERT, FAKE_TIME_INTERVAL, EXPECTED_VALUES);
         });
   }
 }
