@@ -4,30 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import it.pagopa.selfcare.auth.exception.SamlSignatureException;
-import java.io.StringWriter;
-import java.math.BigInteger;
-import java.nio.charset.StandardCharsets;
-import java.security.KeyPair;
-import java.security.KeyPairGenerator;
-import java.security.cert.X509Certificate;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.Base64;
-import java.util.Date;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
-import javax.xml.transform.OutputKeys;
-import javax.xml.transform.Transformer;
-import javax.xml.transform.TransformerFactory;
-import javax.xml.transform.dom.DOMSource;
-import javax.xml.transform.stream.StreamResult;
 import org.apache.xml.security.signature.XMLSignature;
-import org.apache.xml.security.transforms.Transforms;
-import org.bouncycastle.asn1.x500.X500Name;
-import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
-import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
-import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -46,42 +28,13 @@ class SamlValidatorSignatureWrappingTest {
   private static final String SIGNED_USER = "user@example.com";
   private static final String FORGED_USER = "admin@example.com";
   private static final long INTERVAL_SECONDS = 60;
-  private static final String IDP = "https://idp.test";
-  private static final String SP = "https://sp.test";
-  private static final String ACS = "https://sp.test/saml/acs";
-
-  private static KeyPair keyPair;
-  private static X509Certificate certificate;
-  private static String idpCert;
+  private static SamlTestIdp idp;
 
   private final SamlValidator samlValidator = new SamlValidator();
 
   @BeforeAll
   static void setUp() throws Exception {
-    org.apache.xml.security.Init.init();
-    KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
-    generator.initialize(2048);
-    keyPair = generator.generateKeyPair();
-
-    Instant now = Instant.now();
-    X500Name name = new X500Name("CN=idp.test");
-    certificate =
-        new JcaX509CertificateConverter()
-            .getCertificate(
-                new JcaX509v3CertificateBuilder(
-                        name,
-                        BigInteger.ONE,
-                        Date.from(now.minus(1, ChronoUnit.DAYS)),
-                        Date.from(now.plus(1, ChronoUnit.DAYS)),
-                        name,
-                        keyPair.getPublic())
-                    .build(
-                        new JcaContentSignerBuilder("SHA256WithRSA").build(keyPair.getPrivate())));
-    String pem =
-        "-----BEGIN CERTIFICATE-----"
-            + Base64.getEncoder().encodeToString(certificate.getEncoded())
-            + "-----END CERTIFICATE-----";
-    idpCert = Base64.getEncoder().encodeToString(pem.getBytes(StandardCharsets.UTF_8));
+    idp = SamlTestIdp.create();
   }
 
   @Test
@@ -323,15 +276,13 @@ class SamlValidatorSignatureWrappingTest {
   }
 
   private Map<String, String> validate(Document doc) throws Exception {
-    Transformer transformer = TransformerFactory.newInstance().newTransformer();
-    transformer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, "yes");
-    StringWriter xml = new StringWriter();
-    transformer.transform(new DOMSource(doc), new StreamResult(xml));
-    String samlResponse =
-        Base64.getEncoder().encodeToString(xml.toString().getBytes(StandardCharsets.UTF_8));
     return samlValidator
         .validateSamlResponseAsync(
-            samlResponse, idpCert, INTERVAL_SECONDS, new SamlExpectedValues(IDP, SP, ACS))
+            SamlTestIdp.encode(SamlTestIdp.serialize(doc)),
+            idp.certificate(),
+            INTERVAL_SECONDS,
+            new SamlExpectedValues(
+                SamlTestIdp.IDP_ENTITY_ID, SamlTestIdp.SP_ENTITY_ID, SamlTestIdp.ACS_URL))
         .await()
         .indefinitely();
   }
@@ -341,44 +292,11 @@ class SamlValidatorSignatureWrappingTest {
   }
 
   private Document unsignedResponse() throws Exception {
-    Instant now = Instant.now();
-    return samlValidator.parseXmlDocument(
-        """
-        <saml2p:Response xmlns:saml2p="%1$s" xmlns:saml2="%2$s" ID="_response" Version="2.0" IssueInstant="%3$s" Destination="%7$s">
-          <saml2:Issuer>%5$s</saml2:Issuer>
-          <saml2p:Status><saml2p:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></saml2p:Status>
-          <saml2:Assertion ID="_assertion" Version="2.0" IssueInstant="%3$s">
-            <saml2:Issuer>%5$s</saml2:Issuer>
-            <saml2:Subject>
-              <saml2:NameID>%8$s</saml2:NameID>
-              <saml2:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer">
-                <saml2:SubjectConfirmationData NotOnOrAfter="%4$s" Recipient="%7$s"/>
-              </saml2:SubjectConfirmation>
-            </saml2:Subject>
-            <saml2:Conditions NotBefore="%3$s" NotOnOrAfter="%4$s">
-              <saml2:AudienceRestriction><saml2:Audience>%6$s</saml2:Audience></saml2:AudienceRestriction>
-            </saml2:Conditions>
-            <saml2:AuthnStatement AuthnInstant="%3$s">
-              <saml2:AuthnContext><saml2:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:unspecified</saml2:AuthnContextClassRef></saml2:AuthnContext>
-            </saml2:AuthnStatement>
-          </saml2:Assertion>
-        </saml2p:Response>
-        """
-            .formatted(SAMLP, SAML, now, now.plus(5, ChronoUnit.MINUTES), IDP, SP, ACS, SIGNED_USER));
+    return idp.unsignedResponse(SIGNED_USER);
   }
 
   private static Document sign(Document doc) throws Exception {
-    Element assertion = assertion(doc);
-    assertion.setIdAttribute("ID", true);
-    XMLSignature signature = new XMLSignature(doc, null, XMLSignature.ALGO_ID_SIGNATURE_RSA_SHA256);
-    assertion.insertBefore(signature.getElement(), first(doc, SAML, "Subject"));
-    Transforms transforms = new Transforms(doc);
-    transforms.addTransform(Transforms.TRANSFORM_ENVELOPED_SIGNATURE);
-    transforms.addTransform(Transforms.TRANSFORM_C14N_EXCL_OMIT_COMMENTS);
-    signature.addDocument("#_assertion", transforms, "http://www.w3.org/2001/04/xmlenc#sha256");
-    signature.addKeyInfo(certificate);
-    signature.sign(keyPair.getPrivate());
-    return doc;
+    return idp.sign(doc);
   }
 
   private static Element forgedAssertion(Document doc, String id) {
