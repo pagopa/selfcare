@@ -35,7 +35,7 @@ Single Maven module, package `it.pagopa.selfcare.dashboard` (`apps/dashboard-bff
 | `aspect` | `@ApiFeatureFlag` (endpoints enabled by property, e.g. `feature.viewcontract.enabled`) |
 | `health` | `ProductBlobStorageReadinessIndicator`, `InstitutionLogoBlobStorageReadinessIndicator` |
 
-Main dependencies (`apps/dashboard-bff/pom.xml`): `selc-commons-base`, `selc-commons-web`, `selc-commons-connector-rest`, `selc-commons-tenant` 2.25.0; [selfcare-onboarding-sdk-common](../libs/selfcare-onboarding-sdk-common.md) and [selfcare-onboarding-sdk-product](../libs/selfcare-onboarding-sdk-product.md) 0.18.2; [selfcare-sdk-health-spring](../libs/selfcare-sdk-health-spring.md) 0.1.0; `azure-identity`, `azure-storage-blob`.
+Main dependencies (`apps/dashboard-bff/pom.xml`): `selc-commons-base`, `selc-commons-web`, `selc-commons-connector-rest`, `selc-commons-tenant` 2.25.0; [selfcare-onboarding-sdk-common](../libs/selfcare-onboarding-sdk-common.md) and [selfcare-onboarding-sdk-product](../libs/selfcare-onboarding-sdk-product.md) 0.18.6; [selfcare-sdk-health-spring](../libs/selfcare-sdk-health-spring.md) 0.1.0; `azure-identity`, `azure-storage-blob`.
 
 ```mermaid
 flowchart LR
