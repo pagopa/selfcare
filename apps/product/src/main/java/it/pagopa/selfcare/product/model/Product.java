@@ -57,6 +57,9 @@ public class Product {
   /** Groups of institution types that can onboard the same product for the same institution. */
   private List<List<InstitutionType>> compatibleInstitutionTypes;
 
+  /** Institution types allowed in the delegations of the product, per delegation type. */
+  private List<DelegationRule> delegationRules;
+
   private ProductMetadata metadata;
 
   private SigningConfiguration signingConfiguration;
