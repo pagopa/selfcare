@@ -484,4 +484,29 @@ public class ProductTest {
       return null;
     }
   }
+
+  @Test
+  @DisplayName("delegationRules are read from products.json and an empty side puts no constraint")
+  public void delegationRules_areReadAndApplied() throws IOException {
+    String json = "{\"id\":\"prod-test\",\"delegationRules\":["
+        + "{\"delegationType\":\"PT\",\"fromInstitutionTypes\":[\"PA\",\"GSP\"],\"toInstitutionTypes\":[\"PT\"]},"
+        + "{\"delegationType\":\" MEMBERSHIP \",\"fromInstitutionTypes\":[\"PSP\"],\"toInstitutionTypes\":[]}]}";
+
+    Product product = new ObjectMapper().readValue(json, Product.class);
+
+    DelegationRule pt = product.findDelegationRule("pt").orElseThrow();
+    assertTrue(pt.allowsFrom(InstitutionType.GSP));
+    assertFalse(pt.allowsFrom(InstitutionType.PSP));
+    assertTrue(pt.allowsTo(InstitutionType.PT));
+    assertFalse(pt.allowsTo(InstitutionType.PA));
+
+    DelegationRule membership = product.findDelegationRule("membership ").orElseThrow();
+    assertTrue(membership.allowsTo(InstitutionType.TSP));
+    assertTrue(new DelegationRule("RECIPIENT", null, null).allowsFrom(InstitutionType.PA));
+
+    assertTrue(product.findDelegationRule("AOO").isEmpty());
+    assertTrue(product.findDelegationRule("NOT_A_TYPE").isEmpty());
+    assertTrue(product.findDelegationRule(null).isEmpty());
+    assertTrue(new Product().findDelegationRule("PT").isEmpty());
+  }
 }
