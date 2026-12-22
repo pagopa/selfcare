@@ -2,11 +2,12 @@ package it.pagopa.selfcare.registry.proxy.runner.service;
 
 import com.opencsv.bean.CsvToBean;
 import com.opencsv.bean.CsvToBeanBuilder;
-import it.pagopa.selfcare.registry.proxy.runner.client.IvassRestClient;
+import it.pagopa.selfcare.registry.proxy.runner.client.IvassHttpClient;
 import it.pagopa.selfcare.registry.proxy.runner.model.IvassInsuranceCompany;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -14,13 +15,12 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
-import org.eclipse.microprofile.rest.client.inject.RestClient;
 
 @Slf4j
 @ApplicationScoped
 public class IvassDataService {
 
-  @Inject @RestClient IvassRestClient ivassRestClient;
+  @Inject IvassHttpClient ivassHttpClient;
 
   @Inject AzureBlobStorageService storageService;
 
@@ -37,7 +37,7 @@ public class IvassDataService {
   public List<IvassInsuranceCompany> fetch() {
     log.info("Fetching IVASS insurance companies...");
     try {
-      byte[] zip = ivassRestClient.retrieveDataSource();
+      byte[] zip = ivassHttpClient.retrieveDataSource();
       byte[] csv = extractFirstEntryFromZip(zip);
       csv = removeUtf8Bom(csv);
       storageService.saveDaily(csv, "opendata/ivass");
@@ -48,6 +48,10 @@ public class IvassDataService {
           companies.size(),
           filtered.size());
       return filtered;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      log.error("Interrupted while fetching IVASS insurance companies", e);
+      return Collections.emptyList();
     } catch (Exception e) {
       log.error("Error fetching IVASS insurance companies", e);
       return Collections.emptyList();
@@ -55,7 +59,9 @@ public class IvassDataService {
   }
 
   private List<IvassInsuranceCompany> parseCsv(byte[] csv) {
-    try (Reader reader = new BufferedReader(new InputStreamReader(new ByteArrayInputStream(csv)))) {
+    try (Reader reader =
+        new BufferedReader(
+            new InputStreamReader(new ByteArrayInputStream(csv), StandardCharsets.UTF_8))) {
       CsvToBean<IvassInsuranceCompany> csvToBean =
           new CsvToBeanBuilder<IvassInsuranceCompany>(reader)
               .withType(IvassInsuranceCompany.class)

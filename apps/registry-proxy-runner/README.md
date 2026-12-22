@@ -1,13 +1,17 @@
 # Registry Proxy Runner
 
 Quarkus microservice that runs as a scheduled job (4 times a day, every 6 hours) to feed Azure AI
-Search indexes with IPA institution data from IndicePA open data.
+Search indexes with IPA (institutions, AOO, UO, categories), ANAC stations and IVASS insurance
+companies data.
 
 ## What it does
 
 1. Fetches IPA institution CSV data from `indicepa.gov.it`
 2. Compares each institution's `updateDate` with the value stored in the AI Search index
 3. Indexes only new or updated institutions in batches of 1000
+4. Reads the ANAC stations CSV from Blob Storage and downloads the IVASS ZIP; having no update date,
+   their documents are always re-indexed
+5. Deletes from each index the documents no longer present in the source
 
 ## Build & Run
 
@@ -31,4 +35,9 @@ java -jar apps/registry-proxy-runner/target/quarkus-app/quarkus-run.jar
 | `quarkus.rest-client.azure-ai-search.url` | `AZURE_SEARCH_BASE_URL`              | -                                                 |
 | `azure-ai-search.api-key`                 | `AZURE_SEARCH_API_KEY`               | -                                                 |
 | `azure-ai-search.index-name`              | `AZURE_SEARCH_IPA_INSTITUTION_INDEX` | `ipa-institution-index-ar`                        |
+| `anac.blob.container-name`                | `ANAC_BLOB_CONTAINER_REF`            | `$web`                                            |
+| `anac.blob.file-name`                     | `BLOB_ANAC_FILENAME`                 | `anac-data.csv`                                   |
+| `ivass.url` (host)                        | `IVASS_BASE_URL`                     | `https://infostat-ivass.bancaditalia.it`          |
+| `azure-ai-search.station.index-name`      | `AZURE_SEARCH_STATION_INDEX`         | `station-index-ar`                                |
+| `azure-ai-search.insurance-company.index-name` | `AZURE_SEARCH_INSURANCE_COMPANY_INDEX` | `insurance-company-index-ar`               |
 | `azure-ai-search.api-version`             | `AZURE_SEARCH_API_VERSION`           | `2023-11-01`                                      |

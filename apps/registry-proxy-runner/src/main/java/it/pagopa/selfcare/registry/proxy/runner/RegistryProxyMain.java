@@ -51,10 +51,13 @@ public class RegistryProxyMain implements QuarkusApplication {
                 "Onboarding expiration status update",
                 () -> onboardingStatusUpdateService.updateExpiredOnboardings()
         );
-    // success &= runTask("ANAC stations", () ->
-    // stationIndexWriterService.index(anacDataService.fetch()));
-    // success &= runTask("IVASS insurance companies", () ->
-    // insuranceCompanyIndexWriterService.index(ivassDataService.fetch()));
+    success &=
+        runTask(
+            "ANAC stations", () -> stationIndexWriterService.index(anacDataService.fetch()));
+    success &=
+        runTask(
+            "IVASS insurance companies",
+            () -> insuranceCompanyIndexWriterService.index(ivassDataService.fetch()));
 
     if (success) {
       log.info("All index updates completed successfully");

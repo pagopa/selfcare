@@ -1,6 +1,6 @@
 # registry-proxy-runner
 
-> Quarkus command-mode batch job that downloads IPA open data, rewrites the Azure AI Search indexes used by [registry-proxy](registry-proxy.md), archives daily CSV snapshots and expires stale pending onboardings.
+> Quarkus command-mode batch job that downloads IPA, ANAC and IVASS open data, rewrites the Azure AI Search indexes used by [registry-proxy](registry-proxy.md), archives daily CSV snapshots and expires stale pending onboardings.
 
 | | |
 |---|---|
@@ -13,9 +13,10 @@
 ## Responsibilities
 
 - Fetch IPA institutions, AOO, categories, UO and UO with SFE from the IndicePA open data dump and upload them to the matching AI Search indexes.
-- Save a daily CSV snapshot of each source to Blob Storage (`opendata/<prefix>/<yyyy-MM-dd>.csv`, prefixes `ipa-institution`, `ipa-aoo`, `ipa-category`, `ipa-uo`, `ipa-uo-sfe`); snapshot failures are logged and do not stop indexing.
+- Save a daily CSV snapshot of each source to Blob Storage (`opendata/<prefix>/<yyyy-MM-dd>.csv`, prefixes `ipa-institution`, `ipa-aoo`, `ipa-category`, `ipa-uo`, `ipa-uo-sfe`, `anac`, `ivass`); snapshot failures are logged and do not stop indexing.
 - Mark expired onboardings in the onboarding index: `OnboardingStatusUpdateService` queries documents with `status eq 'PENDING'` and an `expiringDate` in the past and merges `status=EXPIRED`.
-- ANAC stations and IVASS insurance companies are implemented (`AnacDataService`, `IvassDataService`, `StationIndexWriterService`, `InsuranceCompanyIndexWriterService`) but their tasks are commented out in `RegistryProxyMain`.
+- Index ANAC stations (rows without an IPA code) and IVASS insurance companies (rows with a PEC, filtered by registry and work type). These sources have no update date, so every run re-uploads all documents and deletes the ones no longer in the source.
+- Leave an index untouched when its source is unavailable or contains no valid id.
 
 ## Architecture
 
@@ -24,7 +25,7 @@ Package root: `apps/registry-proxy-runner/src/main/java/it/pagopa/selfcare/regis
 | Package | Key classes |
 |---|---|
 | (root) | `RegistryProxyMain`: runs the tasks sequentially, logs each failure and always exits with `0` |
-| `client` | `IpaInstitutionOpenDataRestClient`, `IpaAOOOpenDataRestClient`, `IpaCategoriesOpenDataRestClient`, `IpaUOOpenDataRestClient`, `IpaUOSfeOpenDataRestClient`, `AnacRestClient`, `IvassRestClient`, `AzureSearchRestClient` (+ `AzureSearchHeadersFactory` for the API key) |
+| `client` | `IpaInstitutionOpenDataRestClient`, `IpaAOOOpenDataRestClient`, `IpaCategoriesOpenDataRestClient`, `IpaUOOpenDataRestClient`, `IpaUOSfeOpenDataRestClient`, `IvassHttpClient` (JDK client: the IVASS host needs cookies kept across redirects), `AzureSearchRestClient` (+ `AzureSearchHeadersFactory` for the API key) |
 | `service` | `AbstractIpaOpenDataService` and IPA implementations, `AbstractIndexWriterService` and index writers, `AzureBlobStorageService`, `OnboardingStatusUpdateService` |
 | `model` | Source rows (`IpaInstitution`, `IpaAoo`, `IpaUo`, `IpaCategory`, `AnacStation`, `IvassInsuranceCompany`), index documents (`*Index`), `OnboardingSearchDocument`, search request/response |
 | `scheduler` | `*RegistryProxyScheduler` classes; inactive because `quarkus.scheduler.enabled=false` (scheduling is done by the Container App Job) |
@@ -32,12 +33,14 @@ Package root: `apps/registry-proxy-runner/src/main/java/it/pagopa/selfcare/regis
 ```mermaid
 flowchart LR
   JOB[registry-proxy-runner job] -->|CSV download| IPA[IndicePA open data]
+  JOB -->|ZIP download| IVASS[IVASS open data]
+  BLOBWEB[Blob Storage $web/anac-data.csv] -->|CSV read| JOB
   JOB -->|index upload / merge| SRCH[Azure AI Search]
   JOB -->|daily snapshot| BLOB[Blob Storage opendata/]
   RP[registry-proxy] -->|search| SRCH
 ```
 
-Task order in `RegistryProxyMain.run`: IPA institutions → IPA AOO → IPA categories → IPA UO (incl. SFE) → onboarding expiration update.
+Task order in `RegistryProxyMain.run`: IPA institutions → IPA AOO → IPA categories → IPA UO (incl. SFE) → onboarding expiration update → ANAC stations → IVASS insurance companies.
 
 ## API
 
@@ -45,14 +48,15 @@ None. The job exposes no HTTP endpoints and has no OpenAPI spec.
 
 ## Data and messaging
 
-- Azure AI Search indexes (`azure-ai-search.*.index-name`): `ipa-institution-index-ar`, `ipa-aoo-index-ar`, `ipa-uo-index-ar`, `ipa-category-index-ar`, `onboarding-index-ar`, `station-index-ar`, `insurance-company-index-ar` (defaults; overridable by env var). API version default `2023-11-01`.
+- Azure AI Search indexes (`azure-ai-search.*.index-name`): `ipa-institution-index-ar`, `ipa-aoo-index-ar`, `ipa-uo-index-ar`, `ipa-category-index-ar`, `onboarding-index-ar`, `station-index-ar`, `insurance-company-index-ar` (defaults; overridable by env var). API version default `2023-11-01`. The indexes are created by the `ai_search_*` Terraform modules in the `registry-proxy` stacks (`ai_search_registries` for ANAC and IVASS), which must be applied before releasing a runner that uses a new index.
 - Azure Blob Storage container `selc-opendata` (default of `BLOB_CONTAINER_REF`). `AzureBlobStorageService` uses the connection string when set (local), otherwise the account name with a managed identity (`AZURE_CLIENT_ID`).
 - No database and no messaging.
 
 ## Integrations
 
 - IndicePA open data (`IPA_OPEN_DATA_URL` + per-dataset endpoints).
-- ANAC and IVASS open data (clients configured, tasks disabled).
+- ANAC: `anac-data.csv` in the `$web` container of the checkout storage account, uploaded by `infra/core/_modules/resources` and also read by registry-proxy.
+- IVASS: ZIP export from `IVASS_BASE_URL` + `IVASS_DATA_PATH`.
 - Azure AI Search service `selc-<env>-<location>-ar-srch` (set in Terraform as `AZURE_SEARCH_BASE_URL`).
 - Consumers of the produced indexes: [registry-proxy](registry-proxy.md) (search endpoints) and other services reading the onboarding index.
 
@@ -63,7 +67,7 @@ Source: `apps/registry-proxy-runner/src/main/resources/application.properties`.
 | Group | Env vars (names only) |
 |---|---|
 | IPA open data | `IPA_OPEN_DATA_URL`, `IPA_OPEN_DATA_INSTITUTION_ENDPOINT`, `IPA_OPEN_DATA_CATEGORY_ENDPOINT`, `IPA_OPEN_DATA_AOO_ENDPOINT`, `IPA_OPEN_DATA_UO_ENDPOINT`, `IPA_OPEN_DATA_UO_SFE_ENDPOINT`, `IPA_OPEN_DATA_CONNECT_TIMEOUT`, `IPA_OPEN_DATA_READ_TIMEOUT` |
-| ANAC / IVASS | `ANAC_BASE_URL`, `ANAC_DATA_PATH`, `ANAC_*_TIMEOUT`, `IVASS_BASE_URL`, `IVASS_DATA_PATH`, `IVASS_*_TIMEOUT`, `IVASS_REGISTRY_TYPES`, `IVASS_WORK_TYPES` |
+| ANAC / IVASS | `ANAC_BLOB_CONTAINER_REF`, `BLOB_ANAC_FILENAME`, `IVASS_BASE_URL`, `IVASS_DATA_PATH`, `IVASS_*_TIMEOUT`, `IVASS_REGISTRY_TYPES`, `IVASS_WORK_TYPES` |
 | AI Search | `AZURE_SEARCH_BASE_URL`, `AZURE_SEARCH_API_KEY`, `AZURE_SEARCH_API_VERSION`, `AZURE_SEARCH_CONNECT_TIMEOUT`, `AZURE_SEARCH_READ_TIMEOUT`, `AZURE_SEARCH_IPA_INSTITUTION_INDEX`, `AZURE_SEARCH_IPA_AOO_INDEX`, `AZURE_SEARCH_IPA_UO_INDEX`, `AZURE_SEARCH_IPA_CATEGORY_INDEX`, `AZURE_SEARCH_ONBOARDING_INDEX`, `AZURE_SEARCH_STATION_INDEX`, `AZURE_SEARCH_INSURANCE_COMPANY_INDEX` |
 | Blob Storage | `BLOB_STORAGE_CONN_STRING`, `AZURE_STORAGE_ACCOUNT_NAME`, `BLOB_CONTAINER_REF`, `AZURE_CLIENT_ID` |
 | Runtime (Terraform) | `JAVA_TOOL_OPTIONS`, `APPLICATIONINSIGHTS_ROLE_NAME`; Key Vault secrets `AZURE_SEARCH_API_KEY`, `APPINSIGHTS_CONNECTION_STRING` |
@@ -83,7 +87,7 @@ mvn --projects :test-coverage --also-make verify -Pregistry-proxy-runner,report 
 ```
 
 - The Dockerfile builds with `--projects :registry-proxy-runner --also-make`.
-- Tests (`src/test/java`): `service` (`OnboardingStatusUpdateServiceTest`, `InstitutionIndexWriterServiceTest`, `CategoryIndexWriterServiceTest`, `IpaOpenDataServiceTest`, `AnacDataServiceTest`, `IvassDataServiceTest`), `scheduler` tests, `client/AzureSearchHeadersFactoryTest`, `model/ModelTest`. No Cucumber suite.
+- Tests (`src/test/java`): `service` (`OnboardingStatusUpdateServiceTest`, `InstitutionIndexWriterServiceTest`, `CategoryIndexWriterServiceTest`, `IpaOpenDataServiceTest`, `AnacDataServiceTest`, `IvassDataServiceTest`, `RegistryIndexWriterServiceTest`), `scheduler` tests, `client` (`AzureSearchHeadersFactoryTest`, `IvassHttpClientTest`), `model/ModelTest`. No Cucumber suite.
 
 ## Deployment
 

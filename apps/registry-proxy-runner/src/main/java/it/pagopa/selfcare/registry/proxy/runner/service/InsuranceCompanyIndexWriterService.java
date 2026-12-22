@@ -41,6 +41,12 @@ public class InsuranceCompanyIndexWriterService extends AbstractIndexWriterServi
         return null;
     }
 
+    /** The index has no updateDate field: selecting it would make the search request fail. */
+    @Override
+    protected String getSelectFields() {
+        return "id";
+    }
+
     @Override
     protected Function<IvassInsuranceCompany, IvassInsuranceCompanyIndex> toDocument() {
         return IvassInsuranceCompanyIndex::fromInsuranceCompany;

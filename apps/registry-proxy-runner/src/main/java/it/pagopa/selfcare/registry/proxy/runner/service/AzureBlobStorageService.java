@@ -3,6 +3,7 @@ package it.pagopa.selfcare.registry.proxy.runner.service;
 import com.azure.core.util.BinaryData;
 import com.azure.identity.ManagedIdentityCredentialBuilder;
 import com.azure.storage.blob.BlobContainerClient;
+import com.azure.storage.blob.BlobServiceClient;
 import com.azure.storage.blob.BlobServiceClientBuilder;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.time.LocalDate;
@@ -12,7 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
- * Uploads daily open-data CSV snapshots to Azure Blob Storage.
+ * Uploads daily open-data CSV snapshots to Azure Blob Storage and reads source files from it.
  *
  * <p>Blob name pattern: {@code <blobPrefix>/<yyyy-MM-dd>.csv}
  *
@@ -31,6 +32,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 @ApplicationScoped
 public class AzureBlobStorageService {
 
+  private final BlobServiceClient serviceClient;
   private final BlobContainerClient containerClient;
   private final boolean enabled;
 
@@ -48,6 +50,7 @@ public class AzureBlobStorageService {
     String clientId = managedIdentityClientId.orElse("").trim();
 
     if (contName.isBlank()) {
+      this.serviceClient = null;
       this.containerClient = null;
       this.enabled = false;
       log.warn(
@@ -72,6 +75,7 @@ public class AzureBlobStorageService {
       log.info("Azure Blob Storage: using Managed Identity (account: {})", acctName);
       builder.endpoint(endpoint).credential(credentialBuilder.build());
     } else {
+      this.serviceClient = null;
       this.containerClient = null;
       this.enabled = false;
       log.warn(
@@ -80,8 +84,22 @@ public class AzureBlobStorageService {
       return;
     }
 
-    this.containerClient = builder.buildClient().getBlobContainerClient(contName);
+    this.serviceClient = builder.buildClient();
+    this.containerClient = serviceClient.getBlobContainerClient(contName);
     this.enabled = true;
+  }
+
+  /** Downloads a blob, propagating any failure to the caller. */
+  public byte[] download(String container, String blobName) {
+    if (!enabled) {
+      throw new IllegalStateException(
+          "Azure Blob Storage not configured, cannot read blob: " + blobName);
+    }
+    return serviceClient
+        .getBlobContainerClient(container)
+        .getBlobClient(blobName)
+        .downloadContent()
+        .toBytes();
   }
 
   /**

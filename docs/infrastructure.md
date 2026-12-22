@@ -57,7 +57,7 @@ and `infra/resources/_modules/local-env/locals.tf`.
 | `functions` | Function App (`onboarding-functions`) with subnet, NAT association, private endpoint, Key Vault access |
 | `cosmosdb_database`, `cosmosdb_collection` | Mongo databases and collections (with indexes) on the shared Cosmos DB account |
 | `azure_storage_queue`, `azure_service_bus`, `dapr` | Messaging helpers (e.g. `webhook` uses `storage_queue`) |
-| `ai_search*` | Azure AI Search indexes (IPA, geotax, onboarding) |
+| `ai_search*` | Azure AI Search indexes (IPA, geotax, onboarding, ANAC/IVASS registries) |
 | `log_availability_runner`, `namirial_sws`, `application_insights_synthetic_monitoring` | App-specific / monitoring modules |
 
 Typical app stack (`infra/resources/auth/dev-ar/auth.tf`): `module "local"` (local-env) -> `apim_api` (if exposed)
