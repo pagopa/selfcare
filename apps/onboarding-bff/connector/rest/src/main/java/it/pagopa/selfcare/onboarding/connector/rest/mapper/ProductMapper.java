@@ -67,7 +67,9 @@ public interface ProductMapper {
         Map<String, ContractTemplate> user = new HashMap<>();
         Map<String, ContractTemplate> userAggregator = new HashMap<>();
         for (ContractTemplateConfig config : configs == null ? List.<ContractTemplateConfig>of() : configs) {
-            if (config == null || Boolean.FALSE.equals(config.getEnabled())) {
+            // Attachments are looked up by name for existing onboardings, so like onboarding-ms and
+            // onboarding-functions they ignore "enabled" (false when the flag was never persisted).
+            if (config == null || (Boolean.FALSE.equals(config.getEnabled()) && !isAttachment(config))) {
                 continue;
             }
             String onboardingType = config.getOnboardingType() == null ? "INSTITUTION" : config.getOnboardingType().getValue();
@@ -102,6 +104,10 @@ public interface ProductMapper {
         product.setInstitutionAggregatorContractMappings(institutionAggregator);
         product.setUserContractMappings(user);
         product.setUserAggregatorContractMappings(userAggregator);
+    }
+
+    private static boolean isAttachment(ContractTemplateConfig config) {
+        return config.getContractType() != null && !config.getContractType().getValue().equals("CONTRACT");
     }
 
     private static List<AttachmentTemplate> append(List<AttachmentTemplate> attachments, AttachmentTemplate attachment) {
