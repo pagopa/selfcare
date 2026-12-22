@@ -1,12 +1,14 @@
 package it.pagopa.selfcare.mscore.core;
 
 import it.pagopa.selfcare.mscore.api.DelegationConnector;
+import it.pagopa.selfcare.mscore.api.ProductConnector;
 import it.pagopa.selfcare.mscore.constant.CustomError;
 import it.pagopa.selfcare.mscore.constant.DelegationState;
 import it.pagopa.selfcare.mscore.constant.DelegationType;
 import it.pagopa.selfcare.mscore.constant.Order;
 import it.pagopa.selfcare.mscore.core.mapper.InstitutionMapper;
 import it.pagopa.selfcare.mscore.core.mapper.InstitutionMapperImpl;
+import it.pagopa.selfcare.mscore.exception.InvalidRequestException;
 import it.pagopa.selfcare.mscore.exception.MsCoreException;
 import it.pagopa.selfcare.mscore.exception.ResourceConflictException;
 import it.pagopa.selfcare.mscore.exception.ResourceNotFoundException;
@@ -14,11 +16,17 @@ import it.pagopa.selfcare.mscore.model.delegation.*;
 import it.pagopa.selfcare.mscore.model.institution.Institution;
 import it.pagopa.selfcare.mscore.model.institution.Onboarding;
 import it.pagopa.selfcare.onboarding.common.InstitutionType;
+import it.pagopa.selfcare.product.entity.DelegationRule;
+import it.pagopa.selfcare.product.entity.Product;
+import it.pagopa.selfcare.product.exception.ProductNotFoundException;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -26,8 +34,11 @@ import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import static it.pagopa.selfcare.mscore.constant.GenericError.*;
 import static it.pagopa.selfcare.onboarding.common.ProductId.PROD_IO;
@@ -51,6 +62,36 @@ class DelegationServiceImplTest {
 
     @Spy
     private InstitutionMapper delegationMapper = new InstitutionMapperImpl();
+
+    @Mock
+    private ProductConnector productConnector;
+
+    @BeforeEach
+    void setUp() {
+        lenient().when(productConnector.getProductById(any())).thenReturn(new Product());
+    }
+
+    private static Institution institutionOnboardedAs(String id, String productId, InstitutionType institutionType) {
+        Institution institution = new Institution();
+        institution.setId(id);
+        institution.setTaxCode("taxCode-" + id);
+        if (Objects.nonNull(institutionType)) {
+            Onboarding onboarding = new Onboarding();
+            onboarding.setProductId(productId);
+            onboarding.setInstitutionType(institutionType);
+            institution.setOnboarding(List.of(onboarding));
+        }
+        return institution;
+    }
+
+    private static Product productWithDelegationRule(String delegationType, List<InstitutionType> fromInstitutionTypes,
+                                                     List<InstitutionType> toInstitutionTypes) {
+        // Mutable lists, as Jackson builds them from products.json: immutable ones reject contains(null)
+        Product product = new Product();
+        product.setDelegationRules(List.of(new DelegationRule(delegationType,
+                new ArrayList<>(fromInstitutionTypes), new ArrayList<>(toInstitutionTypes))));
+        return product;
+    }
 
     private Delegation createDelegationTaxCode() {
         Delegation dummyDelegationTaxCode = new Delegation();
@@ -273,6 +314,137 @@ class DelegationServiceImplTest {
         verify(delegationConnector, never()).findAndActivate(any());
         verify(institutionService, never()).updateInstitutionDelegation(any(), anyBoolean());
         verifyNoInteractions(mailNotificationService);
+    }
+
+    /**
+     * Method under test: {@link DelegationServiceImpl#createDelegation(Delegation)}
+     */
+    @Test
+    void testCreateDelegationWithInstitutionTypesAllowedByRule() {
+        Delegation delegation = createDelegationProdPagoPa();
+        delegation.setType(DelegationType.MEMBERSHIP);
+        when(productConnector.getProductById(delegation.getProductId())).thenReturn(
+                productWithDelegationRule("membership", List.of(InstitutionType.PSP), List.of(InstitutionType.PSP)));
+        when(institutionService.retrieveInstitutionById(delegation.getFrom()))
+                .thenReturn(institutionOnboardedAs("from", delegation.getProductId(), InstitutionType.PSP));
+        when(institutionService.retrieveInstitutionById(delegation.getTo()))
+                .thenReturn(institutionOnboardedAs("to", delegation.getProductId(), InstitutionType.PSP));
+        when(delegationConnector.save(delegation)).thenAnswer(arg -> arg.getArguments()[0]);
+
+        Delegation response = delegationServiceImpl.createDelegation(delegation);
+
+        assertEquals(DelegationState.ACTIVE, response.getStatus());
+        verify(delegationConnector).save(delegation);
+    }
+
+    /**
+     * Method under test: {@link DelegationServiceImpl#createDelegation(Delegation)}
+     */
+    @Test
+    void testCreateDelegationWithoutRuleForItsType() {
+        Delegation delegation = createDelegationProdIo();
+        when(productConnector.getProductById(delegation.getProductId())).thenReturn(
+                productWithDelegationRule("RECIPIENT", List.of(InstitutionType.PSP), List.of(InstitutionType.PSP)));
+        when(institutionService.retrieveInstitutionById(delegation.getFrom()))
+                .thenReturn(institutionOnboardedAs("from", delegation.getProductId(), InstitutionType.PA));
+        when(institutionService.retrieveInstitutionById(delegation.getTo()))
+                .thenReturn(institutionOnboardedAs("to", delegation.getProductId(), InstitutionType.PT));
+        when(delegationConnector.save(delegation)).thenAnswer(arg -> arg.getArguments()[0]);
+
+        Delegation response = delegationServiceImpl.createDelegation(delegation);
+
+        assertEquals(DelegationState.ACTIVE, response.getStatus());
+        verify(delegationConnector).save(delegation);
+    }
+
+    /**
+     * Method under test: {@link DelegationServiceImpl#createDelegation(Delegation)}
+     */
+    @Test
+    void testCreateDelegationWithEmptyListInRule() {
+        Delegation delegation = createDelegationProdPagoPa();
+        delegation.setType(DelegationType.MEMBERSHIP);
+        when(productConnector.getProductById(delegation.getProductId())).thenReturn(
+                productWithDelegationRule("MEMBERSHIP", List.of(), List.of(InstitutionType.PSP)));
+        when(institutionService.retrieveInstitutionById(delegation.getFrom()))
+                .thenReturn(institutionOnboardedAs("from", delegation.getProductId(), null));
+        when(institutionService.retrieveInstitutionById(delegation.getTo()))
+                .thenReturn(institutionOnboardedAs("to", delegation.getProductId(), InstitutionType.PSP));
+        when(delegationConnector.save(delegation)).thenAnswer(arg -> arg.getArguments()[0]);
+
+        Delegation response = delegationServiceImpl.createDelegation(delegation);
+
+        assertEquals(DelegationState.ACTIVE, response.getStatus());
+        verify(delegationConnector).save(delegation);
+    }
+
+    private static Stream<Arguments> institutionTypesNotAllowedByRule() {
+        return Stream.of(
+                Arguments.of(InstitutionType.PA, InstitutionType.PSP),
+                Arguments.of(InstitutionType.PSP, InstitutionType.PA),
+                Arguments.of(null, InstitutionType.PSP),
+                Arguments.of(InstitutionType.PSP, null));
+    }
+
+    /**
+     * Method under test: {@link DelegationServiceImpl#createDelegation(Delegation)}
+     */
+    @ParameterizedTest
+    @MethodSource("institutionTypesNotAllowedByRule")
+    void testCreateDelegationWithInstitutionTypeNotAllowedByRule(InstitutionType fromType, InstitutionType toType) {
+        Delegation delegation = createDelegationProdPagoPa();
+        delegation.setType(DelegationType.MEMBERSHIP);
+        when(productConnector.getProductById(delegation.getProductId())).thenReturn(
+                productWithDelegationRule("MEMBERSHIP", List.of(InstitutionType.PSP), List.of(InstitutionType.PSP)));
+        when(institutionService.retrieveInstitutionById(delegation.getFrom()))
+                .thenReturn(institutionOnboardedAs("from", delegation.getProductId(), fromType));
+        when(institutionService.retrieveInstitutionById(delegation.getTo()))
+                .thenReturn(institutionOnboardedAs("to", delegation.getProductId(), toType));
+
+        InvalidRequestException exception = assertThrows(InvalidRequestException.class,
+                () -> delegationServiceImpl.createDelegation(delegation));
+
+        assertEquals(CustomError.CREATE_DELEGATION_INSTITUTION_TYPE_NOT_ALLOWED.getCode(), exception.getCode());
+        verifyNoInteractions(delegationConnector, mailNotificationService);
+        verify(institutionService, never()).updateInstitutionDelegation(any(), anyBoolean());
+    }
+
+    /**
+     * Method under test: {@link DelegationServiceImpl#createDelegation(Delegation)}
+     */
+    @Test
+    void testCreateDelegationWithProductNotFound() {
+        Delegation delegation = createDelegationProdIo();
+        when(productConnector.getProductById(delegation.getProductId()))
+                .thenThrow(new ProductNotFoundException("Product not found with id: prod-io"));
+        when(institutionService.retrieveInstitutionById(any())).thenReturn(new Institution());
+
+        InvalidRequestException exception = assertThrows(InvalidRequestException.class,
+                () -> delegationServiceImpl.createDelegation(delegation));
+
+        assertEquals(CustomError.CREATE_DELEGATION_PRODUCT_NOT_FOUND.getCode(), exception.getCode());
+        verifyNoInteractions(delegationConnector, mailNotificationService);
+    }
+
+    /**
+     * Method under test: {@link DelegationServiceImpl#createDelegationFromInstitutionsTaxCode(Delegation)}
+     */
+    @Test
+    void testCreateDelegationFromTaxCodeWithInstitutionTypeNotAllowedByRule() {
+        Delegation delegation = createDelegationTaxCode();
+        delegation.setType(DelegationType.RECIPIENT);
+        when(productConnector.getProductById(delegation.getProductId())).thenReturn(
+                productWithDelegationRule("RECIPIENT", List.of(InstitutionType.PSP), List.of(InstitutionType.PSP)));
+        when(institutionService.getInstitutions(delegation.getToTaxCode(), delegation.getToSubunitCode()))
+                .thenReturn(List.of(institutionOnboardedAs("idTo", delegation.getProductId(), InstitutionType.PSP)));
+        when(institutionService.getInstitutions(delegation.getFromTaxCode(), delegation.getFromSubunitCode()))
+                .thenReturn(List.of(institutionOnboardedAs("idFrom", delegation.getProductId(), InstitutionType.PA)));
+
+        InvalidRequestException exception = assertThrows(InvalidRequestException.class,
+                () -> delegationServiceImpl.createDelegationFromInstitutionsTaxCode(delegation));
+
+        assertEquals(CustomError.CREATE_DELEGATION_INSTITUTION_TYPE_NOT_ALLOWED.getCode(), exception.getCode());
+        verifyNoInteractions(delegationConnector);
     }
 
     /**
