@@ -37,6 +37,7 @@ public class ProductBaseFields {
   private List<String> testEnvProductIds;
   private List<String> institutionTypesAllowed;
   private List<List<InstitutionType>> compatibleInstitutionTypes;
+  private List<DelegationRule> delegationRules;
   private SigningConfiguration signingConfiguration;
   private List<ManagingInstitution> managingInstitutions;
   private List<WorkflowRule> workflowRules;

@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.Assert;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.List;
 import java.util.Optional;
 
 @Slf4j
@@ -145,12 +146,11 @@ public class TokenServiceImpl implements TokenService {
     }
 
     private AttachmentTemplate getAttachmentTemplate(String attachmentName, OnboardingData onboarding, Product product) {
-        return product
-                .getInstitutionContractMappings()
-                .get(onboarding.getInstitutionType().name())
-                .getAttachments()
+        String institutionType = onboarding.getInstitutionType() == null ? null : onboarding.getInstitutionType().name();
+        return Optional.ofNullable(product.getInstitutionContractTemplate(institutionType).getAttachments())
+                .orElse(List.of())
                 .stream()
-                .filter(a -> a.getName().equals(attachmentName))
+                .filter(a -> attachmentName.equals(a.getName()))
                 .findFirst()
                 .orElseThrow(() ->
                         new ResourceNotFoundException(

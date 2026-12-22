@@ -105,6 +105,27 @@ components:
       - CONTRACT
       - ATTACHMENT
       type: string
+    DelegationRule:
+      type: object
+      properties:
+        delegationType:
+          $ref: "#/components/schemas/DelegationType"
+        fromInstitutionTypes:
+          type: array
+          items:
+            $ref: "#/components/schemas/InstitutionType"
+        toInstitutionTypes:
+          type: array
+          items:
+            $ref: "#/components/schemas/InstitutionType"
+    DelegationType:
+      enum:
+      - PT
+      - AOO
+      - EA
+      - MEMBERSHIP
+      - RECIPIENT
+      type: string
     EmailTemplateConfig:
       type: object
       properties:
@@ -360,6 +381,10 @@ components:
             type: array
             items:
               $ref: "#/components/schemas/InstitutionType"
+        delegationRules:
+          type: array
+          items:
+            $ref: "#/components/schemas/DelegationRule"
         signingConfiguration:
           $ref: "#/components/schemas/SigningConfiguration"
         managingInstitutions:
@@ -462,6 +487,10 @@ components:
             type: array
             items:
               $ref: "#/components/schemas/InstitutionType"
+        delegationRules:
+          type: array
+          items:
+            $ref: "#/components/schemas/DelegationRule"
         signingConfiguration:
           $ref: "#/components/schemas/SigningConfiguration"
         managingInstitutions:
@@ -544,6 +573,10 @@ components:
             type: array
             items:
               $ref: "#/components/schemas/InstitutionType"
+        delegationRules:
+          type: array
+          items:
+            $ref: "#/components/schemas/DelegationRule"
         signingConfiguration:
           $ref: "#/components/schemas/SigningConfiguration"
         managingInstitutions:

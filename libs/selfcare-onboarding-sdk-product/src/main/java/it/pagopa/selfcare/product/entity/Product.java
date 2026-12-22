@@ -38,6 +38,7 @@ public class Product {
     private List<String> testEnvProductIds;
     private List<String> institutionTypesAllowed;
     private List<List<InstitutionType>> compatibleInstitutionTypes;
+    private List<DelegationRule> delegationRules;
     private String identityTokenAudience;
     private Map<String, BackOfficeConfigurations> backOfficeEnvironmentConfigurations;
     private Product parent;
@@ -377,6 +378,30 @@ public class Product {
     public void setCompatibleInstitutionTypes(
             List<List<InstitutionType>> compatibleInstitutionTypes) {
         this.compatibleInstitutionTypes = compatibleInstitutionTypes;
+    }
+
+    public List<DelegationRule> getDelegationRules() {
+        return delegationRules;
+    }
+
+    public void setDelegationRules(List<DelegationRule> delegationRules) {
+        this.delegationRules = delegationRules;
+    }
+
+    /**
+     * Returns the rule for the delegation type (e.g. {@code "PT"}), matched ignoring case and
+     * surrounding spaces, or empty when the product puts no constraint on that delegation type
+     * (also when the type is unknown or null).
+     */
+    public Optional<DelegationRule> findDelegationRule(String delegationType) {
+        if (Objects.isNull(delegationType)) {
+            return Optional.empty();
+        }
+        String type = delegationType.trim();
+        return Optional.ofNullable(delegationRules).orElse(List.of()).stream()
+                .filter(rule -> Objects.nonNull(rule) && Objects.nonNull(rule.getDelegationType())
+                        && rule.getDelegationType().trim().equalsIgnoreCase(type))
+                .findFirst();
     }
 
     public List<String> getConsumers() {
