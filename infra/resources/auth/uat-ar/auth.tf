@@ -250,7 +250,7 @@ locals {
     },
     {
       name  = "SAML_SP_ACS_URL"
-      value = "https://${module.local.config.env}.selfcare.pagopa.it/saml/acs"
+      value = "https://api.${module.local.config.env}.selfcare.pagopa.it/auth/saml/acs"
     },
     {
       name  = "SAML_SP_ENTITY_ID"
