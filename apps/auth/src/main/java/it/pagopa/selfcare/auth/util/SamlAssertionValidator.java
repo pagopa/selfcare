@@ -22,6 +22,7 @@ import org.w3c.dom.Element;
 @Slf4j
 final class SamlAssertionValidator {
 
+  private static final String ISSUER = "Issuer";
   private static final String SAML_VERSION = "2.0";
   private static final String STATUS_SUCCESS = "urn:oasis:names:tc:SAML:2.0:status:Success";
   private static final String METHOD_BEARER = "urn:oasis:names:tc:SAML:2.0:cm:bearer";
@@ -42,7 +43,7 @@ final class SamlAssertionValidator {
     require(SAML_VERSION.equals(assertion.getAttribute("Version")), "Invalid assertion version");
     validateIssueInstant(assertion);
     requireSignedValue(
-        "Issuer", expected.idpEntityId(), text(single(assertion, SAML_ASSERTION_NS, "Issuer")));
+        ISSUER, expected.idpEntityId(), text(single(assertion, SAML_ASSERTION_NS, ISSUER)));
     validateSubjectConfirmation(single(assertion, SAML_ASSERTION_NS, "Subject"));
     validateConditions(single(assertion, SAML_ASSERTION_NS, "Conditions"));
     validateAuthnStatement(assertion);
@@ -56,7 +57,7 @@ final class SamlAssertionValidator {
         expected.acsUrl().equals(response.getAttribute("Destination")),
         "Response Destination mismatch");
     require(
-        expected.idpEntityId().equals(text(single(response, SAML_ASSERTION_NS, "Issuer"))),
+        expected.idpEntityId().equals(text(single(response, SAML_ASSERTION_NS, ISSUER))),
         "Response Issuer mismatch");
     Element statusCode =
         single(single(response, SAML_PROTOCOL_NS, "Status"), SAML_PROTOCOL_NS, "StatusCode");
@@ -108,8 +109,7 @@ final class SamlAssertionValidator {
   private static Element single(Element parent, String namespace, String localName) {
     List<Element> elements = children(parent, namespace, localName);
     require(
-        elements.size() == 1,
-        "Expected exactly one " + localName + " in " + parent.getLocalName());
+        elements.size() == 1, "Expected exactly one " + localName + " in " + parent.getLocalName());
     return elements.get(0);
   }
 

@@ -47,6 +47,9 @@ public class SamlValidator {
   static final String SAML_PROTOCOL_NS = "urn:oasis:names:tc:SAML:2.0:protocol";
   private static final String XML_DSIG_NS = "http://www.w3.org/2000/09/xmldsig#";
 
+  private static final String RESPONSE = "Response";
+  private static final String NAME_ID = "NameID";
+
   private static final Set<String> ALLOWED_SIGNATURE_METHODS =
       Set.of(
           XMLSignature.ALGO_ID_SIGNATURE_RSA_SHA256,
@@ -205,8 +208,7 @@ public class SamlValidator {
   }
 
   private Optional<String> extractTimestamp(Document doc) {
-    NodeList responseNodeList =
-        doc.getElementsByTagNameNS("urn:oasis:names:tc:SAML:2.0:protocol", "Response");
+    NodeList responseNodeList = doc.getElementsByTagNameNS(SAML_PROTOCOL_NS, RESPONSE);
 
     return (responseNodeList.getLength() > 0)
         ? Optional.of(((Element) responseNodeList.item(0)).getAttribute("IssueInstant"))
@@ -262,8 +264,7 @@ public class SamlValidator {
   }
 
   private String extractCertificateContent(Document doc) {
-    NodeList certNodes =
-        doc.getElementsByTagNameNS("http://www.w3.org/2000/09/xmldsig#", "X509Certificate");
+    NodeList certNodes = doc.getElementsByTagNameNS(XML_DSIG_NS, "X509Certificate");
 
     return Optional.of(certNodes)
         .filter(nodes -> nodes.getLength() > 0)
@@ -366,7 +367,7 @@ public class SamlValidator {
 
   /** Counts the elements at any depth, so that nested ones are rejected too. */
   private Element extractAssertion(Document doc) {
-    if (doc.getElementsByTagNameNS(SAML_PROTOCOL_NS, "Response").getLength() > 1) {
+    if (doc.getElementsByTagNameNS(SAML_PROTOCOL_NS, RESPONSE).getLength() > 1) {
       throw new SamlSignatureException("Multiple responses found in the SAML document");
     }
     if (doc.getElementsByTagNameNS(SAML_ASSERTION_NS, "EncryptedAssertion").getLength() > 0) {
@@ -383,15 +384,14 @@ public class SamlValidator {
 
     Element response = doc.getDocumentElement();
     Element assertion = (Element) assertions.item(0);
-    if (!isElement(response, SAML_PROTOCOL_NS, "Response")
-        || assertion.getParentNode() != response) {
+    if (!isElement(response, SAML_PROTOCOL_NS, RESPONSE) || assertion.getParentNode() != response) {
       throw new SamlSignatureException("Assertion is not a direct child of the SAML response");
     }
     if (assertion.getAttribute("ID").isBlank()) {
       throw new SamlSignatureException("Assertion has no ID");
     }
-    if (doc.getElementsByTagNameNS(SAML_ASSERTION_NS, "NameID").getLength()
-        != assertion.getElementsByTagNameNS(SAML_ASSERTION_NS, "NameID").getLength()) {
+    if (doc.getElementsByTagNameNS(SAML_ASSERTION_NS, NAME_ID).getLength()
+        != assertion.getElementsByTagNameNS(SAML_ASSERTION_NS, NAME_ID).getLength()) {
       throw new SamlSignatureException("NameID found outside the assertion");
     }
 
@@ -475,7 +475,7 @@ public class SamlValidator {
   private String extractNameId(Element signedAssertion) {
     List<Element> nameIds =
         children(signedAssertion, SAML_ASSERTION_NS, "Subject").stream()
-            .flatMap(subject -> children(subject, SAML_ASSERTION_NS, "NameID").stream())
+            .flatMap(subject -> children(subject, SAML_ASSERTION_NS, NAME_ID).stream())
             .toList();
     if (nameIds.size() != 1 || nameIds.get(0).getTextContent().isBlank()) {
       throw new SamlSignatureException("The signed assertion must contain exactly one NameID");
@@ -499,12 +499,11 @@ public class SamlValidator {
   }
 
   public Optional<String> extractIssuer(Document doc) {
-    return extractTextContent(doc, "urn:oasis:names:tc:SAML:2.0:assertion", "Issuer");
+    return extractTextContent(doc, SAML_ASSERTION_NS, "Issuer");
   }
 
   public Optional<String> extractSessionIndex(Document doc) {
-    NodeList authnNodes =
-        doc.getElementsByTagNameNS("urn:oasis:names:tc:SAML:2.0:assertion", "AuthnStatement");
+    NodeList authnNodes = doc.getElementsByTagNameNS(SAML_ASSERTION_NS, "AuthnStatement");
 
     return (authnNodes.getLength() > 0)
         ? Optional.of(((Element) authnNodes.item(0)).getAttribute("SessionIndex"))
@@ -519,7 +518,7 @@ public class SamlValidator {
 
   public Map<String, String> extractAttributes(Document doc) {
     NodeList attributeStatements =
-        doc.getElementsByTagNameNS("urn:oasis:names:tc:SAML:2.0:assertion", "AttributeStatement");
+        doc.getElementsByTagNameNS(SAML_ASSERTION_NS, "AttributeStatement");
 
     Map<String, String> attributes = new HashMap<>();
 
