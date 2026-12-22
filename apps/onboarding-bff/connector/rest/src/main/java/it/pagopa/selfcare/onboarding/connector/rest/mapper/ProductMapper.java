@@ -11,6 +11,7 @@ import it.pagopa.selfcare.onboarding.connector.model.product.ProductStatus;
 import it.pagopa.selfcare.onboarding.connector.model.product.StorageOrigin;
 import it.pagopa.selfcare.onboarding.common.PartyRole;
 import it.pagopa.selfcare.product.generated.openapi.v1.dto.ContractTemplateConfig;
+import it.pagopa.selfcare.product.generated.openapi.v1.dto.ContractType;
 import it.pagopa.selfcare.product.generated.openapi.v1.dto.ProductOriginResponse;
 import it.pagopa.selfcare.product.generated.openapi.v1.dto.ProductResponse;
 import it.pagopa.selfcare.product.generated.openapi.v1.dto.RoleMapping;
@@ -107,7 +108,7 @@ public interface ProductMapper {
     }
 
     private static boolean isAttachment(ContractTemplateConfig config) {
-        return config.getContractType() != null && !config.getContractType().getValue().equals("CONTRACT");
+        return ContractType.ATTACHMENT == config.getContractType();
     }
 
     private static List<AttachmentTemplate> append(List<AttachmentTemplate> attachments, AttachmentTemplate attachment) {
