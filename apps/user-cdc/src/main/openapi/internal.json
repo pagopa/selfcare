@@ -2480,7 +2480,8 @@
               "REC",
               "SA",
               "SCEC",
-              "SCP"
+              "SCP",
+              "TSP"
             ]
           },
           "isAggregator": {
@@ -3072,7 +3073,8 @@
               "REC",
               "SA",
               "SCEC",
-              "SCP"
+              "SCP",
+              "TSP"
             ]
           },
           "isAggregator": {
@@ -3669,7 +3671,8 @@
               "REC",
               "SA",
               "SCEC",
-              "SCP"
+              "SCP",
+              "TSP"
             ]
           },
           "origin": {
@@ -3831,7 +3834,8 @@
               "REC",
               "SA",
               "SCEC",
-              "SCP"
+              "SCP",
+              "TSP"
             ]
           },
           "paymentServiceProvider": {
@@ -4076,7 +4080,8 @@
               "REC",
               "SA",
               "SCEC",
-              "SCP"
+              "SCP",
+              "TSP"
             ]
           },
           "productInfo": {
@@ -4711,7 +4716,8 @@
           "PRV",
           "PRV_PF",
           "GPU",
-          "SCEC"
+          "SCEC",
+          "TSP"
         ],
         "type": "string"
       },

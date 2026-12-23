@@ -2813,7 +2813,8 @@
               "PRV",
               "PRV_PF",
               "GPU",
-              "SCEC"
+              "SCEC",
+              "TSP"
             ]
           },
           "origin": {
@@ -3497,7 +3498,8 @@
               "PRV",
               "PRV_PF",
               "GPU",
-              "SCEC"
+              "SCEC",
+              "TSP"
             ]
           },
           "origin": {
@@ -3638,7 +3640,8 @@
               "PRV",
               "PRV_PF",
               "GPU",
-              "SCEC"
+              "SCEC",
+              "TSP"
             ]
           },
           "origin": {
@@ -4222,7 +4225,8 @@
               "PRV",
               "PRV_PF",
               "GPU",
-              "SCEC"
+              "SCEC",
+              "TSP"
             ]
           },
           "description": {
@@ -4474,7 +4478,8 @@
               "PRV",
               "PRV_PF",
               "GPU",
-              "SCEC"
+              "SCEC",
+              "TSP"
             ]
           },
           "origin": {
@@ -5222,7 +5227,8 @@
           "PRV",
           "PRV_PF",
           "GPU",
-          "SCEC"
+          "SCEC",
+          "TSP"
         ],
         "type": "string"
       },
