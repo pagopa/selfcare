@@ -45,6 +45,21 @@ Feature: Institution
     When I send a GET request to "/v1/institutions/{institutionId}" to retrieve institution
     Then the response status should be 404
 
+  Scenario Outline: Successfully retrieve institution onboarded as TSP
+    Given user login with username "s.froid" and password "test"
+    And the institutionId is "8c2d4f6a-1e3b-4d5c-9a7e-2f4b6d8e0a13"
+    When I send a GET request to "<path>" to retrieve institution
+    Then the response status should be 200
+    And The dashboard response body contains:
+      | id                          | 8c2d4f6a-1e3b-4d5c-9a7e-2f4b6d8e0a13 |
+      | products[0].productId       | prod-io                              |
+      | products[0].institutionType | TSP                                  |
+
+    Examples:
+      | path                             |
+      | /v1/institutions/{institutionId} |
+      | /v2/institutions/{institutionId} |
+
   Scenario: Successfully retrieve institution by institutionId v2
     Given user login with username "j.doe" and password "test"
     And the institutionId is "067327d3-bdd6-408d-8655-87e8f1960046"
