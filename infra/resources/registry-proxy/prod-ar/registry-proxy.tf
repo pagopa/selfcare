@@ -70,6 +70,13 @@ module "ai_search_ipa" {
   srch_service_primary_key = data.azurerm_search_service.srch_service.primary_key
 }
 
+module "ai_search_registries" {
+  source                   = "../../_modules/ai_search_registries"
+  domain                   = module.local.config.domain
+  srch_service_name        = data.azurerm_search_service.srch_service.name
+  srch_service_primary_key = data.azurerm_search_service.srch_service.primary_key
+}
+
 module "ai_search_geotax" {
   source                   = "../../_modules/ai_search_geotax"
   domain                   = module.local.config.domain

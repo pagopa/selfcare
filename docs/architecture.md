@@ -63,7 +63,7 @@ More on the infrastructure in [infrastructure.md](./infrastructure.md).
 | [document-ms](./apps/document-ms.md) | Quarkus | Contracts and attachments, document signing. |
 | [delegation-cdc](./apps/delegation-cdc.md) | Quarkus | Streams delegation changes to Event Hub and webhook. |
 | [registry-proxy](./apps/registry-proxy.md) | Spring | Proxy to public registries (IPA, ANAC, IVASS, InfoCamere, AdE) and search. |
-| [registry-proxy-runner](./apps/registry-proxy-runner.md) | Quarkus | Scheduled job (every 6 hours) feeding Azure AI Search with IndicePA data. |
+| [registry-proxy-runner](./apps/registry-proxy-runner.md) | Quarkus | Scheduled job (every 6 hours) feeding Azure AI Search with IndicePA, ANAC and IVASS data. |
 | [log-availability-runner](./apps/log-availability-runner.md) | Quarkus | Nightly job computing API availability ([spec](./specs/LOG_AVAILABILITY_DAILY/REQUIREMENTS.md)). |
 
 ## Login and token exchange (AR)
