@@ -4370,7 +4370,8 @@
               "PRV",
               "PRV_PF",
               "GPU",
-              "SCEC"
+              "SCEC",
+              "TSP"
             ]
           },
           "origin": {
@@ -4668,7 +4669,8 @@
               "PRV",
               "PRV_PF",
               "GPU",
-              "SCEC"
+              "SCEC",
+              "TSP"
             ]
           },
           "origin": {
@@ -5603,6 +5605,7 @@
           "PRV_PF",
           "GPU",
           "SCEC",
+          "TSP",
           "DEFAULT"
         ],
         "type": "string"
@@ -6548,7 +6551,8 @@
               "PRV",
               "PRV_PF",
               "GPU",
-              "SCEC"
+              "SCEC",
+              "TSP"
             ]
           },
           "origin": {
@@ -6902,7 +6906,8 @@
               "PRV",
               "PRV_PF",
               "GPU",
-              "SCEC"
+              "SCEC",
+              "TSP"
             ]
           },
           "description": {
