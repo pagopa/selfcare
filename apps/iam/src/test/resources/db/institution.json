@@ -62,5 +62,32 @@
     "supportEmail": "a@l.it",
     "origin": "IPA",
     "originId": "c_c067"
+  },
+  {
+    "_id": "5b7e2c41-9d3f-4a8e-b6c2-0f1e7d9a4b35",
+    "tenantId": "AR",
+    "externalId": "00310810999",
+    "description": "Prestatore di servizi fiduciari di Test",
+    "digitalAddress": "tsp.test@test.it",
+    "address": "Via Milano, 1",
+    "zipCode": "20100",
+    "taxCode": "00310810999",
+    "onboarding": [
+      {
+        "productId": "product-B",
+        "tokenId": "e4c1a7b2-3f5d-4c8e-9a6b-2d7f0e1c5b94",
+        "status": "ACTIVE",
+        "createdAt": "2026-12-01T09:00:00.000Z",
+        "updatedAt": "2026-12-01T09:00:00.000Z",
+        "institutionType": "TSP",
+        "origin": "SELC",
+        "originId": "00310810999"
+      }
+    ],
+    "imported": false,
+    "createdAt": "2026-12-01T09:00:00.000Z",
+    "updatedAt": "2026-12-01T09:00:00.000Z",
+    "origin": "SELC",
+    "originId": "00310810999"
   }
 ]

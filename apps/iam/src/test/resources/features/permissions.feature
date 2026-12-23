@@ -108,6 +108,18 @@ Feature: User Permissions
     Then The status code is 200
     And The response body contains the string "true"
 
+  Scenario: Check permission with no productId on an institution onboarded as TSP
+    Given User login with username "user-002" and password "test"
+    And The following query params:
+      | institutionId | 5b7e2c41-9d3f-4a8e-b6c2-0f1e7d9a4b35 |
+      | tenantId      | AR                                   |
+    And The following path params:
+      | userId     | a0530f76-3454-418c-9d65-eb3162075495 |
+      | permission | write:users                          |
+    When I send a GET request to "/iam/users/{userId}/permissions/{permission}"
+    Then The status code is 200
+    And The response body contains the string "true"
+
   Scenario: Update user permissions with PATCH
     Given User login with username "user-002" and password "test"
     And The following request body:
