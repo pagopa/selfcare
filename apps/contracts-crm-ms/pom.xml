@@ -24,7 +24,7 @@
     <quarkus.platform.artifact-id>quarkus-bom</quarkus.platform.artifact-id>
     <quarkus.platform.group-id>io.quarkus.platform</quarkus.platform.group-id>
     <quarkus.platform.version>3.36.2</quarkus.platform.version>
-    <quarkus-openapi-generator.version>2.16.0</quarkus-openapi-generator.version>
+    <quarkus-openapi-generator.version>2.17.0</quarkus-openapi-generator.version>
     <azure-identity.version>1.18.4</azure-identity.version>
     <selfcare-sdk-m2m.version>0.2.0</selfcare-sdk-m2m.version>
     <skipITs>true</skipITs>
