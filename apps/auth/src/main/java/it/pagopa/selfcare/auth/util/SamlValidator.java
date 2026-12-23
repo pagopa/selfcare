@@ -15,15 +15,21 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.stream.IntStream;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.xml.security.algorithms.MessageDigestAlgorithm;
+import org.apache.xml.security.signature.SignedInfo;
 import org.apache.xml.security.signature.XMLSignature;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -37,14 +43,33 @@ public class SamlValidator {
 
   public static final String INTERNAL_ID = "internal_id";
 
+  static final String SAML_ASSERTION_NS = "urn:oasis:names:tc:SAML:2.0:assertion";
+  static final String SAML_PROTOCOL_NS = "urn:oasis:names:tc:SAML:2.0:protocol";
+  private static final String XML_DSIG_NS = "http://www.w3.org/2000/09/xmldsig#";
+
+  private static final String RESPONSE = "Response";
+  private static final String NAME_ID = "NameID";
+
+  private static final Set<String> ALLOWED_SIGNATURE_METHODS =
+      Set.of(
+          XMLSignature.ALGO_ID_SIGNATURE_RSA_SHA256,
+          XMLSignature.ALGO_ID_SIGNATURE_RSA_SHA384,
+          XMLSignature.ALGO_ID_SIGNATURE_RSA_SHA512);
+  private static final Set<String> ALLOWED_DIGEST_METHODS =
+      Set.of(
+          MessageDigestAlgorithm.ALGO_ID_DIGEST_SHA256,
+          MessageDigestAlgorithm.ALGO_ID_DIGEST_SHA384,
+          MessageDigestAlgorithm.ALGO_ID_DIGEST_SHA512);
+
+  /** Checks certificate, signature and timestamp only, not the content of the assertion. */
   public boolean validateSamlResponse(String samlResponse, String idpCert, long interval)
       throws Exception {
     return createValidationPipeline(interval, fromBase64(idpCert)).apply(samlResponse);
   }
 
   public Uni<Map<String, String>> validateSamlResponseAsync(
-      String samlResponse, String idpCert, long interval) {
-    return createAsyncValidationPipeline(interval, fromBase64(idpCert))
+      String samlResponse, String idpCert, long interval, SamlExpectedValues expectedValues) {
+    return createAsyncValidationPipeline(interval, fromBase64(idpCert), expectedValues)
         .apply(samlResponse)
         .onItem()
         .invoke(result -> log.info("event=saml_validation_completed attributes={}", result.size()));
@@ -68,11 +93,12 @@ public class SamlValidator {
                   }
                 })
             .map(this::validateSignatureSafe)
+            .map(Objects::nonNull)
             .orElseThrow(() -> new SamlSignatureException("SAML validation failed"));
   }
 
   private Function<String, Uni<Map<String, String>>> createAsyncValidationPipeline(
-      long interval, String idpCertContent) {
+      long interval, String idpCertContent, SamlExpectedValues expectedValues) {
     return samlResponse ->
         Uni.createFrom()
             .item(samlResponse)
@@ -83,9 +109,13 @@ public class SamlValidator {
             .onItem()
             .transformToUni(this::parseXmlDocumentAsync)
             .onItem()
+            .invoke(this::validateStructure)
+            .onItem()
             .transformToUni(doc -> validateTimestampAsync(doc, interval))
             .onItem()
             .transformToUni(doc -> extractCertificateAsync(doc, idpCertContent))
+            .onItem()
+            .invoke(assertion -> validateAssertion(assertion, interval, expectedValues))
             .onItem()
             .transform(this::extractSamlInfo)
             .onItem()
@@ -178,8 +208,7 @@ public class SamlValidator {
   }
 
   private Optional<String> extractTimestamp(Document doc) {
-    NodeList responseNodeList =
-        doc.getElementsByTagNameNS("urn:oasis:names:tc:SAML:2.0:protocol", "Response");
+    NodeList responseNodeList = doc.getElementsByTagNameNS(SAML_PROTOCOL_NS, RESPONSE);
 
     return (responseNodeList.getLength() > 0)
         ? Optional.of(((Element) responseNodeList.item(0)).getAttribute("IssueInstant"))
@@ -191,7 +220,7 @@ public class SamlValidator {
     try {
       return Instant.parse(issueInstantString);
     } catch (Exception e) {
-      log.error("Failed to parse timestamp: {}", issueInstantString);
+      log.error("Failed to parse timestamp");
       throw new SamlSignatureException("Invalid timestamp format");
     }
   }
@@ -235,8 +264,7 @@ public class SamlValidator {
   }
 
   private String extractCertificateContent(Document doc) {
-    NodeList certNodes =
-        doc.getElementsByTagNameNS("http://www.w3.org/2000/09/xmldsig#", "X509Certificate");
+    NodeList certNodes = doc.getElementsByTagNameNS(XML_DSIG_NS, "X509Certificate");
 
     return Optional.of(certNodes)
         .filter(nodes -> nodes.getLength() > 0)
@@ -260,15 +288,13 @@ public class SamlValidator {
   }
 
   @SneakyThrows
-  private Uni<Document> extractCertificateAsync(Document doc, String idpCertContent) {
+  private Uni<Element> extractCertificateAsync(Document doc, String idpCertContent) {
     return Uni.createFrom()
         .item(() -> createCertificateDocument(doc, idpCertContent))
         .onItem()
         .transformToUni(this::validateCertificateAsync)
         .onItem()
         .transformToUni(this::validateSignatureAsync)
-        .onItem()
-        .transform(validatedCertDoc -> doc)
         .runSubscriptionOn(Infrastructure.getDefaultWorkerPool());
   }
 
@@ -302,55 +328,122 @@ public class SamlValidator {
   }
 
   boolean validateSignature(Document doc, PublicKey publicKey) throws Exception {
-    extractAndSetupAssertion(doc);
-    Element signatureElement = extractSignatureElement(doc);
-
-    return validateXmlSignature(signatureElement, publicKey);
+    return verifySignedAssertion(doc, publicKey) != null;
   }
 
-  private Element extractAndSetupAssertion(Document doc) {
-    NodeList assertionNodeList =
-        doc.getElementsByTagNameNS("urn:oasis:names:tc:SAML:2.0:assertion", "Assertion");
-
-    return Optional.of(assertionNodeList)
-        .filter(nodes -> nodes.getLength() > 0)
-        .map(nodes -> (Element) nodes.item(0))
-        .map(
-            element -> {
-              element.setIdAttribute("ID", true);
-              return element;
-            })
-        .orElseThrow(
-            () ->
-                new SamlSignatureException("No <saml2:Assertion> element found in the document."));
+  /** Rejects wrapped or ambiguous documents before looking at any of their values. */
+  private void validateStructure(Document doc) {
+    try {
+      extractSignatureElement(doc, extractAssertion(doc));
+    } catch (SamlSignatureException e) {
+      log.warn("event=saml_signature_rejected reason=\"{}\"", e.getMessage());
+      throw e;
+    }
   }
 
-  private Element extractSignatureElement(Document doc) {
-    NodeList signatures =
-        doc.getElementsByTagNameNS("http://www.w3.org/2000/09/xmldsig#", "Signature");
-
-    return Optional.of(signatures)
-        .filter(nodes -> nodes.getLength() > 0)
-        .map(nodes -> (Element) nodes.item(0))
-        .orElseThrow(
-            () -> new SamlSignatureException("No digital signature found in the SAML document"));
+  private void validateAssertion(
+      Element assertion, long interval, SamlExpectedValues expectedValues) {
+    try {
+      new SamlAssertionValidator(expectedValues, Duration.ofSeconds(interval), Instant.now())
+          .validate(assertion);
+    } catch (SamlSignatureException e) {
+      log.warn("event=saml_assertion_rejected reason=\"{}\"", e.getMessage());
+      throw e;
+    }
   }
 
-  private boolean validateXmlSignature(Element signatureElement, PublicKey publicKey)
-      throws Exception {
+  /**
+   * Verifies the signature and returns the assertion it covers. User data must be read only from
+   * the returned element: anything else in the document is attacker-controlled (XML Signature
+   * Wrapping).
+   */
+  private Element verifySignedAssertion(Document doc, PublicKey publicKey) throws Exception {
+    Element assertion = extractAssertion(doc);
+    Element signatureElement = extractSignatureElement(doc, assertion);
+
+    validateXmlSignature(signatureElement, assertion, publicKey);
+    return assertion;
+  }
+
+  /** Counts the elements at any depth, so that nested ones are rejected too. */
+  private Element extractAssertion(Document doc) {
+    if (doc.getElementsByTagNameNS(SAML_PROTOCOL_NS, RESPONSE).getLength() > 1) {
+      throw new SamlSignatureException("Multiple responses found in the SAML document");
+    }
+    if (doc.getElementsByTagNameNS(SAML_ASSERTION_NS, "EncryptedAssertion").getLength() > 0) {
+      throw new SamlSignatureException("Encrypted assertions are not allowed");
+    }
+
+    NodeList assertions = doc.getElementsByTagNameNS(SAML_ASSERTION_NS, "Assertion");
+    if (assertions.getLength() == 0) {
+      throw new SamlSignatureException("No <saml2:Assertion> element found in the document.");
+    }
+    if (assertions.getLength() > 1) {
+      throw new SamlSignatureException("Multiple assertions found in the SAML document");
+    }
+
+    Element response = doc.getDocumentElement();
+    Element assertion = (Element) assertions.item(0);
+    if (!isElement(response, SAML_PROTOCOL_NS, RESPONSE) || assertion.getParentNode() != response) {
+      throw new SamlSignatureException("Assertion is not a direct child of the SAML response");
+    }
+    if (assertion.getAttribute("ID").isBlank()) {
+      throw new SamlSignatureException("Assertion has no ID");
+    }
+    if (doc.getElementsByTagNameNS(SAML_ASSERTION_NS, NAME_ID).getLength()
+        != assertion.getElementsByTagNameNS(SAML_ASSERTION_NS, NAME_ID).getLength()) {
+      throw new SamlSignatureException("NameID found outside the assertion");
+    }
+
+    assertion.setIdAttribute("ID", true);
+    return assertion;
+  }
+
+  private Element extractSignatureElement(Document doc, Element assertion) {
+    NodeList signatures = doc.getElementsByTagNameNS(XML_DSIG_NS, "Signature");
+    if (signatures.getLength() == 0) {
+      throw new SamlSignatureException("No digital signature found in the SAML document");
+    }
+    if (signatures.getLength() > 1) {
+      throw new SamlSignatureException("Multiple digital signatures found in the SAML document");
+    }
+
+    Element signature = (Element) signatures.item(0);
+    if (signature.getParentNode() != assertion) {
+      throw new SamlSignatureException("Digital signature is not a direct child of the assertion");
+    }
+    requireAllowedAlgorithm(signature, "SignatureMethod", ALLOWED_SIGNATURE_METHODS);
+    requireAllowedAlgorithm(signature, "DigestMethod", ALLOWED_DIGEST_METHODS);
+    return signature;
+  }
+
+  private void requireAllowedAlgorithm(Element signature, String localName, Set<String> allowed) {
+    NodeList methods = signature.getElementsByTagNameNS(XML_DSIG_NS, localName);
+    boolean allAllowed =
+        IntStream.range(0, methods.getLength())
+            .mapToObj(i -> ((Element) methods.item(i)).getAttribute("Algorithm"))
+            .allMatch(allowed::contains);
+    if (!allAllowed) {
+      throw new SamlSignatureException("Unsupported " + localName + " algorithm");
+    }
+  }
+
+  private void validateXmlSignature(
+      Element signatureElement, Element assertion, PublicKey publicKey) throws Exception {
     initializeXmlSecurity();
 
     XMLSignature signature = new XMLSignature(signatureElement, "");
-    boolean isValid = signature.checkSignatureValue(publicKey);
+    if (!signature.checkSignatureValue(publicKey)) {
+      throw new SamlSignatureException("Digital signature is not valid");
+    }
 
-    return Optional.of(isValid)
-        .filter(Boolean::booleanValue)
-        .map(
-            valid -> {
-              log.info("Digital signature validated successfully");
-              return true;
-            })
-        .orElseThrow(() -> new SamlSignatureException("Digital signature is not valid"));
+    SignedInfo signedInfo = signature.getSignedInfo();
+    if (signedInfo.getLength() != 1
+        || !("#" + assertion.getAttribute("ID")).equals(signedInfo.item(0).getURI())
+        || signedInfo.item(0).getContentsBeforeTransformation().getSubNode() != assertion) {
+      throw new SamlSignatureException("Digital signature does not cover the assertion");
+    }
+    log.info("Digital signature validated successfully");
   }
 
   private void initializeXmlSecurity() {
@@ -359,52 +452,58 @@ public class SamlValidator {
         .ifPresent(unused -> org.apache.xml.security.Init.init());
   }
 
-  private boolean validateSignatureSafe(CertificateDocument certDoc) {
+  private Element validateSignatureSafe(CertificateDocument certDoc) {
     try {
-      return validateSignature(certDoc.document(), certDoc.certificate().getPublicKey());
+      return verifySignedAssertion(certDoc.document(), certDoc.certificate().getPublicKey());
     } catch (Exception e) {
+      // Only our own messages are logged: library ones may contain attacker-controlled values
+      log.warn(
+          "event=saml_signature_rejected reason=\"{}\"",
+          e instanceof SamlSignatureException ? e.getMessage() : e.getClass().getSimpleName());
       throw new SamlSignatureException("Signature validation failed");
     }
   }
 
-  private Uni<CertificateDocument> validateSignatureAsync(CertificateDocument certDoc) {
-    return Uni.createFrom()
-        .item(
-            () -> {
-              validateSignatureSafe(certDoc);
-              return certDoc;
-            });
+  private Uni<Element> validateSignatureAsync(CertificateDocument certDoc) {
+    return Uni.createFrom().item(() -> validateSignatureSafe(certDoc));
   }
 
-  public Map<String, String> extractSamlInfo(Document doc) {
-    return createSamlInfoExtractor().apply(doc);
+  Map<String, String> extractSamlInfo(Element signedAssertion) {
+    return Map.of(INTERNAL_ID, extractNameId(signedAssertion));
   }
 
-  private Function<Document, Map<String, String>> createSamlInfoExtractor() {
-    return doc -> {
-      Map<String, String> info = new HashMap<>();
-
-      extractNameId(doc).ifPresent(nameId -> info.put(INTERNAL_ID, nameId));
-      //      info.putAll(extractAttributes(doc));
-      //      extractIssuer(doc).ifPresent(issuer -> info.put("issuer", issuer));
-      //      extractSessionIndex(doc).ifPresent(sessionIndex -> info.put("session_index",
-      // sessionIndex));
-
-      return info;
-    };
+  private String extractNameId(Element signedAssertion) {
+    List<Element> nameIds =
+        children(signedAssertion, SAML_ASSERTION_NS, "Subject").stream()
+            .flatMap(subject -> children(subject, SAML_ASSERTION_NS, NAME_ID).stream())
+            .toList();
+    if (nameIds.size() != 1 || nameIds.get(0).getTextContent().isBlank()) {
+      throw new SamlSignatureException("The signed assertion must contain exactly one NameID");
+    }
+    return nameIds.get(0).getTextContent();
   }
 
-  public Optional<String> extractNameId(Document doc) {
-    return extractTextContent(doc, "urn:oasis:names:tc:SAML:2.0:assertion", "NameID");
+  static List<Element> children(Element parent, String namespace, String localName) {
+    NodeList nodes = parent.getChildNodes();
+    return IntStream.range(0, nodes.getLength())
+        .mapToObj(nodes::item)
+        .filter(node -> isElement(node, namespace, localName))
+        .map(Element.class::cast)
+        .toList();
+  }
+
+  private static boolean isElement(Node node, String namespace, String localName) {
+    return node instanceof Element
+        && namespace.equals(node.getNamespaceURI())
+        && localName.equals(node.getLocalName());
   }
 
   public Optional<String> extractIssuer(Document doc) {
-    return extractTextContent(doc, "urn:oasis:names:tc:SAML:2.0:assertion", "Issuer");
+    return extractTextContent(doc, SAML_ASSERTION_NS, "Issuer");
   }
 
   public Optional<String> extractSessionIndex(Document doc) {
-    NodeList authnNodes =
-        doc.getElementsByTagNameNS("urn:oasis:names:tc:SAML:2.0:assertion", "AuthnStatement");
+    NodeList authnNodes = doc.getElementsByTagNameNS(SAML_ASSERTION_NS, "AuthnStatement");
 
     return (authnNodes.getLength() > 0)
         ? Optional.of(((Element) authnNodes.item(0)).getAttribute("SessionIndex"))
@@ -419,7 +518,7 @@ public class SamlValidator {
 
   public Map<String, String> extractAttributes(Document doc) {
     NodeList attributeStatements =
-        doc.getElementsByTagNameNS("urn:oasis:names:tc:SAML:2.0:assertion", "AttributeStatement");
+        doc.getElementsByTagNameNS(SAML_ASSERTION_NS, "AttributeStatement");
 
     Map<String, String> attributes = new HashMap<>();
 
