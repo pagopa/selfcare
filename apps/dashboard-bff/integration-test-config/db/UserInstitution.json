@@ -604,5 +604,29 @@
     ],
     "userId": "85a521d6-2acd-47b9-afed-2f3c65753b7b",
     "userMailUuid": "ID_CONTACTS#8370aa38-a2ab-404b-9b8a-10487167332e"
+  },
+  {
+    "_id": {
+      "$oid": "6a1f3c5e7b9d2f4a6c8e0b13"
+    },
+    "institutionDescription": "PRESTATORE DI SERVIZI FIDUCIARI DI TEST",
+    "institutionId": "8c2d4f6a-1e3b-4d5c-9a7e-2f4b6d8e0a13",
+    "products": [
+      {
+        "createdAt": {
+          "$date": "2026-12-01T09:00:00.000+00:00"
+        },
+        "env": "ROOT",
+        "productId": "prod-io",
+        "productRole": "admin",
+        "role": "DELEGATE",
+        "status": "ACTIVE",
+        "updatedAt": {
+          "$date": "2026-12-01T09:00:00.000+00:00"
+        }
+      }
+    ],
+    "userId": "45a78331-d039-4bfa-8e85-2cbe7f6b7bc8",
+    "userMailUuid": "ID_CONTACTS#8370aa38-a2ab-404b-9b8a-10487167332e"
   }
 ]
