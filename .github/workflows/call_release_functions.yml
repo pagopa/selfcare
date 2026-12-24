@@ -65,7 +65,7 @@ jobs:
           mvn --projects :${{ inputs.app }} --also-make package install -DskipTests \
             -Dquarkus.azure-functions.app-name=${{ format('selc-{0}{1}-onboarding{2}-fn', 'd', inputs.target == 'pnpg' && '-pnpg' || '', inputs.target == 'shared' && '-shared' || '') }}
       - name: Cloud Login
-        uses: pagopa/dx/actions/csp-login@main
+        uses: pagopa/dx/actions/csp-login@7aedb346f6365887e4153288e8983736934ffc4e # main
       - name: Deploy Function App
         shell: bash
         working-directory: apps/${{ inputs.app }}
@@ -121,7 +121,7 @@ jobs:
           mvn --projects :${{ inputs.app }} --also-make package install -DskipTests \
             -Dquarkus.azure-functions.app-name=${{ format('selc-{0}{1}-onboarding{2}-fn', 'u', inputs.target == 'pnpg' && '-pnpg' || '', inputs.target == 'shared' && '-shared' || '') }}
       - name: Cloud Login
-        uses: pagopa/dx/actions/csp-login@main
+        uses: pagopa/dx/actions/csp-login@7aedb346f6365887e4153288e8983736934ffc4e # main
       - name: Deploy Function App
         shell: bash
         working-directory: apps/${{ inputs.app }}
@@ -177,7 +177,7 @@ jobs:
           mvn --projects :${{ inputs.app }} --also-make package install -DskipTests \
             -Dquarkus.azure-functions.app-name=${{ format('selc-{0}{1}-onboarding{2}-fn', 'p', inputs.target == 'pnpg' && '-pnpg' || '', inputs.target == 'shared' && '-shared' || '') }}
       - name: Cloud Login
-        uses: pagopa/dx/actions/csp-login@main
+        uses: pagopa/dx/actions/csp-login@7aedb346f6365887e4153288e8983736934ffc4e # main
       - name: Deploy Function App
         shell: bash
         working-directory: apps/${{ inputs.app }}

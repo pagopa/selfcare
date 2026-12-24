@@ -138,7 +138,7 @@ jobs:
           key: ${{ steps.maven-cache.outputs.cache-primary-key }}
 
   plan:
-    uses: pagopa/dx/.github/workflows/infra_plan.yaml@main
+    uses: pagopa/dx/.github/workflows/infra_plan.yaml@7aedb346f6365887e4153288e8983736934ffc4e # main
     name: "[${{ inputs.environment }}-${{ inputs.domain }}] ${{ inputs.app }} Infra Plan"
     needs: [prepare]
     secrets: inherit
@@ -229,7 +229,7 @@ jobs:
   #         retention-days: 1
 
   release:
-    uses: pagopa/dx/.github/workflows/infra_apply.yaml@main
+    uses: pagopa/dx/.github/workflows/infra_apply.yaml@7aedb346f6365887e4153288e8983736934ffc4e # main
     name: "[${{ inputs.environment }}-${{ inputs.domain }}] ${{ inputs.app }} Infra release"
     needs: [prepare, build_push_docker, plan]
     secrets: inherit
@@ -320,7 +320,7 @@ jobs:
         name: Checkout
 
       - name: Cloud Login
-        uses: pagopa/dx/actions/csp-login@main
+        uses: pagopa/dx/actions/csp-login@7aedb346f6365887e4153288e8983736934ffc4e # main
 
       - name: Extract environment short
         id: extract_env_short
