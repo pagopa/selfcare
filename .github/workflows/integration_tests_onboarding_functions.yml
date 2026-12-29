@@ -77,7 +77,7 @@ jobs:
           skip-extraction: ${{ steps.maven-cache.outputs.cache-hit == 'true' }}
 
       - name: Cloud Login
-        uses: pagopa/dx/actions/csp-login@main
+        uses: pagopa/dx/actions/csp-login@a8001aacf80d35eeb421370dd24e88a6521cf239 # main
 
       - name: Download config from blob-storage
         uses: azure/CLI@965c8d7571d2231a54e321ddd07f7b10317f34d9 # v2
