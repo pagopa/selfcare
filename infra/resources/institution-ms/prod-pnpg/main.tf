@@ -15,7 +15,7 @@ module "local" {
   container_app_environment_name = "selc-p-pnpg-cae-cp"
   ca_resource_group_name         = "selc-p-container-app-rg"
   container_app_min_replicas     = 3
-  container_app_max_replicas     = 5
+  container_app_max_replicas     = 10
   container_app_desired_replicas = "3"
   container_app_cpu              = 1.25
   container_app_memory           = "2.5Gi"
@@ -178,14 +178,18 @@ locals {
     },
     {
       name  = "JAVA_TOOL_OPTIONS"
-      value = "-javaagent:applicationinsights-agent.jar -XX:-UseBASE64Intrinsics -Djava.net.preferIPv4Stack=true -Dnetworkaddress.cache.ttl=30 -Dnetworkaddress.cache.negative.ttl=1"
+      value = "-javaagent:applicationinsights-agent.jar -XX:-UseBASE64Intrinsics -XX:MaxRAMPercentage=70 -Djava.net.preferIPv4Stack=true -Dnetworkaddress.cache.ttl=30 -Dnetworkaddress.cache.negative.ttl=1"
     },
     {
       name  = "APPLICATIONINSIGHTS_INSTRUMENTATION_LOGGING_LEVEL"
       value = "OFF"
     },
     {
-      name  = "EXTERNAL_API_LOG_LEVEL"
+      name  = "APP_LOG_LEVEL"
+      value = "INFO"
+    },
+    {
+      name  = "MONGO_TEMPLATE_LOG_LEVEL"
       value = "INFO"
     },
     {
@@ -245,13 +249,26 @@ locals {
 module "container_app_institution_ms_pnpg" {
   source = "../../_modules/container_app_microservice"
 
-  env_short                      = module.local.config.env_short
-  resource_group_name            = module.local.config.ca_resource_group_name
-  container_app                  = module.local.config.container_app
+  env_short           = module.local.config.env_short
+  resource_group_name = module.local.config.ca_resource_group_name
+  container_app = merge(module.local.config.container_app, {
+    scale_rules = concat(module.local.config.container_app.scale_rules, [
+      {
+        name = "http-scale-rule"
+        custom = {
+          type = "http"
+          metadata = {
+            concurrentRequests = "30"
+          }
+        }
+      }
+    ])
+  })
   container_app_name             = "selc-${module.local.config.env_short}-pnpg-institution-ms"
   container_app_environment_name = module.local.config.container_app_environment_name
   image_name                     = "selfcare-institution-ms"
   image_tag                      = var.image_tag
+  probes                         = module.local.config.spring_health_probes
   app_settings                   = local.app_settings_institution_ms
   secrets_names                  = local.secrets_names_institution_ms
   workload_profile_name          = null

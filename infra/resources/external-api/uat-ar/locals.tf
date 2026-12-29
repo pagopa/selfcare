@@ -13,6 +13,7 @@ module "local" {
   private_dns_name_domain        = "mangopond-2a5d4d65.westeurope.azurecontainerapps.io"
   container_app_environment_name = "selc-u-cae-002"
   ca_resource_group_name         = "selc-u-container-app-002-rg"
+  container_app_max_replicas     = 5
 }
 
 locals {
@@ -55,9 +56,19 @@ locals {
   container_app = {
     min_replicas = module.local.config.container_app.min_replicas
     max_replicas = module.local.config.container_app.max_replicas
-    scale_rules  = module.local.config.container_app.scale_rules
-    cpu          = 0.5
-    memory       = "1Gi"
+    scale_rules = concat(module.local.config.container_app.scale_rules, [
+      {
+        name = "http-scale-rule"
+        custom = {
+          type = "http"
+          metadata = {
+            concurrentRequests = "30"
+          }
+        }
+      }
+    ])
+    cpu    = 0.5
+    memory = "1Gi"
   }
 
   spring_boot_health_probes = [
@@ -148,7 +159,15 @@ locals {
     },
     {
       name  = "REST_CLIENT_CONNECT_TIMEOUT"
-      value = "60000"
+      value = "10000"
+    },
+    {
+      name  = "MS_CORE_REST_CLIENT_CONNECT_TIMEOUT"
+      value = "2000"
+    },
+    {
+      name  = "MS_CORE_REST_CLIENT_READ_TIMEOUT"
+      value = "10000"
     },
     {
       name  = "MS_PRODUCT_URL"

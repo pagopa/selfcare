@@ -423,6 +423,7 @@ module "container_app_institution_ms" {
   container_app_environment_name = module.local.config.container_app_environment_name
   image_name                     = "selfcare-institution-ms"
   image_tag                      = var.image_tag
+  probes                         = module.local.config.spring_health_probes
   app_settings                   = local.app_settings_institution_ms
   secrets_names                  = local.secrets_names_institution_ms
   key_vault_resource_group_name  = module.local.config.key_vault_resource_group_name

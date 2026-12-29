@@ -72,10 +72,14 @@ APIM APIs are defined in `infra/resources/_modules/apim_external_api` (`apim.tf`
 | `external/pdnd` | `api/pdnd_infocamere_api/v1` | `ext-api-backend` |
 | `external/onboarding-auto`, `external/onboarding-io` | `api/external-api-onboarding-{auto,io}/v1` | `ext-api-backend` |
 | `external/contract`, `external/contracts` | `api/external_api_contract/v1` | `ext-api-backend` |
-| `external/data-vault` (PNPG) | `api_pnpg/external_api_data_vault/v1` | `pnpg-ext-api-backend` |
+| `external/data-vault` (PNPG) | `api_pnpg/external_api_data_vault/v1` | `pnpg-ext-api-backend` (`addInstitutionUsingPOST`), `pnpg-institution-ms` (`getInstitution`) |
 | `external/pn-pg` (PNPG) | `api_pnpg/external_api_for_pnpg/v2` | `pnpg-ext-api-backend` |
 | `external/pn-pg/support` (PNPG) | `api_pnpg/pnpg_support_service/v1` | `pnpg-ext-api-backend` |
 | `external/internal/pn-pg` (PNPG) | `api_pnpg/internal_api_for_pnpg/v1` | `pnpg-ext-api-backend` |
+
+In dev and uat the PNPG APIs are routed to the AR Container Apps (`ca_pnpg_name_prefix = ""` in `infra/resources/api/{dev,uat}-ar`); only prod uses the dedicated `pnpg-` ones.
+
+`external/data-vault` has its own policy (`api_pnpg/external_api_data_vault/v1/base_policy.xml.tpl`): the internal JWT is cached for 20 minutes per subscription, the backend timeout is 15 seconds and the optional `data_vault_rate_limit` module variable limits the calls overall and per subscription (`429` with `Retry-After`). The limit is set in dev and uat only.
 
 The default `service_url` is the external-api Container App, but operation policies (`MS_BACKEND_URL`) reroute several operations directly to other services (for example `party-reg-proxy`, i.e. [registry-proxy](registry-proxy.md)). Changes to `api/ms_external_api/v2/openapi.*.json` are checked by `pr_detect_openapi_selc_external.yml`; other `pr_detect_openapi_*` workflows cover the contract, onboarding-auto/io and PNPG specs. APIM is released by `release_apim.yml` (`infra/resources/api/<env>-ar`).
 
@@ -109,7 +113,7 @@ Files under `apps/external-api/src/main/resources/config/`.
 | Server, logging | `EXT_API_SERVER_PORT`, `APP_LOG_LEVEL` (`application.yml`) |
 | Tenant / JWT | `SELFCARE_TENANT_DATA_ISOLATION`, `TENANT_SUPPORTED_TENANTS`, `JWT_TENANT_CLAIM_REQUIRED`, `JWT_EXPECTED_ISSUER`, `JWT_EXPECTED_AUDIENCE`; secret-backed names referenced by the registry (e.g. `JWT_PUBLIC_KEY_AR`, `USER_REGISTRY_API_KEY_AR`, `CONTRACTS_STORAGE_CONNECTION_STRING_AR`) |
 | Downstream URLs | `MS_CORE_URL`, `SELFCARE_USER_URL`, `MS_ONBOARDING_URL`, `MS_PRODUCT_URL`, `MS_DOCUMENT_URL`, `USERVICE_PARTY_REGISTRY_PROXY_URL`, `USERVICE_USER_REGISTRY_URL` |
-| Feign | `REST_CLIENT_CONNECT_TIMEOUT`, `REST_CLIENT_READ_TIMEOUT`, `REST_CLIENT_LOGGER_LEVEL`, `REST_CLIENT_MAX_CONNECTION*`, per-client `*_CONNECT_TIMEOUT` / `*_READ_TIMEOUT` / `*_LOGGER_LEVEL` |
+| Feign | `REST_CLIENT_CONNECT_TIMEOUT`, `REST_CLIENT_READ_TIMEOUT`, `REST_CLIENT_LOGGER_LEVEL`, `REST_CLIENT_MAX_CONNECTION*`, per-client `*_CONNECT_TIMEOUT` / `*_READ_TIMEOUT` / `*_LOGGER_LEVEL` (logger level defaults to `NONE`: `FULL` writes tokens and personal data to the logs) |
 | Business | `ONBOARDING_ALLOWED_INSTITUTIONS_PRODUCTS`, `ALLOWED_SERVICE_TYPES` (`core-config.properties`) |
 
 Terraform values and Key Vault secret names are in `infra/resources/external-api/<env>-<tenant>/locals.tf`.

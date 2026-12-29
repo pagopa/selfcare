@@ -81,7 +81,15 @@ locals {
     },
     {
       name  = "REST_CLIENT_CONNECT_TIMEOUT"
-      value = "60000"
+      value = "10000"
+    },
+    {
+      name  = "MS_CORE_REST_CLIENT_CONNECT_TIMEOUT"
+      value = "2000"
+    },
+    {
+      name  = "MS_CORE_REST_CLIENT_READ_TIMEOUT"
+      value = "10000"
     },
     {
       name  = "MS_PRODUCT_URL"

@@ -26,4 +26,10 @@ module "apim" {
   ca_pnpg_name_prefix              = ""
   developer_path                   = "${path.module}/developer"
   tenant_registry                  = module.local.config.tenant_registry
+
+  data_vault_rate_limit = {
+    total_calls            = 500
+    subscription_calls     = 200
+    renewal_period_seconds = 10
+  }
 }

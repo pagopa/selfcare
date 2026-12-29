@@ -112,6 +112,15 @@ variable "ca_pnpg_name_prefix" {
   description = "Container App name prefix of the PNPG API backends: \"pnpg-\" targets the dedicated PNPG containers, \"\" the AR containers serving both tenants"
 }
 
+variable "data_vault_rate_limit" {
+  type = object({
+    total_calls            = number
+    subscription_calls     = number
+    renewal_period_seconds = number
+  })
+  default     = null
+  description = "Rate limits of the PNPG Data Vault API, overall and per subscription, over the renewal period. When null no limit is applied"
+}
 
 variable "domain" {
   type = string

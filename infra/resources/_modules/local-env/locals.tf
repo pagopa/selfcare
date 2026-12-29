@@ -228,6 +228,43 @@ locals {
     }
   ]
 
+  # Liveness excludes external dependencies: a MongoDB or Blob Storage outage must not restart the containers
+  spring_health_probes = [
+    {
+      httpGet = {
+        path   = "actuator/health/liveness"
+        port   = 8080
+        scheme = "HTTP"
+      }
+      timeoutSeconds      = 30
+      type                = "Liveness"
+      failureThreshold    = 3
+      initialDelaySeconds = 1
+    },
+    {
+      httpGet = {
+        path   = "actuator/health/readiness"
+        port   = 8080
+        scheme = "HTTP"
+      }
+      timeoutSeconds      = 30
+      type                = "Readiness"
+      failureThreshold    = 30
+      initialDelaySeconds = 3
+    },
+    {
+      httpGet = {
+        path   = "actuator/health/liveness"
+        port   = 8080
+        scheme = "HTTP"
+      }
+      timeoutSeconds      = 30
+      type                = "Startup"
+      failureThreshold    = 30
+      initialDelaySeconds = 30
+    }
+  ]
+
   # ============================================================
   # Tags
   # ============================================================

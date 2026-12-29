@@ -15,7 +15,7 @@ module "local" {
   container_app_environment_name = "selc-p-pnpg-cae-cp"
   ca_resource_group_name         = "selc-p-container-app-rg"
   container_app_min_replicas     = 3
-  container_app_max_replicas     = 5
+  container_app_max_replicas     = 10
   container_app_desired_replicas = "3"
   container_app_cpu              = 1.25
   container_app_memory           = "2.5Gi"
@@ -72,7 +72,15 @@ locals {
     },
     {
       name  = "REST_CLIENT_CONNECT_TIMEOUT"
-      value = "60000"
+      value = "10000"
+    },
+    {
+      name  = "MS_CORE_REST_CLIENT_CONNECT_TIMEOUT"
+      value = "2000"
+    },
+    {
+      name  = "MS_CORE_REST_CLIENT_READ_TIMEOUT"
+      value = "10000"
     },
     {
       name  = "MS_PRODUCT_URL"
@@ -80,15 +88,15 @@ locals {
     },
     {
       name  = "JAVA_TOOL_OPTIONS"
-      value = "-javaagent:applicationinsights-agent.jar -XX:-UseBASE64Intrinsics -Djava.net.preferIPv4Stack=true -Dnetworkaddress.cache.ttl=30 -Dnetworkaddress.cache.negative.ttl=1"
+      value = "-javaagent:applicationinsights-agent.jar -XX:-UseBASE64Intrinsics -XX:MaxRAMPercentage=70 -Djava.net.preferIPv4Stack=true -Dnetworkaddress.cache.ttl=30 -Dnetworkaddress.cache.negative.ttl=1"
     },
     {
       name  = "APPLICATIONINSIGHTS_INSTRUMENTATION_LOGGING_LEVEL"
       value = "OFF"
     },
     {
-      name  = "EXTERNAL_API_LOG_LEVEL"
-      value = "DEBUG"
+      name  = "APP_LOG_LEVEL"
+      value = "INFO"
     },
     {
       name  = "MS_ONBOARDING_URL"

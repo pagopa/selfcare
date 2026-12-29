@@ -140,6 +140,7 @@
 | <a name="input_ca_pnpg_suffix_dns_private_name"></a> [ca\_pnpg\_suffix\_dns\_private\_name](#input\_ca\_pnpg\_suffix\_dns\_private\_name) | CA PNPG suffix private DNS record | `string` | n/a | yes |
 | <a name="input_ca_suffix_dns_private_name"></a> [ca\_suffix\_dns\_private\_name](#input\_ca\_suffix\_dns\_private\_name) | CA suffix private DNS record | `string` | n/a | yes |
 | <a name="input_cidr_subnet_apim"></a> [cidr\_subnet\_apim](#input\_cidr\_subnet\_apim) | Address prefixes subnet api management. | `list(string)` | `null` | no |
+| <a name="input_data_vault_rate_limit"></a> [data\_vault\_rate\_limit](#input\_data\_vault\_rate\_limit) | Rate limits of the PNPG Data Vault API, overall and per subscription, over the renewal period. When null no limit is applied | <pre>object({<br/>    total_calls            = number<br/>    subscription_calls     = number<br/>    renewal_period_seconds = number<br/>  })</pre> | `null` | no |
 | <a name="input_developer_path"></a> [developer\_path](#input\_developer\_path) | Path where is located developer index.html file | `string` | n/a | yes |
 | <a name="input_dns_zone_prefix"></a> [dns\_zone\_prefix](#input\_dns\_zone\_prefix) | The dns subdomain. | `string` | `"selfcare"` | no |
 | <a name="input_domain"></a> [domain](#input\_domain) | n/a | `string` | `"pnpg"` | no |
