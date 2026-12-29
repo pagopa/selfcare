@@ -262,7 +262,7 @@ module "container_app_hub_spid_login" {
   app_settings                   = local.app_settings
   secrets_names                  = local.secrets_names
   workload_profile_name          = null
-  image_tag                      = "6.0.1"
+  image_tag                      = "6.0.2"
   key_vault_resource_group_name  = module.local.config.key_vault_resource_group_name
   key_vault_name                 = module.local.config.key_vault_name
   probes                         = local.probes
