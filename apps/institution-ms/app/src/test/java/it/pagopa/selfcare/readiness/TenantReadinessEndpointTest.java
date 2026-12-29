@@ -92,6 +92,17 @@ class TenantReadinessEndpointTest {
         assertTrue(tenantContext.tenantId().isEmpty());
     }
 
+    @Test
+    void livenessEndpointStaysUpWhenMongoIsDown() throws Exception {
+        failPnpgPing.set(true);
+
+        ResponseEntity<String> response =
+                restTemplate.getForEntity("/actuator/health/liveness", String.class);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals("UP", objectMapper.readTree(response.getBody()).path("status").asText());
+    }
+
     @SpringBootConfiguration
     @EnableAutoConfiguration(exclude = MongoAutoConfiguration.class)
     @Import(MongoReadinessIndicator.class)

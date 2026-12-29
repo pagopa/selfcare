@@ -34,6 +34,7 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DuplicateKeyException;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -304,6 +305,33 @@ class InstitutionServiceImplTest {
         assertEquals(response.getExternalId(), taxId);
         verify(institutionConnector).findByExternalId(any());
         verify(institutionConnector, never()).save(any());
+    }
+
+    @Test
+    void createPgInstitutionReturnsInstitutionCreatedByConcurrentRequest() {
+        String taxId = "taxId";
+        Institution existing = new Institution();
+        when(institutionConnector.findByExternalId(taxId)).thenReturn(Optional.empty(), Optional.of(existing));
+        when(institutionConnector.save(any())).thenThrow(new DuplicateKeyException("duplicated externalId"));
+
+        Institution response = institutionServiceImpl.createPgInstitution(taxId, "description", null, false, mock(SelfCareUser.class));
+
+        assertSame(existing, response);
+        verify(institutionConnector).save(any());
+    }
+
+    @Test
+    void createPgInstitutionRethrowsDuplicateKeyWhenInstitutionIsNotFound() {
+        String taxId = "taxId";
+        DuplicateKeyException duplicateKeyException = new DuplicateKeyException("duplicated key");
+        SelfCareUser selfCareUser = mock(SelfCareUser.class);
+        when(institutionConnector.findByExternalId(taxId)).thenReturn(Optional.empty());
+        when(institutionConnector.save(any())).thenThrow(duplicateKeyException);
+
+        DuplicateKeyException thrown = assertThrows(DuplicateKeyException.class,
+                () -> institutionServiceImpl.createPgInstitution(taxId, "description", null, false, selfCareUser));
+
+        assertSame(duplicateKeyException, thrown);
     }
 
     @Test
