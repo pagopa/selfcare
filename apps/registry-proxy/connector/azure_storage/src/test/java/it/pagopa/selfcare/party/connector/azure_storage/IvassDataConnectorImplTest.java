@@ -70,6 +70,46 @@ class IvassDataConnectorImplTest {
     }
 
     @Test
+    void getInsurancesRemovesUtf8BomAndLeadingWhitespaceFromHeader() {
+        final String filename = "test.csv";
+        IvassDataConnector ivassDataConnector = new IvassDataConnectorImpl(
+                filename,
+                List.of("ElencoI"),
+                List.of("DANNI"),
+                azureBlobClientMock);
+        ResourceResponse response = new ResourceResponse();
+        String csv = "\uFEFF CODICE_IVASS;CODICE_FISCALE;DENOMINAZIONE_IMPRESA;PEC;TIPO_LAVORO;TIPO_ALBO\n"
+                + "D0001;12345678901;Company;company@pec.it;DANNI;Elenco I - imprese\n";
+        response.setData(csv.getBytes(StandardCharsets.UTF_8));
+        when(azureBlobClientMock.getFile(filename)).thenReturn(response);
+
+        List<InsuranceCompany> companies = ivassDataConnector.getInsurances();
+
+        assertEquals(1, companies.size());
+        assertEquals("D0001", companies.get(0).getOriginId());
+        assertEquals("D0001", companies.get(0).getId());
+    }
+
+    @Test
+    void getInsurancesSkipsRowsMissingFieldsRequiredByLucene() {
+        final String filename = "test.csv";
+        IvassDataConnector ivassDataConnector = new IvassDataConnectorImpl(
+                filename,
+                List.of("ElencoI"),
+                List.of("DANNI"),
+                azureBlobClientMock);
+        ResourceResponse response = new ResourceResponse();
+        String csv = "CODICE_IVASS;CODICE_FISCALE;DENOMINAZIONE_IMPRESA;PEC;TIPO_LAVORO;TIPO_ALBO\n"
+                + ";12345678901;Company;company@pec.it;DANNI;Elenco I - imprese\n";
+        response.setData(csv.getBytes(StandardCharsets.UTF_8));
+        when(azureBlobClientMock.getFile(filename)).thenReturn(response);
+
+        List<InsuranceCompany> companies = ivassDataConnector.getInsurances();
+
+        assertTrue(companies.isEmpty());
+    }
+
+    @Test
     void getInsurancesFileNotFound() {
         final String filename = "test.csv";
         IvassDataConnector ivassDataConnector = new IvassDataConnectorImpl(filename, List.of(), List.of(), azureBlobClientMock);

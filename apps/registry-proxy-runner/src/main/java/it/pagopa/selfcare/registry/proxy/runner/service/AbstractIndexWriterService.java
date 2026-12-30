@@ -37,6 +37,18 @@ public abstract class AbstractIndexWriterService<T, D> implements IndexWriterSer
       return;
     }
 
+    Set<String> sourceIds =
+        items.stream()
+            .map(this::getId)
+            .filter(id -> id != null && !id.isBlank())
+            .collect(Collectors.toSet());
+
+    // An unexpected source payload (e.g. an HTML error page) must not wipe the whole index
+    if (sourceIds.isEmpty()) {
+      log.warn("[{}] No items with a valid id, skipping", getEntityName());
+      return;
+    }
+
     Map<String, IpaInstitutionIndex> itemsIndexed = fetchAll();
 
     List<T> toIndex =
@@ -62,12 +74,6 @@ public abstract class AbstractIndexWriterService<T, D> implements IndexWriterSer
     }
 
     // Delete documents that are no longer present in the source data
-    Set<String> sourceIds =
-        items.stream()
-            .map(this::getId)
-            .filter(id -> id != null && !id.isBlank())
-            .collect(Collectors.toSet());
-
     List<String> toDelete =
         itemsIndexed.keySet().stream().filter(id -> !sourceIds.contains(id)).toList();
 
