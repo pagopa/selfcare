@@ -169,6 +169,10 @@ locals {
       value = "https://infostat-ivass.bancaditalia.it"
     },
     {
+      name  = "IVASS_SOURCE"
+      value = "azure"
+    },
+    {
       name  = "REDIS_URL"
       value = "selc-${module.local.config.env_short}-weu-pnpg-redis.redis.cache.windows.net"
     },
