@@ -68,11 +68,12 @@ module "apim_pnpg_external_api_data_vault_v1" {
     basePath = "v1"
   })
 
-  xml_content = templatefile("${path.module}/api_pnpg/jwt_base_policy.xml.tpl", {
+  xml_content = templatefile("${path.module}/api_pnpg/external_api_data_vault/v1/base_policy.xml.tpl", {
     API_DOMAIN                 = local.api_pnpg_domain
     KID                        = data.azurerm_key_vault_secret.jwt_kid_pnpg.value
     JWT_CERTIFICATE_THUMBPRINT = azurerm_api_management_certificate.jwt_certificate_pnpg.thumbprint
     APP_TENANT_ID              = local.tenant_id_pnpg
+    RATE_LIMIT                 = var.data_vault_rate_limit
   })
 
   subscription_required = true

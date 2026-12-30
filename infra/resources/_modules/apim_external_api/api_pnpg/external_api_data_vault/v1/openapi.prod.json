@@ -65,6 +65,17 @@
               }
             }
           },
+          "429": {
+            "description": "Too Many Requests",
+            "headers": {
+              "retry-after": {
+                "description": "Seconds to wait before retrying the request",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal Server Error",
             "content": {
@@ -135,6 +146,17 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "headers": {
+              "retry-after": {
+                "description": "Seconds to wait before retrying the request",
+                "schema": {
+                  "type": "integer"
                 }
               }
             }

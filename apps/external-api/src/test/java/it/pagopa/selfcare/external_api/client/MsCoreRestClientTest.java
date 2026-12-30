@@ -1,6 +1,8 @@
 package it.pagopa.selfcare.external_api.client;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import com.github.tomakehurst.wiremock.stubbing.StubMapping;
+import feign.RetryableException;
 import it.pagopa.selfcare.commons.connector.rest.BaseFeignRestClientTest;
 import it.pagopa.selfcare.commons.connector.rest.RestTestUtils;
 import it.pagopa.selfcare.external_api.client.config.MsCoreRestClientTestConfig;
@@ -20,15 +22,20 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.support.TestPropertySourceUtils;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static it.pagopa.selfcare.commons.utils.TestUtils.checkNotNullFields;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @TestPropertySource(
         locations = "classpath:config/ms-core-rest-client.properties",
         properties = {
                 "logging.level.it.pagopa.selfcare.external_api.connector.rest=DEBUG",
                 "spring.application.name=selc-external-api-connector-rest",
-                "spring.cloud.openfeign.okhttp.enabled=true"
+                "spring.cloud.openfeign.okhttp.enabled=true",
+                "MS_CORE_REST_CLIENT_READ_TIMEOUT=1000"
         })
 @ContextConfiguration(
         initializers = MsCoreRestClientTest.RandomPortInitializer.class,
@@ -70,5 +77,18 @@ class MsCoreRestClientTest extends BaseFeignRestClientTest {
         checkNotNullFields(response);
     }
 
+    @Test
+    void createPnPgInstitutionFailsWhenConfiguredReadTimeoutIsExceeded() {
+        CreatePnPgInstitutionRequest request = new CreatePnPgInstitutionRequest(new CreatePnPgInstitution());
+        StubMapping slowStub = wm.stubFor(post(urlPathEqualTo("/external/institutions/pn-pg"))
+                .atPriority(1)
+                .willReturn(okJson("{}").withFixedDelay(3000)));
+
+        try {
+            assertThrows(RetryableException.class, () -> restClient.createPnPgInstitution(request));
+        } finally {
+            wm.removeStub(slowStub);
+        }
+    }
 
 }

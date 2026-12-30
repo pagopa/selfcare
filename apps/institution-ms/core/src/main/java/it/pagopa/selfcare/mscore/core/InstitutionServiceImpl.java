@@ -21,6 +21,7 @@ import it.pagopa.selfcare.mscore.model.institution.*;
 import it.pagopa.selfcare.onboarding.common.InstitutionType;
 import lombok.extern.slf4j.Slf4j;
 import org.owasp.encoder.Encode;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
@@ -232,8 +233,21 @@ public class InstitutionServiceImpl implements InstitutionService {
     @Override
     public Institution createPgInstitution(String taxId, String description, String istatCode, boolean existsInRegistry, SelfCareUser selfCareUser) {
         return institutionConnector.findByExternalId(taxId)
-                .orElseGet(() -> createNewInstitution(taxId, description, istatCode, existsInRegistry, selfCareUser));
+                .orElseGet(() -> createOrGetConcurrentlyCreated(taxId, description, istatCode, existsInRegistry, selfCareUser));
 
+    }
+
+    /**
+     * A concurrent request can create the same institution between the lookup and the save:
+     * the unique index rejects the second insert, so the institution already created is returned.
+     */
+    private Institution createOrGetConcurrentlyCreated(String taxId, String description, String istatCode, boolean existsInRegistry, SelfCareUser selfCareUser) {
+        try {
+            return createNewInstitution(taxId, description, istatCode, existsInRegistry, selfCareUser);
+        } catch (DuplicateKeyException e) {
+            log.warn("Institution already created by a concurrent request, returning the existing one");
+            return institutionConnector.findByExternalId(taxId).orElseThrow(() -> e);
+        }
     }
 
     private Institution createNewInstitution(String taxId, String description, String istatCode, boolean existsInRegistry, SelfCareUser selfCareUser) {

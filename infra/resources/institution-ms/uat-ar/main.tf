@@ -13,6 +13,7 @@ module "local" {
   private_dns_name_domain        = "mangopond-2a5d4d65.westeurope.azurecontainerapps.io"
   container_app_environment_name = "selc-u-cae-002"
   ca_resource_group_name         = "selc-u-container-app-002-rg"
+  container_app_max_replicas     = 5
 }
 
 ###############################################################################
@@ -413,13 +414,26 @@ locals {
 module "container_app_institution_ms" {
   source = "../../_modules/container_app_microservice"
 
-  env_short                      = module.local.config.env_short
-  resource_group_name            = module.local.config.ca_resource_group_name
-  container_app                  = module.local.config.container_app
+  env_short           = module.local.config.env_short
+  resource_group_name = module.local.config.ca_resource_group_name
+  container_app = merge(module.local.config.container_app, {
+    scale_rules = concat(module.local.config.container_app.scale_rules, [
+      {
+        name = "http-scale-rule"
+        custom = {
+          type = "http"
+          metadata = {
+            concurrentRequests = "30"
+          }
+        }
+      }
+    ])
+  })
   container_app_name             = "selc-${module.local.config.env_short}-institution-ms"
   container_app_environment_name = module.local.config.container_app_environment_name
   image_name                     = "selfcare-institution-ms"
   image_tag                      = var.image_tag
+  probes                         = module.local.config.spring_health_probes
   app_settings                   = local.app_settings_institution_ms
   secrets_names                  = local.secrets_names_institution_ms
   key_vault_resource_group_name  = module.local.config.key_vault_resource_group_name
