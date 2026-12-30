@@ -30,7 +30,10 @@ public class IvassDataTemplate implements InsuranceCompany {
     private String address;
 
     public String getTaxCode() {
-        if(!StringUtils.isBlank(this.taxCode) && this.taxCode.length() < 11) {
+        if (StringUtils.isBlank(this.taxCode)) {
+            return this.taxCode;
+        }
+        if (this.taxCode.length() < 11) {
             return StringUtils.leftPad(this.taxCode, 11, "0");
         }
         return this.taxCode.trim();
