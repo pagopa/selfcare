@@ -2,11 +2,12 @@ package it.pagopa.selfcare.registry.proxy.runner.service;
 
 import com.opencsv.bean.CsvToBean;
 import com.opencsv.bean.CsvToBeanBuilder;
-import it.pagopa.selfcare.registry.proxy.runner.client.IvassRestClient;
+import it.pagopa.selfcare.registry.proxy.runner.client.IvassHttpClient;
 import it.pagopa.selfcare.registry.proxy.runner.model.IvassInsuranceCompany;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -14,13 +15,12 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
-import org.eclipse.microprofile.rest.client.inject.RestClient;
 
 @Slf4j
 @ApplicationScoped
 public class IvassDataService {
 
-  @Inject @RestClient IvassRestClient ivassRestClient;
+  @Inject IvassHttpClient ivassHttpClient;
 
   @Inject AzureBlobStorageService storageService;
 
@@ -30,32 +30,90 @@ public class IvassDataService {
   @ConfigProperty(name = "ivass.work-types-admitted")
   List<String> workTypesAdmitted;
 
+  @ConfigProperty(name = "ivass.source")
+  String source;
+
+  @ConfigProperty(name = "ivass.blob.container-name")
+  String blobContainerName;
+
+  @ConfigProperty(name = "ivass.blob.file-name")
+  String blobFileName;
+
   /**
-   * Fetches IVASS insurance companies from the ZIP endpoint, extracts the CSV, parses it, and
-   * filters by registry/work types.
+   * Fetches IVASS insurance companies from the configured source, parses the CSV, and filters by
+   * registry/work types. In auto mode the blob fallback is used when the HTTP source fails or its
+   * response cannot be parsed.
    */
   public List<IvassInsuranceCompany> fetch() {
     log.info("Fetching IVASS insurance companies...");
     try {
-      byte[] zip = ivassRestClient.retrieveDataSource();
-      byte[] csv = extractFirstEntryFromZip(zip);
-      csv = removeUtf8Bom(csv);
-      storageService.saveDaily(csv, "opendata/ivass");
-      List<IvassInsuranceCompany> companies = parseCsv(csv);
-      List<IvassInsuranceCompany> filtered = filterCompanies(companies);
-      log.info(
-          "Fetched {} IVASS insurance companies ({} after filtering)",
-          companies.size(),
-          filtered.size());
-      return filtered;
+      return switch (source.trim().toLowerCase()) {
+        case "http" -> fetchFromHttp();
+        case "blob" -> fetchFromBlob();
+        case "auto" -> fetchAutomatically();
+        default ->
+            throw new IllegalArgumentException(
+                "Invalid IVASS source '" + source + "'. Expected one of: auto, http, blob");
+      };
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      log.error("Interrupted while fetching IVASS insurance companies", e);
+      return Collections.emptyList();
     } catch (Exception e) {
       log.error("Error fetching IVASS insurance companies", e);
       return Collections.emptyList();
     }
   }
 
+  private List<IvassInsuranceCompany> fetchAutomatically() throws Exception {
+    try {
+      return fetchFromHttp();
+    } catch (InterruptedException e) {
+      throw e;
+    } catch (Exception e) {
+      log.warn(
+          "IVASS HTTP source unavailable or invalid; falling back to blob '{}/{}': {}",
+          blobContainerName,
+          blobFileName,
+          e.getMessage());
+      return fetchFromBlob();
+    }
+  }
+
+  private List<IvassInsuranceCompany> fetchFromHttp() throws Exception {
+    log.info("Fetching IVASS insurance companies from HTTP source");
+    byte[] zip = ivassHttpClient.retrieveDataSource();
+    return parseFilterAndSave(extractFirstEntryFromZip(zip), "HTTP");
+  }
+
+  private List<IvassInsuranceCompany> fetchFromBlob() {
+    log.info(
+        "Fetching IVASS insurance companies from blob source '{}/{}'",
+        blobContainerName,
+        blobFileName);
+    return parseFilterAndSave(storageService.download(blobContainerName, blobFileName), "blob");
+  }
+
+  private List<IvassInsuranceCompany> parseFilterAndSave(byte[] sourceData, String sourceName) {
+    byte[] csv = removeUtf8Bom(sourceData);
+    List<IvassInsuranceCompany> companies = parseCsv(csv);
+    if (companies.isEmpty()) {
+      throw new IllegalStateException("IVASS " + sourceName + " source did not contain valid CSV data");
+    }
+    storageService.saveDaily(csv, "opendata/ivass");
+    List<IvassInsuranceCompany> filtered = filterCompanies(companies);
+    log.info(
+        "Fetched {} IVASS insurance companies from {} ({} after filtering)",
+        companies.size(),
+        sourceName,
+        filtered.size());
+    return filtered;
+  }
+
   private List<IvassInsuranceCompany> parseCsv(byte[] csv) {
-    try (Reader reader = new BufferedReader(new InputStreamReader(new ByteArrayInputStream(csv)))) {
+    try (Reader reader =
+        new BufferedReader(
+            new InputStreamReader(new ByteArrayInputStream(csv), StandardCharsets.UTF_8))) {
       CsvToBean<IvassInsuranceCompany> csvToBean =
           new CsvToBeanBuilder<IvassInsuranceCompany>(reader)
               .withType(IvassInsuranceCompany.class)
