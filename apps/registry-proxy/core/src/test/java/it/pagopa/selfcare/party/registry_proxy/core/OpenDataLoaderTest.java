@@ -78,12 +78,6 @@ class OpenDataLoaderTest {
   @Test
   void run_ipaIndexingDisabled() {
     // given
-    final List categories = List.of();
-    when(openDataConnector.getCategories()).thenReturn(categories);
-    final List aoos = List.of();
-    when(openDataConnector.getAOOs()).thenReturn(aoos);
-    final List uos = List.of();
-    when(openDataConnector.getUOs()).thenReturn(uos);
     final List stations = List.of();
     final List insuranceCompanies = List.of();
     when(anacService.loadStations()).thenReturn(stations);
@@ -104,10 +98,13 @@ class OpenDataLoaderTest {
     loader.run();
     // then
     verify(openDataConnector, never()).getInstitutions();
+    verify(openDataConnector, never()).getCategories();
+    verify(openDataConnector, never()).getAOOs();
+    verify(openDataConnector, never()).getUOs();
     verifyNoInteractions(institutionIndexWriterService);
-    verify(categoryIndexWriterService, times(1)).adds(categories);
-    verify(aooIndexWriterService, times(1)).adds(aoos);
-    verify(uoIndexWriterService, times(1)).adds(uos);
+    verifyNoInteractions(categoryIndexWriterService);
+    verifyNoInteractions(aooIndexWriterService);
+    verifyNoInteractions(uoIndexWriterService);
     verify(pdndIndexWriterService, times(1)).adds(stations);
     verify(ivassIndexWriterService, times(1)).adds(insuranceCompanies);
   }
@@ -139,5 +136,11 @@ class OpenDataLoaderTest {
     // then
     verify(institutionIndexWriterService, times(1)).addsForced(institutions);
     verify(institutionIndexWriterService, never()).adds(any());
+    verify(openDataConnector, times(1)).getCategories();
+    verify(categoryIndexWriterService, times(1)).adds(any());
+    verify(openDataConnector, times(1)).getAOOs();
+    verify(aooIndexWriterService, times(1)).adds(any());
+    verify(openDataConnector, times(1)).getUOs();
+    verify(uoIndexWriterService, times(1)).adds(any());
   }
 }
