@@ -363,7 +363,7 @@ locals {
     },
     {
       name  = "IVASS_SOURCE"
-      value = "azure"
+      value = "rest"
     },
     {
       name  = "REDIS_URL"
