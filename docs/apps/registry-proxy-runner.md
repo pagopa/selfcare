@@ -56,7 +56,8 @@ None. The job exposes no HTTP endpoints and has no OpenAPI spec.
 
 - IndicePA open data (`IPA_OPEN_DATA_URL` + per-dataset endpoints).
 - ANAC: `anac-data.csv` in the `$web` container of the checkout storage account, uploaded by `infra/core/_modules/resources` and also read by registry-proxy.
-- IVASS: ZIP export from `IVASS_BASE_URL` + `IVASS_DATA_PATH`.
+- IVASS: ZIP export from `IVASS_BASE_URL` + `IVASS_DATA_PATH`; in `auto` mode it falls back to
+  `BLOB_IVASS_FILENAME` in `IVASS_BLOB_CONTAINER_REF` when the HTTP source is unavailable or invalid.
 - Azure AI Search service `selc-<env>-<location>-ar-srch` (set in Terraform as `AZURE_SEARCH_BASE_URL`).
 - Consumers of the produced indexes: [registry-proxy](registry-proxy.md) (search endpoints) and other services reading the onboarding index.
 
@@ -67,7 +68,7 @@ Source: `apps/registry-proxy-runner/src/main/resources/application.properties`.
 | Group | Env vars (names only) |
 |---|---|
 | IPA open data | `IPA_OPEN_DATA_URL`, `IPA_OPEN_DATA_INSTITUTION_ENDPOINT`, `IPA_OPEN_DATA_CATEGORY_ENDPOINT`, `IPA_OPEN_DATA_AOO_ENDPOINT`, `IPA_OPEN_DATA_UO_ENDPOINT`, `IPA_OPEN_DATA_UO_SFE_ENDPOINT`, `IPA_OPEN_DATA_CONNECT_TIMEOUT`, `IPA_OPEN_DATA_READ_TIMEOUT` |
-| ANAC / IVASS | `ANAC_BLOB_CONTAINER_REF`, `BLOB_ANAC_FILENAME`, `IVASS_BASE_URL`, `IVASS_DATA_PATH`, `IVASS_*_TIMEOUT`, `IVASS_REGISTRY_TYPES`, `IVASS_WORK_TYPES` |
+| ANAC / IVASS | `ANAC_BLOB_CONTAINER_REF`, `BLOB_ANAC_FILENAME`, `IVASS_SOURCE` (`auto`/`http`/`blob`), `IVASS_BLOB_CONTAINER_REF`, `BLOB_IVASS_FILENAME`, `IVASS_BASE_URL`, `IVASS_DATA_PATH`, `IVASS_*_TIMEOUT`, `IVASS_REGISTRY_TYPES`, `IVASS_WORK_TYPES` |
 | AI Search | `AZURE_SEARCH_BASE_URL`, `AZURE_SEARCH_API_KEY`, `AZURE_SEARCH_API_VERSION`, `AZURE_SEARCH_CONNECT_TIMEOUT`, `AZURE_SEARCH_READ_TIMEOUT`, `AZURE_SEARCH_IPA_INSTITUTION_INDEX`, `AZURE_SEARCH_IPA_AOO_INDEX`, `AZURE_SEARCH_IPA_UO_INDEX`, `AZURE_SEARCH_IPA_CATEGORY_INDEX`, `AZURE_SEARCH_ONBOARDING_INDEX`, `AZURE_SEARCH_STATION_INDEX`, `AZURE_SEARCH_INSURANCE_COMPANY_INDEX` |
 | Blob Storage | `BLOB_STORAGE_CONN_STRING`, `AZURE_STORAGE_ACCOUNT_NAME`, `BLOB_CONTAINER_REF`, `AZURE_CLIENT_ID` |
 | Runtime (Terraform) | `JAVA_TOOL_OPTIONS`, `APPLICATIONINSIGHTS_ROLE_NAME`; Key Vault secrets `AZURE_SEARCH_API_KEY`, `APPINSIGHTS_CONNECTION_STRING` |

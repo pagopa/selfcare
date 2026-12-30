@@ -2,6 +2,8 @@ package it.pagopa.selfcare.registry.proxy.runner.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import it.pagopa.selfcare.registry.proxy.runner.client.IvassHttpClient;
@@ -34,6 +36,9 @@ class IvassDataServiceTest {
         ivassDataService, "registryTypesAdmitted", Arrays.asList("ElencoI", "SezioneI"));
     ReflectionTestUtils.setField(
         ivassDataService, "workTypesAdmitted", Arrays.asList("VITA", "MISTA"));
+    ReflectionTestUtils.setField(ivassDataService, "source", "http");
+    ReflectionTestUtils.setField(ivassDataService, "blobContainerName", "$web");
+    ReflectionTestUtils.setField(ivassDataService, "blobFileName", "ivass-data.csv");
   }
 
   @Test
@@ -75,10 +80,50 @@ class IvassDataServiceTest {
   }
 
   @Test
+  void fetch_usesBlobWhenConfigured() throws Exception {
+    ReflectionTestUtils.setField(ivassDataService, "source", "blob");
+    when(storageService.download("$web", "ivass-data.csv")).thenReturn(csvContent());
+
+    List<IvassInsuranceCompany> companies = ivassDataService.fetch();
+
+    assertEquals(1, companies.size());
+    verify(ivassHttpClient, never()).retrieveDataSource();
+  }
+
+  @Test
+  void fetch_fallsBackToBlobInAutoMode() throws Exception {
+    ReflectionTestUtils.setField(ivassDataService, "source", "auto");
+    when(ivassHttpClient.retrieveDataSource()).thenThrow(new RuntimeException("IVASS unavailable"));
+    when(storageService.download("$web", "ivass-data.csv")).thenReturn(csvContent());
+
+    List<IvassInsuranceCompany> companies = ivassDataService.fetch();
+
+    assertEquals(1, companies.size());
+    assertEquals("IV1", companies.get(0).getOriginId());
+  }
+
+  @Test
+  void fetch_fallsBackToBlobWhenHttpPayloadIsInvalid() throws Exception {
+    ReflectionTestUtils.setField(ivassDataService, "source", "auto");
+    when(ivassHttpClient.retrieveDataSource()).thenReturn(new byte[] {1, 2, 3});
+    when(storageService.download("$web", "ivass-data.csv")).thenReturn(csvContent());
+
+    List<IvassInsuranceCompany> companies = ivassDataService.fetch();
+
+    assertEquals(1, companies.size());
+  }
+
+  @Test
   void testRemoveUtf8Bom() {
     byte[] csv = new byte[] {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF, 'a', 'b', 'c'};
     byte[] result = ivassDataService.removeUtf8Bom(csv);
     assertEquals(3, result.length);
     assertEquals('a', result[0]);
+  }
+
+  private byte[] csvContent() {
+    return ("\uFEFF CODICE_IVASS;CODICE_FISCALE;DENOMINAZIONE_IMPRESA;PEC;TIPO_LAVORO;TIPO_ALBO;INDIRIZZO_SEDE_LEGALE_RAPPRESENTANZA_IN_ITALIA\n"
+            + "IV1;12345;Società 1;pec1@test.it;VITA;Elenco I - test;Address 1\n")
+        .getBytes(StandardCharsets.UTF_8);
   }
 }
