@@ -1356,9 +1356,6 @@
           },
           "legalForm": {
             "type": "string"
-          },
-          "idSeq": {
-            "type": "string"
           }
         }
       },
@@ -1794,6 +1791,15 @@
               "type": "string"
             }
           },
+          "compatibleInstitutionTypes": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/InstitutionType1"
+              }
+            }
+          },
           "signingConfiguration": {
             "$ref": "#/components/schemas/SigningConfiguration"
           },
@@ -1918,6 +1924,7 @@
           "PRV_PF",
           "GPU",
           "SCEC",
+          "TSP",
           "DEFAULT"
         ],
         "type": "string"
@@ -2328,6 +2335,15 @@
               "type": "string"
             }
           },
+          "compatibleInstitutionTypes": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/InstitutionType1"
+              }
+            }
+          },
           "signingConfiguration": {
             "$ref": "#/components/schemas/SigningConfiguration"
           },
@@ -2439,6 +2455,15 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "compatibleInstitutionTypes": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/InstitutionType1"
+              }
             }
           },
           "signingConfiguration": {
