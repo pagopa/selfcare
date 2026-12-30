@@ -4,6 +4,7 @@ import static it.pagopa.selfcare.product.model.enums.InstitutionType.DEFAULT;
 import static it.pagopa.selfcare.product.model.enums.InstitutionType.GSP;
 import static it.pagopa.selfcare.product.model.enums.InstitutionType.PA;
 import static it.pagopa.selfcare.product.model.enums.InstitutionType.PSP;
+import static it.pagopa.selfcare.product.model.enums.InstitutionType.PT;
 import static it.pagopa.selfcare.product.model.enums.InstitutionType.SA;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -11,17 +12,20 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkus.test.junit.QuarkusTest;
 import it.pagopa.selfcare.product.config.OnboardingRulesConfig;
 import it.pagopa.selfcare.product.config.OnboardingRulesConfig.ValidationMode;
 import it.pagopa.selfcare.product.exception.InvalidRequestException;
 import it.pagopa.selfcare.product.model.ContractTemplateConfig;
+import it.pagopa.selfcare.product.model.DelegationRule;
 import it.pagopa.selfcare.product.model.OriginEntry;
 import it.pagopa.selfcare.product.model.Product;
 import it.pagopa.selfcare.product.model.RoleMapping;
 import it.pagopa.selfcare.product.model.SigningConfiguration;
 import it.pagopa.selfcare.product.model.WorkflowRule;
 import it.pagopa.selfcare.product.model.enums.ContractType;
+import it.pagopa.selfcare.product.model.enums.DelegationType;
 import it.pagopa.selfcare.product.model.enums.InstitutionType;
 import it.pagopa.selfcare.product.model.enums.Origin;
 import it.pagopa.selfcare.product.model.enums.WorkflowType;
@@ -506,5 +510,88 @@ class OnboardingRulesTest {
     assertThat(compatibility.blockingTypes(PA, List.of(GSP))).isEmpty();
     assertThat(compatibility.blockingTypes(PA, List.of(GSP, SA, PA)))
         .containsExactlyInAnyOrder(SA, PA);
+  }
+
+  private static DelegationRule delegationRule(
+      DelegationType type, List<InstitutionType> from, List<InstitutionType> to) {
+    return DelegationRule.builder()
+        .delegationType(type)
+        .fromInstitutionTypes(from)
+        .toInstitutionTypes(to)
+        .build();
+  }
+
+  private static List<String> delegationProblems(DelegationRule... rules) {
+    return strictRules()
+        .validate(
+            Product.builder().productId("prod-test").delegationRules(Arrays.asList(rules)).build());
+  }
+
+  @Test
+  void delegationRules_absentOrEmptyIsIgnored() {
+    assertThat(strictRules().validate(Product.builder().productId("prod-test").build())).isEmpty();
+    assertThat(delegationProblems()).isEmpty();
+  }
+
+  @Test
+  void delegationRules_acceptsRulesConstrainingOneOrBothSides() {
+    assertThat(
+            delegationProblems(
+                delegationRule(DelegationType.PT, List.of(PA, GSP), List.of(PT)),
+                delegationRule(DelegationType.MEMBERSHIP, List.of(PSP), null),
+                delegationRule(
+                    DelegationType.RECIPIENT, List.of(), List.of(PSP, InstitutionType.TSP))))
+        .isEmpty();
+  }
+
+  @Test
+  void delegationRules_rejectsMalformedRules() {
+    assertThat(
+            delegationProblems(
+                null,
+                delegationRule(null, List.of(PA), null),
+                delegationRule(DelegationType.PT, List.of(PA), null),
+                delegationRule(DelegationType.PT, null, List.of(PT)),
+                delegationRule(DelegationType.AOO, null, List.of()),
+                delegationRule(DelegationType.EA, List.of(PA, DEFAULT), List.of(PA, PA))))
+        .containsExactly(
+            "delegationRules entry without delegationType (missing or unknown)",
+            "delegationRules entry without delegationType (missing or unknown)",
+            "delegationRules PT is duplicated",
+            "delegationRules AOO has neither fromInstitutionTypes nor toInstitutionTypes",
+            "delegationRules EA fromInstitutionTypes contains a missing, unknown or DEFAULT"
+                + " institution type",
+            "delegationRules EA toInstitutionTypes contains duplicated types");
+  }
+
+  @Test
+  void delegationRules_failSaveInStrictModeAndOnlyWarnOtherwise() {
+    Product product =
+        Product.builder()
+            .productId("prod-test")
+            .delegationRules(List.of(delegationRule(DelegationType.PT, null, null)))
+            .build();
+
+    assertThatThrownBy(() -> strictRules().enforce(product))
+        .isInstanceOf(InvalidRequestException.class)
+        .hasMessageContaining("delegationRules PT has neither");
+    assertThatCode(() -> rules(ValidationMode.WARN).enforce(product)).doesNotThrowAnyException();
+  }
+
+  @Test
+  void delegationType_isReadIgnoringCaseAndSpacesAndUnknownValuesBecomeNull() throws Exception {
+    ObjectMapper mapper = new ObjectMapper();
+
+    DelegationRule rule =
+        mapper.readValue(
+            "{\"delegationType\":\" membership \",\"fromInstitutionTypes\":[\"psp\"]}",
+            DelegationRule.class);
+    assertThat(rule.getDelegationType()).isEqualTo(DelegationType.MEMBERSHIP);
+    assertThat(rule.getFromInstitutionTypes()).containsExactly(PSP);
+    assertThat(
+            mapper
+                .readValue("{\"delegationType\":\"MEMBERSHP\"}", DelegationRule.class)
+                .getDelegationType())
+        .isNull();
   }
 }

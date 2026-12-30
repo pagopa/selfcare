@@ -352,7 +352,7 @@ locals {
     },
     {
       name  = "INSTITUTION_ID_SEQ_TENANTS"
-      value = ""
+      value = "AR"
     },
     # PNPG tenant: per-tenant overrides and storage identities
     {

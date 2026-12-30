@@ -262,7 +262,8 @@ public class SamlValidatorTest {
         samlValidatorSpy.validateSamlResponseAsync(
             Base64.getEncoder().encodeToString(dynamicXml.getBytes(StandardCharsets.UTF_8)),
             idpCert,
-            FAKE_LONG_INTERVAL);
+            FAKE_LONG_INTERVAL,
+            EXPECTED_VALUES);
 
     RuntimeException thrown =
         assertThrows(
@@ -276,6 +277,9 @@ public class SamlValidatorTest {
         thrown.getMessage(),
         "The exception should be propagated to the Uni.");
   }
+
+  private static final SamlExpectedValues EXPECTED_VALUES =
+      new SamlExpectedValues("https://idp.test", "https://sp.test", "https://sp.test/saml/acs");
 
   private static KeyPair generateKeyPair() throws Exception {
     KeyPairGenerator kpg = KeyPairGenerator.getInstance("RSA");
@@ -311,7 +315,7 @@ public class SamlValidatorTest {
 
     // Act: Call the asynchronous method.
     Uni<Map<String, String>> resultUni =
-        samlValidatorSpy.validateSamlResponseAsync(INVALID_XML, DUMMY_CERT_BASE64, FAKE_INTERVAL);
+        samlValidatorSpy.validateSamlResponseAsync(INVALID_XML, DUMMY_CERT_BASE64, FAKE_INTERVAL, EXPECTED_VALUES);
 
     // Assert: Await the result and verify it is false.
     //    Boolean result = resultUni.await().indefinitely();
@@ -340,7 +344,7 @@ public class SamlValidatorTest {
 
     // Act: Call the asynchronous method.
     Uni<Map<String, String>> resultUni =
-        samlValidatorSpy.validateSamlResponseAsync(INVALID_XML, DUMMY_CERT_BASE64, FAKE_INTERVAL);
+        samlValidatorSpy.validateSamlResponseAsync(INVALID_XML, DUMMY_CERT_BASE64, FAKE_INTERVAL, EXPECTED_VALUES);
 
     // Assert: Verify that awaiting the result of the Uni throws the same exception.
     // This confirms that the failure is correctly propagated.
@@ -385,7 +389,7 @@ public class SamlValidatorTest {
   void validateSamlResponseAsync_InvalidInput_ShouldCompleteWithFalse() throws Exception {
     System.out.println("=== TEST INVALID XML ===");
     Uni<Map<String, String>> result =
-        samlValidator.validateSamlResponseAsync(INVALID_XML, DUMMY_CERT_BASE64, FAKE_INTERVAL);
+        samlValidator.validateSamlResponseAsync(INVALID_XML, DUMMY_CERT_BASE64, FAKE_INTERVAL, EXPECTED_VALUES);
 
     // Then
     UniAssertSubscriber<Map<String, String>> subscriber =
@@ -401,7 +405,7 @@ public class SamlValidatorTest {
     Document doc = samlValidator.parseXmlDocument(cleanedXml);
 
     // When
-    Map<String, String> result = samlValidator.extractSamlInfo(doc);
+    Map<String, String> result = samlValidator.extractSamlInfo(assertionOf(doc));
 
     // Then
     assertNotNull(result);
@@ -420,7 +424,7 @@ public class SamlValidatorTest {
     Document doc = samlValidator.parseXmlDocument(cleanedXml);
 
     // When
-    Map<String, String> result = samlValidator.extractSamlInfo(doc);
+    Map<String, String> result = samlValidator.extractSamlInfo(assertionOf(doc));
 
     // Then
     assertNotNull(result);
@@ -636,7 +640,7 @@ public class SamlValidatorTest {
       Document doc = samlValidator.parseXmlDocument(cleanedXml);
 
       // When
-      Map<String, String> info = samlValidator.extractSamlInfo(doc);
+      Map<String, String> info = samlValidator.extractSamlInfo(assertionOf(doc));
 
       System.out.println("Extracted information:");
       info.forEach((key, value) -> System.out.println("  " + key + ": " + value));
@@ -732,6 +736,11 @@ public class SamlValidatorTest {
         () -> {
           samlValidator.fromBase64(base64WithTrailingSpaces);
         });
+  }
+
+  private static Element assertionOf(Document doc) {
+    return (Element)
+        doc.getElementsByTagNameNS("urn:oasis:names:tc:SAML:2.0:assertion", "Assertion").item(0);
   }
 
   private Document createTestDocument(String xmlString) throws Exception {

@@ -1385,6 +1385,18 @@
     "depictImageUrl": "https://mock.url/test-product2/depict-image",
     "description": "string",
     "enabled": true,
+    "delegationRules": [
+      {
+        "delegationType": "AOO",
+        "fromInstitutionTypes": ["PA"],
+        "toInstitutionTypes": ["PT"]
+      },
+      {
+        "delegationType": "EA",
+        "fromInstitutionTypes": ["PT"],
+        "toInstitutionTypes": ["PT"]
+      }
+    ],
     "id": "test-product2",
     "identityTokenAudience": "string",
     "institutionContractMappings": {

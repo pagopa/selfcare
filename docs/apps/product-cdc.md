@@ -28,7 +28,7 @@ Package root: `apps/product-cdc/src/main/java/it/pagopa/selfcare/product/`.
 | `ProductCdcService` | Starts a watcher for each `tenantRegistry.supportedTenantIds()`, reads/writes the resume token, consumes events, uploads the JSON, tracks telemetry |
 | `TenantProductCdcResourceProvider` / `TenantProductCdcResources` | Per-tenant Mongo client and database, `products` storage binding, `ProductServiceCacheable` and `AzureBlobClient` (connection string or managed identity) |
 | `CdcLifecycle` | On startup (non-test profiles) creates the resume-token table if missing |
-| `mapper/ProductMapper` | Maps the Mongo `Product` document to the SDK product resource |
+| `mapper/ProductMapper` | Maps the Mongo `Product` document to the SDK product resource (e.g. `delegationRules`: the delegation type is published as written, without surrounding spaces; rules without a type and `DEFAULT`/unknown institution types are dropped, an absent list becomes empty) |
 | `model` | Mongo product document model (`Product`, roles, signing/visual configuration, ...) |
 | `conf` | `ProductConf`, `JacksonConfiguration` |
 

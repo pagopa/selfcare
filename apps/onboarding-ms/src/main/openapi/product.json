@@ -153,6 +153,30 @@
         "enum" : [ "CONTRACT", "ATTACHMENT" ],
         "type" : "string"
       },
+      "DelegationRule" : {
+        "type" : "object",
+        "properties" : {
+          "delegationType" : {
+            "$ref" : "#/components/schemas/DelegationType"
+          },
+          "fromInstitutionTypes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/InstitutionType"
+            }
+          },
+          "toInstitutionTypes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/InstitutionType"
+            }
+          }
+        }
+      },
+      "DelegationType" : {
+        "enum" : [ "PT", "AOO", "EA", "MEMBERSHIP", "RECIPIENT" ],
+        "type" : "string"
+      },
       "EmailTemplateConfig" : {
         "type" : "object",
         "properties" : {
@@ -461,6 +485,12 @@
               }
             }
           },
+          "delegationRules" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DelegationRule"
+            }
+          },
           "signingConfiguration" : {
             "$ref" : "#/components/schemas/SigningConfiguration"
           },
@@ -611,6 +641,12 @@
               }
             }
           },
+          "delegationRules" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DelegationRule"
+            }
+          },
           "signingConfiguration" : {
             "$ref" : "#/components/schemas/SigningConfiguration"
           },
@@ -728,6 +764,12 @@
               "items" : {
                 "$ref" : "#/components/schemas/InstitutionType"
               }
+            }
+          },
+          "delegationRules" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DelegationRule"
             }
           },
           "signingConfiguration" : {

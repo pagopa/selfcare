@@ -53,6 +53,7 @@ public class Product {
   private List<String> testEnvProductIds;
   private List<String> institutionTypesAllowed;
   private List<List<InstitutionType>> compatibleInstitutionTypes;
+  private List<DelegationRule> delegationRules;
 
   private ProductMetadata metadata;
 

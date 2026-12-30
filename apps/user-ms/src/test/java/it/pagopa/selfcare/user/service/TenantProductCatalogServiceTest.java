@@ -2,7 +2,9 @@ package it.pagopa.selfcare.user.service;
 
 import com.azure.storage.blob.models.BlobProperties;
 import it.pagopa.selfcare.azurestorage.AzureBlobClientDefault;
+import it.pagopa.selfcare.onboarding.common.InstitutionType;
 import it.pagopa.selfcare.onboarding.common.PartyRole;
+import it.pagopa.selfcare.product.entity.OriginEntry;
 import it.pagopa.selfcare.product.exception.ProductNotFoundException;
 import it.pagopa.selfcare.tenant.TenantContext;
 import it.pagopa.selfcare.tenant.TenantDefinition;
@@ -160,6 +162,18 @@ class TenantProductCatalogServiceTest {
     catalog.refreshTenant("AR");
     assertEquals("AR updated", catalog.getProduct("child").getParent().getTitle());
     assertEquals("AR", previousChild.getParent().getTitle());
+  }
+
+  @Test void loadsCatalogWithTspInstitutionOrigins() {
+    TestCatalog catalog = configured();
+    when(catalog.blobs.get("AR").getFileAsText("products.json")).thenReturn(
+        "[{\"id\":\"prod-rtp\",\"title\":\"RTP\",\"status\":\"ACTIVE\",\"institutionOrigins\":["
+            + "{\"institutionType\":\"PSP\",\"origin\":\"SELC\",\"labelKey\":\"psp\"},"
+            + "{\"institutionType\":\"TSP\",\"origin\":\"SELC\",\"labelKey\":\"tsp\"}]}]");
+    catalog.refreshTenant("AR");
+    assertEquals(List.of(InstitutionType.PSP, InstitutionType.TSP),
+        catalog.getProduct("prod-rtp").getInstitutionOrigins().stream()
+            .map(OriginEntry::getInstitutionType).toList());
   }
 
   private TestCatalog configured() {

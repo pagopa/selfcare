@@ -48,6 +48,10 @@ public interface ProductMapper {
       target = "compatibleInstitutionTypes",
       source = "compatibleInstitutionTypes",
       qualifiedByName = "mapCompatibleInstitutionTypes")
+  @Mapping(
+      target = "delegationRules",
+      source = "delegationRules",
+      qualifiedByName = "mapDelegationRules")
   @Mapping(target = "allowedInstitutionTaxCode", source = "features.allowedInstitutionTaxCode")
   @Mapping(target = "enabled", source = "features.enabled")
   @Mapping(target = "expirationDate", source = "features.expirationDays")
@@ -157,6 +161,41 @@ public interface ProductMapper {
     return compatibleTypes.stream()
       .map(types -> types.stream().map(this::mapInstitutionType).toList())
       .toList();
+  }
+
+  /**
+   * Rules without a delegation type cannot be applied and are dropped; the type is published as
+   * written, without surrounding spaces. DEFAULT or unknown institution types are dropped from the
+   * lists.
+   */
+  @Named("mapDelegationRules")
+  default List<it.pagopa.selfcare.product.entity.DelegationRule> mapDelegationRules(
+      List<DelegationRule> rules) {
+    if (rules == null) {
+      return Collections.emptyList();
+    }
+    return rules.stream()
+        .filter(rule -> rule != null && rule.getDelegationType() != null
+            && !rule.getDelegationType().isBlank())
+        .map(
+            rule ->
+                new it.pagopa.selfcare.product.entity.DelegationRule(
+                    rule.getDelegationType().trim(),
+                    mapInstitutionTypes(rule.getFromInstitutionTypes()),
+                    mapInstitutionTypes(rule.getToInstitutionTypes())))
+        .toList();
+  }
+
+  private List<InstitutionType> mapInstitutionTypes(
+      List<it.pagopa.selfcare.product.model.enums.InstitutionType> types) {
+    if (types == null) {
+      return Collections.emptyList();
+    }
+    return types.stream()
+        .filter(Objects::nonNull)
+        .map(this::mapInstitutionType)
+        .filter(Objects::nonNull)
+        .toList();
   }
 
   @Named("mapOnboardingStatus")

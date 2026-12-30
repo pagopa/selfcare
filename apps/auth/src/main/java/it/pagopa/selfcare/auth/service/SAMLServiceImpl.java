@@ -9,6 +9,7 @@ import it.pagopa.selfcare.auth.context.TokenContext;
 import it.pagopa.selfcare.auth.exception.SamlSignatureException;
 import it.pagopa.selfcare.auth.model.UserClaims;
 import it.pagopa.selfcare.auth.util.GeneralUtils;
+import it.pagopa.selfcare.auth.util.SamlExpectedValues;
 import it.pagopa.selfcare.auth.util.SamlValidator;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -72,7 +73,11 @@ public class SAMLServiceImpl implements SAMLService {
   @Override
   public Uni<String> generateSessionToken(String samlResponse) throws Exception {
     return samlValidator
-        .validateSamlResponseAsync(samlResponse, idpCert, timeInterval)
+        .validateSamlResponseAsync(
+            samlResponse,
+            idpCert,
+            timeInterval,
+            new SamlExpectedValues(idpEntityId, spEntityId, spAcsUrl))
         .onItem()
         .transformToUni(this::createSessionToken);
   }

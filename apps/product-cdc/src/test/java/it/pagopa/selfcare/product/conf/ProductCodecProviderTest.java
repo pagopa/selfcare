@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.mongodb.MongoClientSettings;
 import com.mongodb.client.model.changestream.ChangeStreamDocument;
 import io.quarkus.test.junit.QuarkusTest;
+import it.pagopa.selfcare.product.model.DelegationRule;
 import it.pagopa.selfcare.product.model.Product;
 import it.pagopa.selfcare.product.model.enums.InstitutionType;
 import jakarta.inject.Inject;
@@ -68,6 +69,38 @@ class ProductCodecProviderTest {
     assertEquals(
         List.of(List.of(InstitutionType.PA, InstitutionType.TSP), List.of(InstitutionType.GSP)),
         product.getCompatibleInstitutionTypes());
+  }
+
+  @Test
+  void decodesDelegationRules() {
+    BsonDocument bson =
+        new BsonDocument("_id", new BsonString("id"))
+            .append(
+                "delegationRules",
+                new BsonArray(
+                    List.of(
+                        new BsonDocument("delegationType", new BsonString("MEMBERSHIP"))
+                            .append(
+                                "fromInstitutionTypes",
+                                new BsonArray(List.of(new BsonString("PSP"))))
+                            .append(
+                                "toInstitutionTypes",
+                                new BsonArray(
+                                    List.of(new BsonString("PSP"), new BsonString("TSP")))))));
+
+    Product product =
+        registry()
+            .get(Product.class)
+            .decode(new BsonDocumentReader(bson), DecoderContext.builder().build());
+
+    assertEquals(
+        List.of(
+            DelegationRule.builder()
+                .delegationType("MEMBERSHIP")
+                .fromInstitutionTypes(List.of(InstitutionType.PSP))
+                .toInstitutionTypes(List.of(InstitutionType.PSP, InstitutionType.TSP))
+                .build()),
+        product.getDelegationRules());
   }
 
   private Product decodeEvent(BsonValue id) {

@@ -4,11 +4,13 @@ import it.pagopa.selfcare.product.config.OnboardingRulesConfig;
 import it.pagopa.selfcare.product.config.OnboardingRulesConfig.ValidationMode;
 import it.pagopa.selfcare.product.exception.InvalidRequestException;
 import it.pagopa.selfcare.product.model.ContractTemplateConfig;
+import it.pagopa.selfcare.product.model.DelegationRule;
 import it.pagopa.selfcare.product.model.OriginEntry;
 import it.pagopa.selfcare.product.model.Product;
 import it.pagopa.selfcare.product.model.RoleMapping;
 import it.pagopa.selfcare.product.model.WorkflowRule;
 import it.pagopa.selfcare.product.model.enums.ContractType;
+import it.pagopa.selfcare.product.model.enums.DelegationType;
 import it.pagopa.selfcare.product.model.enums.InstitutionType;
 import it.pagopa.selfcare.product.model.enums.OnboardingType;
 import it.pagopa.selfcare.product.model.enums.Origin;
@@ -48,6 +50,7 @@ public class OnboardingRules {
   static final String INVALID_RULES = "Invalid onboarding rules for product %s: %s";
   private static final String ORIGINS_PREFIX = "institutionOrigins ";
   private static final String WORKFLOW_RULES_PREFIX = "workflowRules ";
+  private static final String DELEGATION_RULES_PREFIX = "delegationRules ";
   private static final String DUPLICATED_SUFFIX = " is duplicated";
 
   private final OnboardingRulesConfig config;
@@ -155,6 +158,7 @@ public class OnboardingRules {
       validateWorkflowRule(rule, pairs, rulePairs, problems);
     }
     validateCompatibleInstitutionTypes(product, problems);
+    validateDelegationRules(product, problems);
     return problems;
   }
 
@@ -342,6 +346,62 @@ public class OnboardingRules {
 
   private static String matrixProblem(String detail) {
     return "compatibleInstitutionTypes " + detail;
+  }
+
+  /**
+   * Validates {@code delegationRules}: one rule per delegation type, constraining at least one side
+   * with valid, non-repeated institution types. Skipped when absent or empty.
+   */
+  private static void validateDelegationRules(Product product, List<String> problems) {
+    List<DelegationRule> rules = product.getDelegationRules();
+    if (Objects.isNull(rules) || rules.isEmpty()) {
+      return;
+    }
+    Set<DelegationType> seen = EnumSet.noneOf(DelegationType.class);
+    for (DelegationRule rule : rules) {
+      if (Objects.isNull(rule) || Objects.isNull(rule.getDelegationType())) {
+        problems.add(DELEGATION_RULES_PREFIX + "entry without delegationType (missing or unknown)");
+        continue;
+      }
+      DelegationType type = rule.getDelegationType();
+      if (!seen.add(type)) {
+        problems.add(DELEGATION_RULES_PREFIX + type + DUPLICATED_SUFFIX);
+      }
+      List<InstitutionType> from = rule.getFromInstitutionTypes();
+      List<InstitutionType> to = rule.getToInstitutionTypes();
+      if (isNullOrEmpty(from) && isNullOrEmpty(to)) {
+        problems.add(
+            DELEGATION_RULES_PREFIX
+                + type
+                + " has neither fromInstitutionTypes nor toInstitutionTypes");
+      }
+      validateDelegationSide(type, "fromInstitutionTypes", from, problems);
+      validateDelegationSide(type, "toInstitutionTypes", to, problems);
+    }
+  }
+
+  private static void validateDelegationSide(
+      DelegationType type, String side, List<InstitutionType> types, List<String> problems) {
+    if (isNullOrEmpty(types)) {
+      return;
+    }
+    // unknown values are deserialized as DEFAULT, so DEFAULT here means an invalid type
+    if (types.stream().anyMatch(t -> normalize(t) == InstitutionType.DEFAULT)) {
+      problems.add(
+          DELEGATION_RULES_PREFIX
+              + type
+              + " "
+              + side
+              + " contains a missing, unknown or DEFAULT institution type");
+      return;
+    }
+    if (EnumSet.copyOf(types).size() != types.size()) {
+      problems.add(DELEGATION_RULES_PREFIX + type + " " + side + " contains duplicated types");
+    }
+  }
+
+  private static boolean isNullOrEmpty(List<?> values) {
+    return Objects.isNull(values) || values.isEmpty();
   }
 
   private record ContractKey(InstitutionType institutionType, OnboardingType onboardingType) {}

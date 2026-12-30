@@ -18,7 +18,9 @@ import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -56,10 +58,13 @@ public class IvassDataConnectorImpl implements IvassDataConnector {
             log.error("Impossible to retrieve file IVASS. Error: {}", e.getMessage(), e);
             return companies;
         }
-        try (Reader reader = new BufferedReader(new InputStreamReader(new ByteArrayInputStream(resourceResponse.getData())))) {
+        try (Reader reader = new BufferedReader(new InputStreamReader(
+                new ByteArrayInputStream(removeUtf8Bom(resourceResponse.getData())),
+                StandardCharsets.UTF_8))) {
             CsvToBean<InsuranceCompany> csvToBean = new CsvToBeanBuilder<InsuranceCompany>(reader)
                     .withType(IvassDataTemplate.class)
                     .withSeparator(';')
+                    .withIgnoreLeadingWhiteSpace(true)
                     .build();
             companies = csvToBean.parse();
         } catch (Exception e) {
@@ -68,12 +73,26 @@ public class IvassDataConnectorImpl implements IvassDataConnector {
         log.trace("getInsurances end");
         return companies
                 .stream()
-                .filter(company -> StringUtils.hasText(company.getDigitalAddress())
+                .filter(company -> StringUtils.hasText(company.getOriginId())
+                        && StringUtils.hasText(company.getDescription())
+                        && StringUtils.hasText(company.getTaxCode())
+                        && StringUtils.hasText(company.getDigitalAddress())
+                        && StringUtils.hasText(company.getRegisterType())
                         && workTypesAdmitted.contains(company.getWorkType())
                         && registryTypesAdmitted
                         .stream()
                         .anyMatch(StringUtils.trimAllWhitespace(company.getRegisterType()
                                 .split("-")[0])::equals))
                 .collect(Collectors.toList());
+    }
+
+    private byte[] removeUtf8Bom(byte[] data) {
+        if (data.length >= 3
+                && (data[0] & 0xFF) == 0xEF
+                && (data[1] & 0xFF) == 0xBB
+                && (data[2] & 0xFF) == 0xBF) {
+            return Arrays.copyOfRange(data, 3, data.length);
+        }
+        return data;
     }
 }

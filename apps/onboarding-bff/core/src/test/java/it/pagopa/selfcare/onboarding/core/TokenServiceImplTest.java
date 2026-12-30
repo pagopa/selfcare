@@ -6,6 +6,7 @@ import it.pagopa.selfcare.onboarding.connector.api.DocumentMsConnector;
 import it.pagopa.selfcare.onboarding.connector.api.OnboardingMsConnector;
 import it.pagopa.selfcare.onboarding.connector.api.PartyConnector;
 import it.pagopa.selfcare.onboarding.connector.api.ProductMsConnector;
+import it.pagopa.selfcare.onboarding.connector.exceptions.ResourceNotFoundException;
 import it.pagopa.selfcare.onboarding.connector.model.onboarding.AvailableDocument;
 import it.pagopa.selfcare.onboarding.connector.model.onboarding.AvailableDocuments;
 import it.pagopa.selfcare.onboarding.connector.model.onboarding.InstitutionUpdate;
@@ -224,6 +225,35 @@ public class TokenServiceImplTest {
         //then
         verify(documentMsConnector, times(1))
                 .getTemplateAttachment(onboardingData, filename, templatePath);
+    }
+
+    @Test
+    void getTemplateAttachment_fallsBackToDefaultInstitutionType() {
+        final String onboardingId = "onboardingId";
+        final String filename = "filename";
+        final String templatePath = "templatePath";
+        final String productId = "productId";
+        final OnboardingData onboardingData = mockAttachmentContext(onboardingId, productId, filename, templatePath);
+        Product product = productAzureService.getProductValid(productId);
+        product.setInstitutionContractMappings(Map.of(Product.CONTRACT_TYPE_DEFAULT,
+                product.getInstitutionContractMappings().get(InstitutionType.AS.name())));
+
+        tokenService.getTemplateAttachment(onboardingId, filename);
+
+        verify(documentMsConnector, times(1))
+                .getTemplateAttachment(onboardingData, filename, templatePath);
+    }
+
+    @Test
+    void getTemplateAttachment_throwsNotFoundWhenInstitutionTypeHasNoTemplate() {
+        final String onboardingId = "onboardingId";
+        final String productId = "productId";
+        mockAttachmentContext(onboardingId, productId, "filename", "templatePath");
+        productAzureService.getProductValid(productId).setInstitutionContractMappings(Map.of());
+
+        Assertions.assertThrows(ResourceNotFoundException.class,
+                () -> tokenService.getTemplateAttachment(onboardingId, "filename"));
+        verifyNoInteractions(documentMsConnector);
     }
 
 

@@ -251,6 +251,25 @@ class ProductMapperTest {
     }
 
     @Test
+    void toProduct_keepsDisabledAttachmentsWhenContractIsDisabled() {
+        ContractTemplateConfig disabledContract = contract(false, "psp-contract.html");
+        disabledContract.setInstitutionType(InstitutionType.PSP);
+        ContractTemplateConfig disabledAttachment = attachment("Addendum", "addendum.pdf");
+        disabledAttachment.setInstitutionType(InstitutionType.PSP);
+        disabledAttachment.setEnabled(false);
+
+        ProductResponse response = new ProductResponse();
+        response.setContracts(List.of(disabledContract, disabledAttachment));
+
+        Product product = mapper.toProduct(response);
+
+        ContractTemplate template = product.getInstitutionContractMappings().get("PSP");
+        assertNull(template.getContractTemplatePath());
+        assertEquals(1, template.getAttachments().size());
+        assertEquals("addendum.pdf", template.getAttachments().get(0).getTemplatePath());
+    }
+
+    @Test
     void toProduct_mapsGlobalRoleMappingsAndMergesRolesOfSameRole() {
         BackOfficeRole admin = new BackOfficeRole();
         admin.setCode("admin");

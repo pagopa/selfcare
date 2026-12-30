@@ -1,17 +1,21 @@
 package it.pagopa.selfcare.mscore.core;
 
 import it.pagopa.selfcare.mscore.api.DelegationConnector;
+import it.pagopa.selfcare.mscore.api.ProductConnector;
 import it.pagopa.selfcare.mscore.constant.CustomError;
 import it.pagopa.selfcare.mscore.constant.DelegationState;
 import it.pagopa.selfcare.mscore.constant.DelegationType;
 import it.pagopa.selfcare.mscore.constant.Order;
 import it.pagopa.selfcare.mscore.core.mapper.InstitutionMapper;
+import it.pagopa.selfcare.mscore.exception.InvalidRequestException;
 import it.pagopa.selfcare.mscore.exception.MsCoreException;
 import it.pagopa.selfcare.mscore.exception.ResourceConflictException;
 import it.pagopa.selfcare.mscore.exception.ResourceNotFoundException;
 import it.pagopa.selfcare.mscore.model.delegation.*;
 import it.pagopa.selfcare.mscore.model.institution.Institution;
 import it.pagopa.selfcare.mscore.model.institution.Onboarding;
+import it.pagopa.selfcare.product.entity.Product;
+import it.pagopa.selfcare.product.exception.ProductNotFoundException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -33,15 +37,18 @@ public class DelegationServiceImpl implements DelegationService {
     private final MailNotificationService notificationService;
     private final InstitutionService institutionService;
     private final InstitutionMapper institutionMapper;
+    private final ProductConnector productConnector;
 
     public DelegationServiceImpl(DelegationConnector delegationConnector,
                                  MailNotificationService notificationService,
                                  InstitutionService institutionService,
-                                 InstitutionMapper institutionMapper) {
+                                 InstitutionMapper institutionMapper,
+                                 ProductConnector productConnector) {
         this.delegationConnector = delegationConnector;
         this.notificationService = notificationService;
         this.institutionService = institutionService;
         this.institutionMapper = institutionMapper;
+        this.productConnector = productConnector;
     }
 
     @Override
@@ -62,6 +69,8 @@ public class DelegationServiceImpl implements DelegationService {
     }
 
     private Delegation checkIfExistsAndSaveDelegation(Delegation delegation) {
+        checkDelegationRule(delegation);
+
         if(checkIfExistsWithStatus(delegation, DelegationState.ACTIVE)) {
             throw new ResourceConflictException(String.format(CustomError.CREATE_DELEGATION_CONFLICT.getMessage()),
                     CustomError.CREATE_DELEGATION_CONFLICT.getCode());
@@ -91,6 +100,39 @@ public class DelegationServiceImpl implements DelegationService {
 
     private static boolean isSingleActivePerProductType(DelegationType type) {
         return Objects.nonNull(type) && DelegationType.SINGLE_ACTIVE_PER_PRODUCT_TYPES.contains(type);
+    }
+
+    /*
+        The product delegation rule for the delegation type, if any, restricts the institution types of the
+        delegator (from) and of the delegate (to), i.e. the types of their onboardings on the product.
+        A type without a rule is not restricted.
+     */
+    private void checkDelegationRule(Delegation delegation) {
+        Product product = retrieveProduct(delegation.getProductId());
+        Optional.ofNullable(delegation.getType())
+                .flatMap(type -> product.findDelegationRule(type.name()))
+                .filter(rule -> !rule.allowsFrom(delegation.getInstitutionType())
+                        || !rule.allowsTo(delegation.getBrokerType()))
+                .ifPresent(rule -> {
+                    throw new InvalidRequestException(
+                            String.format(CustomError.CREATE_DELEGATION_INSTITUTION_TYPE_NOT_ALLOWED.getMessage(),
+                                    delegation.getInstitutionType(), delegation.getBrokerType(),
+                                    delegation.getType(), delegation.getProductId()),
+                            CustomError.CREATE_DELEGATION_INSTITUTION_TYPE_NOT_ALLOWED.getCode());
+                });
+    }
+
+    private Product retrieveProduct(String productId) {
+        Product product;
+        try {
+            product = productConnector.getProductById(productId);
+        } catch (ProductNotFoundException e) {
+            product = null;
+        }
+        return Optional.ofNullable(product)
+                .orElseThrow(() -> new InvalidRequestException(
+                        String.format(CustomError.CREATE_DELEGATION_PRODUCT_NOT_FOUND.getMessage(), productId),
+                        CustomError.CREATE_DELEGATION_PRODUCT_NOT_FOUND.getCode()));
     }
 
     private void setTaxCodesByInstitutionIds(Delegation delegation){

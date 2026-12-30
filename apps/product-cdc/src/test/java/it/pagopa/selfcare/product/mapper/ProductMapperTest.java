@@ -10,6 +10,7 @@ import it.pagopa.selfcare.product.model.BackOfficeEnvironmentConfiguration;
 import it.pagopa.selfcare.product.model.BackOfficeRole;
 import it.pagopa.selfcare.product.model.ContractTemplate;
 import it.pagopa.selfcare.product.model.ContractType;
+import it.pagopa.selfcare.product.model.DelegationRule;
 import it.pagopa.selfcare.product.model.Product;
 import it.pagopa.selfcare.product.model.RoleMapping;
 import it.pagopa.selfcare.product.model.enums.InstitutionType;
@@ -17,6 +18,7 @@ import it.pagopa.selfcare.product.model.enums.OnboardingType;
 import jakarta.inject.Inject;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
@@ -156,6 +158,54 @@ class ProductMapperTest {
             .objectMapper()
             .writeValueAsString(absent)
             .contains("\"compatibleInstitutionTypes\":[]"));
+  }
+
+  @Test
+  void mapDelegationRules_shouldMapRulesAndSerializeThem() throws IOException {
+    Product product =
+        Product.builder()
+            .delegationRules(
+                Arrays.asList(
+                    DelegationRule.builder()
+                        .delegationType(" PT ")
+                        .fromInstitutionTypes(
+                            List.of(InstitutionType.PA, InstitutionType.DEFAULT))
+                        .toInstitutionTypes(List.of(InstitutionType.PT))
+                        .build(),
+                    DelegationRule.builder()
+                        .delegationType("MEMBERSHIP")
+                        .fromInstitutionTypes(List.of(InstitutionType.PSP))
+                        .build(),
+                    DelegationRule.builder()
+                        .fromInstitutionTypes(List.of(InstitutionType.PA))
+                        .build(),
+                    DelegationRule.builder()
+                        .delegationType("  ")
+                        .fromInstitutionTypes(List.of(InstitutionType.PA))
+                        .build(),
+                    null))
+            .build();
+
+    var result = mapper.toResource(product);
+
+    assertEquals(2, result.getDelegationRules().size());
+    var pt = result.getDelegationRules().get(0);
+    assertEquals("PT", pt.getDelegationType());
+    assertEquals(
+        List.of(it.pagopa.selfcare.onboarding.common.InstitutionType.PA),
+        pt.getFromInstitutionTypes());
+    assertEquals(
+        List.of(it.pagopa.selfcare.onboarding.common.InstitutionType.PT),
+        pt.getToInstitutionTypes());
+    assertTrue(result.getDelegationRules().get(1).getToInstitutionTypes().isEmpty());
+    assertTrue(
+        jacksonConfiguration
+            .objectMapper()
+            .writeValueAsString(result)
+            .contains(
+                "\"delegationRules\":[{\"delegationType\":\"PT\",\"fromInstitutionTypes\":[\"PA\"],"
+                    + "\"toInstitutionTypes\":[\"PT\"]}"));
+    assertTrue(mapper.toResource(Product.builder().build()).getDelegationRules().isEmpty());
   }
 
   @Test
