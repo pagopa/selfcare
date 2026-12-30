@@ -60,21 +60,18 @@ public class OpenDataLoader implements CommandLineRunner {
     final boolean forceReindex = Arrays.asList(args).contains(FORCE_REINDEX_ARG);
     openDataConnectors.forEach(
         openDataConnector -> {
-          loadIpaInstitutions(openDataConnector, forceReindex);
-          categoryIndexWriterService.adds(openDataConnector.getCategories());
-          aooIndexWriterService.adds(openDataConnector.getAOOs());
-          uoIndexWriterService.adds(openDataConnector.getUOs());
+          loadIpaData(openDataConnector, forceReindex);
           stationIndexWriterService.adds(anacService.loadStations());
           ivassIndexWriterService.adds(ivassDataConnector.getInsurances());
         });
     log.trace("run end");
   }
 
-  /** Indexes the IPA institutions unless inhibited by config; --force-reindex overrides both. */
-  private void loadIpaInstitutions(OpenDataConnector openDataConnector, boolean forceReindex) {
+  /** Indexes the IPA data unless inhibited by config; --force-reindex overrides the config. */
+  private void loadIpaData(OpenDataConnector openDataConnector, boolean forceReindex) {
     if (!ipaStartupIndexingEnabled && !forceReindex) {
       log.info(
-          "IPA institutions startup indexing is disabled (app.startup.ipa-institution-indexing.enabled=false)");
+          "IPA startup indexing is disabled (app.startup.ipa-institution-indexing.enabled=false)");
       return;
     }
     List<? extends Institution> institutions = openDataConnector.getInstitutions();
@@ -84,5 +81,8 @@ public class OpenDataLoader implements CommandLineRunner {
     } else {
       institutionIndexWriterService.adds(institutions);
     }
+    categoryIndexWriterService.adds(openDataConnector.getCategories());
+    aooIndexWriterService.adds(openDataConnector.getAOOs());
+    uoIndexWriterService.adds(openDataConnector.getUOs());
   }
 }
