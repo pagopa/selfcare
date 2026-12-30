@@ -364,6 +364,10 @@ locals {
       value = "azure"
     },
     {
+      name  = "IVASS_SOURCE"
+      value = "azure"
+    },
+    {
       name  = "REDIS_URL"
       value = "selc-${module.local.config.env_short}-redis.redis.cache.windows.net"
     },
