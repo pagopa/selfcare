@@ -34,7 +34,7 @@ file:
 ivass:
   file:
     connector:
-      type: "rest"
+      type: ${IVASS_SOURCE:rest}
 
 geotax:
   istat-fallback:
