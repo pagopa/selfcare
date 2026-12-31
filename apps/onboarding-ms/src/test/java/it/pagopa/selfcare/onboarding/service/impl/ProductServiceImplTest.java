@@ -26,11 +26,14 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.openapi.quarkus.product_json.api.ProductApi;
+import org.openapi.quarkus.product_json.api.WorkflowDefinitionApi;
 import org.openapi.quarkus.product_json.model.InstitutionType;
 import org.openapi.quarkus.product_json.model.Origin;
 import org.openapi.quarkus.product_json.model.ProductResponse;
 import org.openapi.quarkus.product_json.model.ProductExpirationResponse;
 import org.openapi.quarkus.product_json.model.RequiredDocumentResponse;
+import org.openapi.quarkus.product_json.model.WorkflowBindingResponse;
+import org.openapi.quarkus.product_json.model.WorkflowFamily;
 import org.openapi.quarkus.product_json.model.WorkflowType;
 import org.openapi.quarkus.product_json.model.OnboardingChannel;
 import org.openapi.quarkus.product_json.model.OnboardingDecisionRequest;
@@ -69,6 +72,11 @@ class ProductServiceImplTest {
     @Inject
     ProductApi productApi;
 
+    @InjectMock
+    @RestClient
+    @Inject
+    WorkflowDefinitionApi workflowDefinitionApi;
+
     @BeforeEach
     void initializeTenant() {
         tenantContext.setTenantId("AR");
@@ -80,6 +88,26 @@ class ProductServiceImplTest {
         serviceLogger.removeHandler(logHandler);
         logHandler.close();
         tenantContext.clear();
+    }
+
+    @Test
+    void getWorkflowBinding_shouldReturnTheActiveVersionOfTheTenant() {
+        WorkflowBindingResponse binding = new WorkflowBindingResponse().definitionId("users-pg").definitionVersion(2);
+        when(workflowDefinitionApi.getWorkflowBinding("prod-pn-pg", WorkflowFamily.USERS_PG, "AR"))
+                .thenReturn(Uni.createFrom().item(binding));
+
+        assertSame(binding, productService.getWorkflowBinding("prod-pn-pg", "USERS_PG").await().indefinitely());
+    }
+
+    @Test
+    void getWorkflowBinding_shouldUseTheDefaultWorkflowOnlyWhenNoneIsBound() {
+        when(workflowDefinitionApi.getWorkflowBinding("prod-pn-pg", WorkflowFamily.USERS_PG, "AR"))
+                .thenReturn(Uni.createFrom().failure(() -> new WebApplicationException(404)),
+                        Uni.createFrom().failure(() -> new WebApplicationException(503)));
+
+        assertNull(productService.getWorkflowBinding("prod-pn-pg", "USERS_PG").await().indefinitely());
+        var unavailable = productService.getWorkflowBinding("prod-pn-pg", "USERS_PG").await();
+        assertThrows(WebApplicationException.class, unavailable::indefinitely);
     }
 
     @ParameterizedTest

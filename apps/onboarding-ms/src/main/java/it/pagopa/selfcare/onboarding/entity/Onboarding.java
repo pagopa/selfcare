@@ -53,6 +53,17 @@ public class Onboarding extends ReactivePanacheMongoEntityBase {
 
     private List<RtpServiceType> rtpServiceTypes;
 
+    /** Engine and workflow version chosen at creation. Missing when Durable Functions runs the onboarding. */
+    private String engine;
+    private String planSource;
+    private String definitionId;
+    private Integer definitionVersion;
+
+    /** Written only through conditional field updates: see WorkflowCommandHelper. */
+    private Long revision;
+    private PendingCommand pendingCommand;
+    private String lastAppliedCommandId;
+
     @BsonIgnore
     private Boolean skipVerifyLegal;
 }

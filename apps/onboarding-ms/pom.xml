@@ -31,6 +31,7 @@
         <common-sdk-health-version>0.2.0</common-sdk-health-version>
         <common-sdk-tenant-version>0.7.0</common-sdk-tenant-version>
         <common-sdk-tenant-mongodb-version>0.4.0</common-sdk-tenant-mongodb-version>
+        <selfcare-workflow-sdk-version>0.1.0</selfcare-workflow-sdk-version>
         <quarkus-cucumber-version>1.3.0</quarkus-cucumber-version>
         <owasp.encoder.version>1.4.0</owasp.encoder.version>
         <jacoco.version>0.8.12</jacoco.version>
@@ -230,6 +231,11 @@
             <groupId>it.pagopa.selfcare</groupId>
             <artifactId>selfcare-sdk-tenant-mongodb</artifactId>
             <version>${common-sdk-tenant-mongodb-version}</version>
+        </dependency>
+        <dependency>
+            <groupId>it.pagopa.selfcare</groupId>
+            <artifactId>selfcare-workflow-sdk</artifactId>
+            <version>${selfcare-workflow-sdk-version}</version>
         </dependency>
         <dependency>
             <groupId>org.projectlombok</groupId>

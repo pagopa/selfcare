@@ -13,7 +13,6 @@ import it.pagopa.selfcare.onboarding.exception.InvalidRequestException;
 import it.pagopa.selfcare.onboarding.exception.OnboardingNotAllowedException;
 import it.pagopa.selfcare.onboarding.exception.ResourceNotFoundException;
 import it.pagopa.selfcare.onboarding.mapper.OnboardingMapper;
-import it.pagopa.selfcare.onboarding.service.OrchestrationService;
 import it.pagopa.selfcare.onboarding.service.ProductService;
 import it.pagopa.selfcare.onboarding.service.UserService;
 import it.pagopa.selfcare.onboarding.service.util.ProductConfigUtils;
@@ -48,7 +47,8 @@ public class OnboardingPgHelper {
     @RestClient @Inject NationalRegistriesApi nationalRegistriesApi;
 
     @Inject OnboardingMapper onboardingMapper;
-    @Inject OrchestrationService orchestrationService;
+    @Inject WorkflowAssignmentHelper assignmentHelper;
+    @Inject WorkflowCommandHelper commandHelper;
     @Inject ProductService productService;
     @Inject UserService userService;
     @Inject
@@ -73,9 +73,9 @@ public class OnboardingPgHelper {
                 .flatMap(unused -> retrieveAndSetManagerUid(onboarding, userRequests))
                 .flatMap(unused -> checkIfUserIsAlreadyManager(onboarding))
                 .flatMap(unused -> checkIfUserIsManagerOnRegistries(onboarding, userRequests))
+                .onItem().transformToUni(unused -> assignmentHelper.assign(onboarding))
                 .onItem().transformToUni(unused -> persistenceHelper.updateOnboarding(onboarding))
-                .onItem().call(persisted ->
-                        orchestrationService.triggerOrchestrationIfEnabled(persisted.getId(), TIMEOUT_ORCHESTRATION_RESPONSE))
+                .onItem().call(persisted -> commandHelper.start(persisted, TIMEOUT_ORCHESTRATION_RESPONSE))
                 .onItem().transform(onboardingMapper::toResponse);
     }
 

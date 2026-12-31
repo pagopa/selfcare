@@ -14,6 +14,7 @@ on:
     paths:
       - "apps/onboarding-ms/**"
       - "libs/selfcare-sdk-tenant/**"
+      - "libs/selfcare-workflow-sdk/**"
       - ".github/workflows/integration_tests_onboarding_ms.yml"
   workflow_dispatch:
 

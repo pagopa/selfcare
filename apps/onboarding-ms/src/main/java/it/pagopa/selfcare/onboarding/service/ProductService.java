@@ -8,6 +8,7 @@ import org.openapi.quarkus.product_json.model.OnboardingDecisionResponse;
 import org.openapi.quarkus.product_json.model.Origin;
 import org.openapi.quarkus.product_json.model.ProductResponse;
 import org.openapi.quarkus.product_json.model.RequiredDocumentResponse;
+import org.openapi.quarkus.product_json.model.WorkflowBindingResponse;
 
 import java.util.List;
 
@@ -30,6 +31,14 @@ public interface ProductService {
                                                                     Origin origin, String tenantId) {
     return getRequiredDocuments(productId, institutionType, origin);
   }
+
+  /**
+   * Reads the workflow definition bound to a product, for the onboardings created without an admission.
+   *
+   * @param workflowType name of the workflow family
+   * @return the binding, or {@code null} when the product uses the default workflow
+   */
+  Uni<WorkflowBindingResponse> getWorkflowBinding(String productId, String workflowType);
 
   /** Reads the product regardless of its validity phase (e.g. phase-out products are returned). */
   Uni<ProductResponse> getProduct(String productId);

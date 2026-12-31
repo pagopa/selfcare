@@ -55,6 +55,18 @@ public class OnboardingRepository {
                 .where(TENANT_ID + " = ?1 and _id = ?2", tenantId(), onboardingId);
     }
 
+    /**
+     * Updates the onboarding only while it still matches the condition.
+     *
+     * @return the number of updated onboardings: 0 when it changed in the meantime
+     */
+    public Uni<Long> updateIf(String onboardingId, Document condition, Document update) {
+        Document query = new Document(condition)
+                .append("_id", onboardingId)
+                .append(TENANT_ID, tenantId());
+        return Onboarding.update(update).where(query);
+    }
+
     public void validateTenant(Onboarding onboarding) {
         String currentTenant = tenantId();
         if (onboarding.getTenantId() != null
