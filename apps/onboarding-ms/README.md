@@ -33,6 +33,32 @@ every environment and verify that the replacement is signed by the key matching
 the stack's `JWT_PUBLIC_KEY_<TENANT>` configuration. An expired or mismatched token
 surfaces as a `401` from onboarding-functions.
 
+### Workflows run by onboarding-worker
+
+A new onboarding is assigned to [onboarding-worker](../onboarding-worker/README.md) instead of
+`onboarding-functions` when `ONBOARDING_WORKER_ENABLED=true` and one of the
+`ONBOARDING_WORKER_ASSIGNMENTS` matches it. Entries have the form
+`tenant:product:workflowType`, separated by commas, and `*` matches every value: for example
+`PNPG:prod-pn-pg:USERS_PG`. The choice is saved on the onboarding (`engine`) and never changes,
+so removing an assignment only affects new onboardings.
+
+For those onboardings approvals, rejections and signatures are saved together with a command
+(`pendingCommand`), which is then added to the `workflowExecutions` collection. Update them with
+conditional, field-level writes only: writing back the whole entity can lose a command.
+
+When an execution cannot continue it stops with an incident (`NEEDS_REVIEW`). Operators use
+`/v1/workflow-executions`:
+
+| Operation | Effect |
+|---|---|
+| `GET` | Executions of an onboarding, or every open incident of the tenant. |
+| `POST .../resume` | Starts again from the failed step. An email with an unknown outcome is sent again. |
+| `POST .../confirm-effect` | The email with an unknown outcome was delivered: continues after it. |
+| `POST .../close` | Gives up: the onboarding becomes `FAILED`. |
+
+Reading and deciding have separate roles. Decisions need the token of a person and a reason, both
+saved on the execution. The API is not published in APIM.
+
 ### Tracing context propagation (Application Insights agent)
 
 Telemetry is collected by the Application Insights Java agent. The agent keeps the
@@ -85,6 +111,10 @@ Before running you must set these properties as environment variables.
 | tenant.supported-tenants<br/>                         | TENANT_SUPPORTED_TENANTS                 | AR,PNPG     | per deployment |
 | tenant.storage.mandatory-keys<br/>                     | TENANT_STORAGE_MANDATORY_KEYS            | products    | yes with tenant SDK 0.2.0 |
 | onboarding-ms.required-documents.enabled<br/>            | ONBOARDING-REQUIRED-DOCUMENTS-ENABLED    | false       |     no       |
+| onboarding-ms.workflow.worker.enabled<br/>             | ONBOARDING_WORKER_ENABLED                | false       |     no       |
+| onboarding-ms.workflow.worker.assignments<br/>         | ONBOARDING_WORKER_ASSIGNMENTS            |             |     no       |
+| onboarding-ms.workflow.reader-role<br/>                | WORKFLOW_READER_ROLE                     | SUPPORT     |     no       |
+| onboarding-ms.workflow.operator-role<br/>              | WORKFLOW_OPERATOR_ROLE                   | SUPPORT     |     no       |
 
 > **_NOTE:_**  properties that contains secret must have the same name of its secret as uppercase.
 

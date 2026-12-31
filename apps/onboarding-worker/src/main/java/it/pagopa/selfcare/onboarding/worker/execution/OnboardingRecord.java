@@ -1,5 +1,6 @@
 package it.pagopa.selfcare.onboarding.worker.execution;
 
+import it.pagopa.selfcare.workflow.execution.ExecutionFields;
 import it.pagopa.selfcare.workflow.execution.WorkflowFields;
 import java.util.Optional;
 import java.util.Set;

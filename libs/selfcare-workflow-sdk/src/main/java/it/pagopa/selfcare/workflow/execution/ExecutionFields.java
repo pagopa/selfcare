@@ -1,6 +1,9 @@
-package it.pagopa.selfcare.onboarding.worker.execution;
+package it.pagopa.selfcare.workflow.execution;
 
-/** Fields of an execution written only by the worker. The others are in {@code WorkflowFields}. */
+/**
+ * Fields added to {@code workflowExecutions} after the enqueue. The worker writes them; onboarding-ms
+ * reads them and changes them only for a decision of an operator on an open incident.
+ */
 public final class ExecutionFields {
 
   public static final String ID = "_id";
@@ -24,6 +27,14 @@ public final class ExecutionFields {
   public static final String CLOSED_AT = "closedAt";
   public static final String CLOSE_REASON = "closeReason";
 
+  /** Statuses of the onboarding before and after the transition. */
+  public static final String FROM = "from";
+
+  public static final String TO = "to";
+
+  /** Signing decision in the transition, result in an attempt. */
+  public static final String OUTCOME = "outcome";
+
   public static final String STEP = "step";
   public static final String OUTPUTS = "outputs";
   public static final String PROGRESS = "progress";
@@ -35,16 +46,32 @@ public final class ExecutionFields {
   /** Recipients already served. */
   public static final String SENT = "sent";
 
+  public static final String ATTEMPT = "attempt";
+  public static final String ENDED_AT = "endedAt";
+  public static final String WORKER_REVISION = "workerRevision";
+
   public static final String CAUSE = "cause";
   public static final String OPENED_AT = "openedAt";
 
   /** Present until the incident has been reported on the onboarding as {@code FAILED}. */
   public static final String FAILURE_PENDING = "failurePending";
 
+  /** Decisions taken by the operators on the incidents of this execution. */
+  public static final String OPERATOR_ACTIONS = "operatorActions";
+
+  public static final String ACTION = "action";
+  public static final String OPERATOR_ID = "operatorId";
+  public static final String REASON = "reason";
+  public static final String PERFORMED_AT = "performedAt";
+
   private ExecutionFields() {}
 
   public static String step(Enum<?> code, String field) {
-    return STEPS + "." + code.name() + "." + field;
+    return step(code.name(), field);
+  }
+
+  public static String step(String code, String field) {
+    return STEPS + "." + code + "." + field;
   }
 
   public static String incident(String field) {

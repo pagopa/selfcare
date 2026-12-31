@@ -10,6 +10,7 @@ import com.mongodb.client.model.Updates;
 import it.pagopa.selfcare.onboarding.context.TenantDataIsolation;
 import it.pagopa.selfcare.onboarding.entity.Onboarding;
 import it.pagopa.selfcare.workflow.execution.CommandState;
+import it.pagopa.selfcare.workflow.execution.ExecutionFields;
 import it.pagopa.selfcare.workflow.execution.WorkflowEngine;
 import it.pagopa.selfcare.workflow.execution.WorkflowFields;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -162,13 +163,11 @@ public class OnboardingStore {
         onboardingId, command, Updates.unset(WorkflowFields.PENDING_COMMAND));
   }
 
-  /** The time of the reservation is part of the condition: a renewed one must win. */
   private boolean updatePreparing(String onboardingId, Command command, Bson change) {
     return update(
         Filters.and(
             stillPending(onboardingId, command),
-            Filters.eq(state(), CommandState.PREPARING.name()),
-            Filters.eq(recordedAt(), command.recordedAt())),
+            Filters.eq(state(), CommandState.PREPARING.name())),
         change);
   }
 
@@ -194,12 +193,17 @@ public class OnboardingStore {
         .decode(new BsonDocumentReader(encoded), DecoderContext.builder().build());
   }
 
+  /**
+   * The time is part of the condition because it changes when a reservation is renewed and when an
+   * operator resumes the command: a write decided before that must not win.
+   */
   private Bson stillPending(String onboardingId, Command command) {
     return Filters.and(
         byId(onboardingId),
         worker(),
         Filters.eq(WorkflowFields.REVISION, command.expectedRevision()),
         Filters.eq(WorkflowFields.pendingCommand(WorkflowFields.COMMAND_ID), command.id()),
+        Filters.eq(recordedAt(), command.recordedAt()),
         Filters.eq(WorkflowFields.STATUS, command.recordedStatus()));
   }
 

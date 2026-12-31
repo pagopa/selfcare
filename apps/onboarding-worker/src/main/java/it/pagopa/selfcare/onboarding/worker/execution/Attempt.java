@@ -1,5 +1,6 @@
 package it.pagopa.selfcare.onboarding.worker.execution;
 
+import it.pagopa.selfcare.workflow.execution.ExecutionFields;
 import java.time.Instant;
 import org.bson.Document;
 
@@ -27,13 +28,13 @@ public record Attempt(
   Document toDocument() {
     Document document =
         new Document(ExecutionFields.STEP, step)
-            .append("attempt", number)
-            .append("startedAt", startedAt)
-            .append("endedAt", endedAt)
-            .append("outcome", outcome.name());
+            .append(ExecutionFields.ATTEMPT, number)
+            .append(ExecutionFields.STARTED_AT, startedAt)
+            .append(ExecutionFields.ENDED_AT, endedAt)
+            .append(ExecutionFields.OUTCOME, outcome.name());
     if (error != null) {
       document.append(ExecutionFields.ERROR, error);
     }
-    return document.append("workerRevision", workerRevision);
+    return document.append(ExecutionFields.WORKER_REVISION, workerRevision);
   }
 }

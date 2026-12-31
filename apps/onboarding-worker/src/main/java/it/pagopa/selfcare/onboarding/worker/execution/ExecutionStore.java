@@ -12,6 +12,7 @@ import com.mongodb.client.model.Updates;
 import it.pagopa.selfcare.onboarding.context.TenantContext;
 import it.pagopa.selfcare.workflow.definition.StepCode;
 import it.pagopa.selfcare.workflow.definition.WorkflowValue;
+import it.pagopa.selfcare.workflow.execution.ExecutionFields;
 import it.pagopa.selfcare.workflow.execution.ExecutionStatus;
 import it.pagopa.selfcare.workflow.execution.IncidentCause;
 import it.pagopa.selfcare.workflow.execution.StepStatus;

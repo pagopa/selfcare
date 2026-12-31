@@ -2,6 +2,7 @@ package it.pagopa.selfcare.onboarding.worker.execution;
 
 import it.pagopa.selfcare.workflow.definition.SigningOutcome;
 import it.pagopa.selfcare.workflow.definition.WorkflowStatus;
+import it.pagopa.selfcare.workflow.execution.ExecutionFields;
 import java.util.List;
 import org.bson.Document;
 
@@ -21,9 +22,6 @@ public record PlannedTransition(
     List<PlannedStep> steps) {
 
   private static final String INDEX = "index";
-  private static final String FROM = "from";
-  private static final String TO = "to";
-  private static final String OUTCOME = "outcome";
 
   public PlannedTransition {
     steps = List.copyOf(steps);
@@ -32,10 +30,10 @@ public record PlannedTransition(
   Document toDocument() {
     Document document =
         new Document(INDEX, index)
-            .append(FROM, from == null ? null : from.name())
-            .append(TO, to == null ? null : to.name());
+            .append(ExecutionFields.FROM, from == null ? null : from.name())
+            .append(ExecutionFields.TO, to == null ? null : to.name());
     if (outcome != null) {
-      document.append(OUTCOME, outcome.name());
+      document.append(ExecutionFields.OUTCOME, outcome.name());
     }
     if (signingInputs != null) {
       document.append("signingInputs", signingInputs.toDocument());
@@ -46,9 +44,9 @@ public record PlannedTransition(
 
   /** The signing inputs are a record for the reader of the execution: they are not read back. */
   static PlannedTransition fromDocument(Document document) {
-    String from = document.getString(FROM);
-    String to = document.getString(TO);
-    String outcome = document.getString(OUTCOME);
+    String from = document.getString(ExecutionFields.FROM);
+    String to = document.getString(ExecutionFields.TO);
+    String outcome = document.getString(ExecutionFields.OUTCOME);
     return new PlannedTransition(
         document.getInteger(INDEX),
         from == null ? null : WorkflowStatus.valueOf(from),

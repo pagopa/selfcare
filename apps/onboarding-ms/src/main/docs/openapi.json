@@ -20,6 +20,8 @@
   }, {
     "name" : "Onboarding Controller"
   }, {
+    "name" : "Workflow Execution Controller"
+  }, {
     "name" : "billing-portal"
   }, {
     "name" : "external-v2"
@@ -1939,6 +1941,226 @@
         } ],
         "x-legacy-api" : "true"
       }
+    },
+    "/v1/workflow-executions" : {
+      "get" : {
+        "tags" : [ "Workflow Execution Controller" ],
+        "summary" : "Get the workflow executions of the worker",
+        "description" : "Returns the executions of an onboarding, or all those of the tenant with an open incident when the onboarding is not given. The oldest come first.",
+        "operationId" : "getWorkflowExecutions",
+        "parameters" : [ {
+          "name" : "onboardingId",
+          "in" : "query",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "page",
+          "in" : "query",
+          "schema" : {
+            "format" : "int32",
+            "default" : 0,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        }, {
+          "name" : "size",
+          "in" : "query",
+          "schema" : {
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 100,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WorkflowExecutionsResponse"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Not Authorized"
+          },
+          "403" : {
+            "description" : "Not Allowed"
+          }
+        },
+        "security" : [ {
+          "SecurityScheme" : [ ]
+        } ]
+      }
+    },
+    "/v1/workflow-executions/{onboardingId}/{commandId}/close" : {
+      "post" : {
+        "tags" : [ "Workflow Execution Controller" ],
+        "summary" : "Close a workflow execution stopped by an incident",
+        "description" : "The command is abandoned and the onboarding becomes FAILED, unless it has already ended. It cannot be resumed any more.",
+        "operationId" : "closeWorkflowExecution",
+        "parameters" : [ {
+          "name" : "commandId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "onboardingId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/IncidentDecisionRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "204" : {
+            "description" : "Decision applied"
+          },
+          "400" : {
+            "description" : "The reason is missing or too long"
+          },
+          "404" : {
+            "description" : "The onboarding has no such command"
+          },
+          "409" : {
+            "description" : "The incident is no longer open, or does not allow this decision"
+          },
+          "401" : {
+            "description" : "Not Authorized"
+          },
+          "403" : {
+            "description" : "Not Allowed"
+          }
+        },
+        "security" : [ {
+          "SecurityScheme" : [ ]
+        } ]
+      }
+    },
+    "/v1/workflow-executions/{onboardingId}/{commandId}/confirm-effect" : {
+      "post" : {
+        "tags" : [ "Workflow Execution Controller" ],
+        "summary" : "Confirm an email with an unknown outcome",
+        "description" : "States that the email of the incident was delivered. It is not sent again and the execution continues after it.",
+        "operationId" : "confirmWorkflowEffect",
+        "parameters" : [ {
+          "name" : "commandId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "onboardingId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/IncidentDecisionRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "204" : {
+            "description" : "Decision applied"
+          },
+          "400" : {
+            "description" : "The reason is missing or too long"
+          },
+          "404" : {
+            "description" : "The onboarding has no such command"
+          },
+          "409" : {
+            "description" : "The incident is no longer open, or does not allow this decision"
+          },
+          "401" : {
+            "description" : "Not Authorized"
+          },
+          "403" : {
+            "description" : "Not Allowed"
+          }
+        },
+        "security" : [ {
+          "SecurityScheme" : [ ]
+        } ]
+      }
+    },
+    "/v1/workflow-executions/{onboardingId}/{commandId}/resume" : {
+      "post" : {
+        "tags" : [ "Workflow Execution Controller" ],
+        "summary" : "Resume a workflow execution stopped by an incident",
+        "description" : "The execution starts again from the step that failed: completed steps are not repeated. An email with an unknown outcome is sent again.",
+        "operationId" : "resumeWorkflowExecution",
+        "parameters" : [ {
+          "name" : "commandId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "onboardingId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/IncidentDecisionRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "204" : {
+            "description" : "Decision applied"
+          },
+          "400" : {
+            "description" : "The reason is missing or too long"
+          },
+          "404" : {
+            "description" : "The onboarding has no such command"
+          },
+          "409" : {
+            "description" : "The incident is no longer open, or does not allow this decision"
+          },
+          "401" : {
+            "description" : "Not Authorized"
+          },
+          "403" : {
+            "description" : "Not Allowed"
+          }
+        },
+        "security" : [ {
+          "SecurityScheme" : [ ]
+        } ]
+      }
     }
   },
   "components" : {
@@ -2297,6 +2519,23 @@
             }
           }
         }
+      },
+      "IncidentDecisionRequest" : {
+        "required" : [ "reason" ],
+        "type" : "object",
+        "properties" : {
+          "reason" : {
+            "description" : "Why the operator takes this decision. Without personal data.",
+            "maxLength" : 500,
+            "pattern" : "\\S",
+            "type" : "string"
+          }
+        }
+      },
+      "Instant" : {
+        "format" : "date-time",
+        "type" : "string",
+        "example" : "2022-03-10T16:15:50Z"
       },
       "InstitutionBaseRequest" : {
         "required" : [ "institutionType", "origin", "originId", "digitalAddress" ],
@@ -3388,6 +3627,184 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/RowError"
+            }
+          }
+        }
+      },
+      "WorkflowExecutionAttempt" : {
+        "type" : "object",
+        "properties" : {
+          "step" : {
+            "type" : "string"
+          },
+          "attempt" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "startedAt" : {
+            "$ref" : "#/components/schemas/Instant"
+          },
+          "endedAt" : {
+            "$ref" : "#/components/schemas/Instant"
+          },
+          "outcome" : {
+            "type" : "string"
+          },
+          "error" : {
+            "type" : "string"
+          },
+          "workerRevision" : {
+            "type" : "string"
+          }
+        }
+      },
+      "WorkflowExecutionIncident" : {
+        "type" : "object",
+        "properties" : {
+          "cause" : {
+            "type" : "string"
+          },
+          "step" : {
+            "type" : "string"
+          },
+          "attempts" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "openedAt" : {
+            "$ref" : "#/components/schemas/Instant"
+          },
+          "error" : {
+            "type" : "string"
+          },
+          "uncertainRecipient" : {
+            "description" : "Recipient whose email has an unknown outcome: user ID and role, or \"onboarding\" for the emails sent once",
+            "type" : "string"
+          }
+        }
+      },
+      "WorkflowExecutionOperatorAction" : {
+        "type" : "object",
+        "properties" : {
+          "action" : {
+            "type" : "string"
+          },
+          "operatorId" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "performedAt" : {
+            "$ref" : "#/components/schemas/Instant"
+          },
+          "incident" : {
+            "description" : "Incident on which the operator decided",
+            "type" : "object",
+            "allOf" : [ {
+              "$ref" : "#/components/schemas/WorkflowExecutionIncident"
+            } ]
+          }
+        }
+      },
+      "WorkflowExecutionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "onboardingId" : {
+            "type" : "string"
+          },
+          "commandId" : {
+            "type" : "string"
+          },
+          "event" : {
+            "type" : "string"
+          },
+          "status" : {
+            "description" : "READY, RUNNING, RETRY_WAIT, WAITING_CHILDREN, COMMITTING, SUCCEEDED, SUPERSEDED or NEEDS_REVIEW",
+            "type" : "string"
+          },
+          "correlationId" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "$ref" : "#/components/schemas/Instant"
+          },
+          "updatedAt" : {
+            "$ref" : "#/components/schemas/Instant"
+          },
+          "nextAttemptAt" : {
+            "$ref" : "#/components/schemas/Instant"
+          },
+          "closedAt" : {
+            "$ref" : "#/components/schemas/Instant"
+          },
+          "closeReason" : {
+            "type" : "string"
+          },
+          "planSource" : {
+            "type" : "string"
+          },
+          "definitionId" : {
+            "type" : "string"
+          },
+          "definitionVersion" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "fromStatus" : {
+            "description" : "Status of the onboarding when the command was accepted",
+            "type" : "string"
+          },
+          "toStatus" : {
+            "description" : "Status that the onboarding reaches when every step is completed",
+            "type" : "string"
+          },
+          "steps" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/WorkflowExecutionStep"
+            }
+          },
+          "incident" : {
+            "$ref" : "#/components/schemas/WorkflowExecutionIncident"
+          },
+          "attempts" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/WorkflowExecutionAttempt"
+            }
+          },
+          "operatorActions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/WorkflowExecutionOperatorAction"
+            }
+          }
+        }
+      },
+      "WorkflowExecutionStep" : {
+        "type" : "object",
+        "properties" : {
+          "step" : {
+            "type" : "string"
+          },
+          "status" : {
+            "description" : "PENDING, SUCCEEDED, SKIPPED or FAILED",
+            "type" : "string"
+          }
+        }
+      },
+      "WorkflowExecutionsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "count" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/WorkflowExecutionResponse"
             }
           }
         }

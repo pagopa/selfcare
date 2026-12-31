@@ -44,6 +44,7 @@ import jakarta.ws.rs.core.Response;
 import java.time.Instant;
 import java.util.List;
 import org.bson.Document;
+import org.bson.conversions.Bson;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -310,6 +311,49 @@ class ExecutionRunnerTest extends WorkerTest {
     assertIncident(command, IncidentCause.UNCERTAIN_EFFECT, "SEND_APPROVAL_REQUEST");
   }
 
+  @ParameterizedTest
+  @CsvSource({"true, 1", "false, 2"})
+  void run_followsTheOperatorOnAMailWithAnUnknownOutcome(boolean delivered, int deliveries) {
+    accept(forApprove(), CommandEvent.REQUEST_SUBMITTED);
+    doThrow(new UncertainMailDeliveryException("timeout", new RuntimeException()))
+        .doNothing()
+        .when(onboardingService)
+        .sendMailOnboardingApprove(any());
+    runAll();
+    String progress = "steps.SEND_APPROVAL_REQUEST.progress.";
+
+    resumeAsOperator(
+        delivered
+            ? Updates.combine(
+                Updates.unset(progress + "sending"), Updates.push(progress + "sent", "onboarding"))
+            : Updates.unset(progress + "sending"));
+    runAll();
+
+    verify(onboardingService, times(deliveries)).sendMailOnboardingApprove(any());
+    assertEquals("TOBEVALIDATED", storedOnboarding(ID).getString("status"));
+  }
+
+  @Test
+  void run_afterAnOperatorResumesDoesNotRepeatTheCompletedSteps() {
+    Command command = accept(usersPg(), CommandEvent.PROCESSING_REQUESTED);
+    doThrow(new NonRetryableRestClientException("refused", Response.status(400).build()))
+        .doNothing()
+        .when(completionService)
+        .persistActivatedAt(any());
+    runAll();
+    assertIncident(command, IncidentCause.PERMANENT_FAILURE, "STORE_ACTIVATED_AT");
+
+    resumeAsOperator(Updates.set("operatorActions", List.of(new Document("action", "RESUME"))));
+    // Decided before the operator, for example by a recovery scan still in progress
+    assertFalse(onboardings.fail(ID, command));
+    runAll();
+
+    verify(completionService, times(1)).persistUsers(any());
+    verify(completionService, times(2)).persistActivatedAt(any());
+    assertEquals("COMPLETED", storedOnboarding(ID).getString("status"));
+    assertEquals("SUCCEEDED", storedExecution(command).getString("status"));
+  }
+
   @Test
   void run_afterARefusedMailContinuesFromTheSameRecipient() {
     Command command =
@@ -541,6 +585,32 @@ class ExecutionRunnerTest extends WorkerTest {
         onboarding, new PinnedPlan("DECLARATIVE", definitionId, version), command);
     executions.enqueue(ID, command, Instant.now());
     return command;
+  }
+
+  /** Same changes that onboarding-ms makes for the decision of an operator. */
+  private void resumeAsOperator(Bson decision) {
+    String recordedStatus =
+        storedOnboarding(ID).get("pendingCommand", Document.class).getString("recordedStatus");
+    collections
+        .onboardings()
+        .updateOne(
+            Filters.eq("_id", ID),
+            Updates.combine(
+                Updates.set("status", recordedStatus),
+                Updates.set("pendingCommand.recordedAt", Instant.now().plusMillis(1))));
+    collections
+        .executions()
+        .updateOne(
+            Filters.eq("onboardingId", ID),
+            Updates.combine(
+                Updates.set("status", "READY"),
+                Updates.set("nextAttemptAt", Instant.now()),
+                Updates.set("attempts", 0),
+                Updates.set("leaseExpiries", 0),
+                Updates.unset("startedAt"),
+                Updates.unset("mismatchSince"),
+                Updates.unset("incident"),
+                decision));
   }
 
   /** Same result of the rejection in onboarding-ms, that writes everything at once. */

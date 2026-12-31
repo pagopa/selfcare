@@ -4,6 +4,7 @@ import com.mongodb.ErrorCategory;
 import com.mongodb.MongoWriteException;
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Projections;
+import com.mongodb.client.model.Sorts;
 import com.mongodb.client.model.Updates;
 import io.quarkus.mongodb.FindOptions;
 import io.quarkus.mongodb.panache.common.MongoDatabaseResolver;
@@ -12,20 +13,23 @@ import io.quarkus.mongodb.reactive.ReactiveMongoCollection;
 import io.smallrye.mutiny.Uni;
 import it.pagopa.selfcare.onboarding.entity.PendingCommand;
 import it.pagopa.selfcare.tenant.TenantContext;
+import it.pagopa.selfcare.workflow.execution.ExecutionFields;
 import it.pagopa.selfcare.workflow.execution.ExecutionStatus;
 import it.pagopa.selfcare.workflow.execution.WorkflowFields;
 import it.pagopa.selfcare.workflow.execution.WorkflowIds;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.time.Instant;
+import java.util.Date;
+import java.util.List;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.bson.Document;
 import org.bson.conversions.Bson;
 
 /**
- * Queue of the worker. onboarding-ms only adds executions, reads their status and closes those
- * already applied: every other field belongs to the worker.
+ * Queue of the worker. onboarding-ms adds executions, reads them, closes those already applied and
+ * records the decisions of the operators on the open incidents. The rest belongs to the worker.
  */
 @ApplicationScoped
 @RequiredArgsConstructor(onConstructor_ = {@Inject})
@@ -88,6 +92,57 @@ public class WorkflowExecutionRepository {
                 Updates.set(WorkflowFields.STATUS, ExecutionStatus.SUCCEEDED.name()),
                 Updates.set(WorkflowFields.UPDATED_AT, Instant.now())))
         .replaceWithVoid();
+  }
+
+  /**
+   * Oldest first.
+   *
+   * @param onboardingId null for the executions of the tenant that have an open incident
+   */
+  public Uni<List<Document>> find(String onboardingId, int page, int size) {
+    return collection()
+        .find(
+            byOnboarding(onboardingId),
+            new FindOptions()
+                .sort(Sorts.ascending(WorkflowFields.CREATED_AT))
+                .skip(page * size)
+                .limit(size))
+        .collect()
+        .asList();
+  }
+
+  public Uni<Long> count(String onboardingId) {
+    return collection().countDocuments(byOnboarding(onboardingId));
+  }
+
+  /** Returns null when the execution does not exist. */
+  public Uni<Document> findByCommand(String onboardingId, String commandId) {
+    return collection().find(byCommand(onboardingId, commandId)).collect().first();
+  }
+
+  /**
+   * Changes an execution while the given incident is still open.
+   *
+   * @return false when someone else decided in the meantime
+   */
+  public Uni<Boolean> updateIncident(
+      String onboardingId, String commandId, Date openedAt, Bson change) {
+    return collection()
+        .updateOne(
+            Filters.and(
+                byCommand(onboardingId, commandId),
+                Filters.eq(WorkflowFields.STATUS, ExecutionStatus.NEEDS_REVIEW.name()),
+                Filters.eq(ExecutionFields.incident(ExecutionFields.OPENED_AT), openedAt)),
+            change)
+        .map(result -> result.getMatchedCount() > 0);
+  }
+
+  private Bson byOnboarding(String onboardingId) {
+    return Filters.and(
+        Filters.eq(WorkflowFields.TENANT_ID, tenantContext.requiredTenantId()),
+        onboardingId == null
+            ? Filters.eq(WorkflowFields.STATUS, ExecutionStatus.NEEDS_REVIEW.name())
+            : Filters.eq(WorkflowFields.ONBOARDING_ID, onboardingId));
   }
 
   private Bson byCommand(String onboardingId, String commandId) {

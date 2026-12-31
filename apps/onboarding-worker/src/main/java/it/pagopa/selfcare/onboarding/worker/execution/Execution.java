@@ -2,6 +2,7 @@ package it.pagopa.selfcare.onboarding.worker.execution;
 
 import it.pagopa.selfcare.workflow.definition.StepCode;
 import it.pagopa.selfcare.workflow.definition.WorkflowValue;
+import it.pagopa.selfcare.workflow.execution.ExecutionFields;
 import it.pagopa.selfcare.workflow.execution.ExecutionStatus;
 import it.pagopa.selfcare.workflow.execution.StepStatus;
 import it.pagopa.selfcare.workflow.execution.WorkflowFields;
