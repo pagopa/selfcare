@@ -1,7 +1,6 @@
 package it.pagopa.selfcare.onboarding.service.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.microsoft.azure.functions.ExecutionContext;
 import io.quarkus.mailer.Mail;
 import it.pagopa.selfcare.onboarding.common.OnboardingStatus;
 import it.pagopa.selfcare.onboarding.config.MailTemplatePathConfig;
@@ -397,20 +396,20 @@ public class NotificationServiceImpl implements NotificationService {
 
 
     @Override
-    public void sendTestEmail(ExecutionContext context) {
+    public void sendTestEmail() {
         try {
             TenantMailSettings.MailSettings settings = mailSettings.current();
             String senderMail = settings.sender();
-            context.getLogger().info("Sending Test email to " + senderMail);
+            log.info("Sending test email to {}", senderMail);
             String html = "TEST EMAIL";
             Mail mail = Mail
                     .withHtml(senderMail, html, html)
                     .setFrom(senderMail);
 
             send(settings, mail);
-            context.getLogger().info("End of sending mail to {}, with subject " + senderMail + " with subject " + mail);
+            log.info("End of sending test email to {}", senderMail);
         } catch (Exception e) {
-            context.getLogger().severe(String.format(FORMAT_STRING_MSG, ERROR_DURING_SEND_MAIL, e.getMessage()));
+            log.error(String.format(FORMAT_STRING_MSG, ERROR_DURING_SEND_MAIL, e.getMessage()));
             throw new GenericOnboardingException(ERROR_DURING_SEND_MAIL.getMessage());
         }
     }

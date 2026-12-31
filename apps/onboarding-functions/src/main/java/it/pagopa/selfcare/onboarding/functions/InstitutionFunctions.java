@@ -17,6 +17,7 @@ import com.microsoft.durabletask.azurefunctions.DurableClientContext;
 import com.microsoft.durabletask.azurefunctions.DurableClientInput;
 import com.microsoft.durabletask.azurefunctions.DurableOrchestrationTrigger;
 import it.pagopa.selfcare.onboarding.config.RetryPolicyConfig;
+import it.pagopa.selfcare.onboarding.context.HttpTenantContext;
 import it.pagopa.selfcare.onboarding.context.TenantContext;
 import it.pagopa.selfcare.onboarding.context.TenantDataIsolation;
 import it.pagopa.selfcare.onboarding.dto.EntityFilter;
@@ -95,7 +96,7 @@ public class InstitutionFunctions {
 
     final String tenantId;
     try {
-      tenantId = TenantContext.resolve(TenantContext.tenantHeader(request));
+      tenantId = TenantContext.resolve(HttpTenantContext.tenantHeader(request));
     } catch (IllegalArgumentException exception) {
       context.getLogger().warning("Rejected delete orchestration start with invalid tenant");
       return request.createResponseBuilder(HttpStatus.BAD_REQUEST).body("Invalid tenant context").build();

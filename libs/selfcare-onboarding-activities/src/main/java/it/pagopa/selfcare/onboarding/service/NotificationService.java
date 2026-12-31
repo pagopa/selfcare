@@ -1,7 +1,6 @@
 package it.pagopa.selfcare.onboarding.service;
 
 
-import com.microsoft.azure.functions.ExecutionContext;
 import it.pagopa.selfcare.onboarding.dto.NotificationMailRequest;
 import it.pagopa.selfcare.onboarding.dto.SendMailInput;
 import it.pagopa.selfcare.onboarding.entity.Onboarding;
@@ -36,5 +35,5 @@ public interface NotificationService {
 
     void sendCompletedEmailAggregate(String institutionName, List<String> destinationMails);
 
-    void sendTestEmail(ExecutionContext context);
+    void sendTestEmail();
 }

@@ -2,7 +2,6 @@ package it.pagopa.selfcare.onboarding.service.impl;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.microsoft.azure.functions.ExecutionContext;
 import it.pagopa.selfcare.onboarding.common.*;
 import it.pagopa.selfcare.onboarding.context.TenantContext;
 import it.pagopa.selfcare.onboarding.dto.OnboardingAggregateOrchestratorInput;
@@ -315,7 +314,7 @@ public class CompletionServiceImpl implements CompletionService {
     }
 
     @Override
-    public void sendMailRejection(ExecutionContext context, Onboarding onboarding) {
+    public void sendMailRejection(Onboarding onboarding) {
         List<String> destinationMails = Collections.singletonList(onboarding.getInstitution().getDigitalAddress());
         ProductResponse product = productService.getValidProduct(onboarding.getProductId());
         notificationService.sendMailRejection(destinationMails, product, onboarding);
@@ -532,8 +531,8 @@ public class CompletionServiceImpl implements CompletionService {
     }
 
     @Override
-    public void sendTestEmail(ExecutionContext context) {
-        notificationService.sendTestEmail(context);
+    public void sendTestEmail() {
+        notificationService.sendTestEmail();
     }
 
     @Override

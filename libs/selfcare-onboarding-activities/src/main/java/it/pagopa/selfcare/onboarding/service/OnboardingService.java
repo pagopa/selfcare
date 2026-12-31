@@ -1,6 +1,5 @@
 package it.pagopa.selfcare.onboarding.service;
 
-import com.microsoft.azure.functions.ExecutionContext;
 import it.pagopa.selfcare.onboarding.common.OnboardingStatus;
 import it.pagopa.selfcare.onboarding.dto.ManagingInstitutionSendEmail;
 import it.pagopa.selfcare.onboarding.dto.NotificationCountResult;
@@ -53,7 +52,7 @@ public interface OnboardingService {
 
   void updateOnboardingStatusAndInstanceId(String onboardingId, OnboardingStatus status, String instanceId);
 
-  List<NotificationCountResult> countNotifications(String productId, String from, String to, ExecutionContext context);
+  List<NotificationCountResult> countNotifications(String productId, String from, String to);
 
   List<Onboarding> getOnboardingsToResend(ResendNotificationsFilters filters, int page, int pageSize);
 

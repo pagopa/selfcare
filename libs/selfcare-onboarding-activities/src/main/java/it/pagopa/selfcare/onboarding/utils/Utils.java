@@ -3,7 +3,6 @@ package it.pagopa.selfcare.onboarding.utils;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.microsoft.azure.functions.HttpRequestMessage;
 import it.pagopa.selfcare.onboarding.common.OnboardingStatus;
 import it.pagopa.selfcare.onboarding.common.WorkflowType;
 import it.pagopa.selfcare.onboarding.dto.AckPayloadRequest;
@@ -18,7 +17,6 @@ import it.pagopa.selfcare.onboarding.entity.OnboardingWorkflow;
 import it.pagopa.selfcare.onboarding.exception.FunctionOrchestratedException;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.BinaryOperator;
 
 import org.apache.commons.lang3.StringUtils;
@@ -199,30 +197,6 @@ public class Utils {
     } catch (JsonProcessingException e) {
       throw new FunctionOrchestratedException(e);
     }
-  }
-
-  public static ResendNotificationsFilters getResendNotificationsFilters(
-      HttpRequestMessage<Optional<String>> request) {
-    String from = request.getQueryParameters().get("from");
-    String to = request.getQueryParameters().get("to");
-    String productId = request.getQueryParameters().get("productId");
-    List<String> status =
-        request.getQueryParameters().get("status") == null
-            ? List.of(OnboardingStatus.COMPLETED.name(), OnboardingStatus.DELETED.name())
-            : List.of(request.getQueryParameters().get("status"));
-    String institutionId = request.getQueryParameters().get("institutionId");
-    String onboardingId = request.getQueryParameters().get("onboardingId");
-    String taxCode = request.getQueryParameters().get("taxCode");
-
-    return ResendNotificationsFilters.builder()
-        .from(from)
-        .to(to)
-        .productId(productId)
-        .institutionId(institutionId)
-        .onboardingId(onboardingId)
-        .taxCode(taxCode)
-        .status(status)
-        .build();
   }
 
   public static void checkResendNotificationsFilters(ResendNotificationsFilters filters) {

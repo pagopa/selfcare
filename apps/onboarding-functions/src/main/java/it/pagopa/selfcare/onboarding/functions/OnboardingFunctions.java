@@ -15,6 +15,7 @@ import com.microsoft.durabletask.azurefunctions.DurableOrchestrationTrigger;
 import it.pagopa.selfcare.onboarding.common.OnboardingStatus;
 import it.pagopa.selfcare.onboarding.config.AggregateBatchConfig;
 import it.pagopa.selfcare.onboarding.config.RetryPolicyConfig;
+import it.pagopa.selfcare.onboarding.context.HttpTenantContext;
 import it.pagopa.selfcare.onboarding.context.TenantContext;
 import it.pagopa.selfcare.onboarding.context.TenantDataIsolation;
 import it.pagopa.selfcare.onboarding.dto.ManagingInstitutionSendEmail;
@@ -183,7 +184,7 @@ public class OnboardingFunctions {
 
     final String tenantId;
     try {
-      tenantId = TenantContext.resolve(TenantContext.tenantHeader(request));
+      tenantId = TenantContext.resolve(HttpTenantContext.tenantHeader(request));
     } catch (IllegalArgumentException exception) {
       context.getLogger().warning("Rejected orchestration start with invalid tenant");
       return request.createResponseBuilder(HttpStatus.BAD_REQUEST).body("Invalid tenant context").build();
@@ -1062,7 +1063,7 @@ public class OnboardingFunctions {
         Map.of(
             ONBOARDING_ID, onboarding.getId(),
             PRODUCT_ID, onboarding.getProductId()));
-    runWithTenant(onboarding, () -> completionService.sendMailRejection(context, onboarding));
+    runWithTenant(onboarding, () -> completionService.sendMailRejection(onboarding));
   }
 
   @FunctionName(CREATE_USERS_ACTIVITY)
@@ -1172,7 +1173,7 @@ public class OnboardingFunctions {
     }
     TenantContext.Scope tenantScope;
     try {
-      tenantScope = TenantContext.open(request, context);
+      tenantScope = HttpTenantContext.open(request, context);
     } catch (IllegalArgumentException exception) {
       return request
           .createResponseBuilder(HttpStatus.BAD_REQUEST)
@@ -1180,7 +1181,7 @@ public class OnboardingFunctions {
           .build();
     }
     try (TenantContext.Scope ignored = tenantScope) {
-      completionService.sendTestEmail(context);
+      completionService.sendTestEmail();
     }
     return request.createResponseBuilder(HttpStatus.OK).build();
   }

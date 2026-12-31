@@ -1287,7 +1287,7 @@ public class CompletionServiceDefaultTest {
         when(productService.getProduct(onboarding.getProductId()))
                 .thenReturn(product);
         doNothing().when(notificationService).sendMailRejection(any(), any(), any());
-        completionServiceDefault.sendMailRejection(context, onboarding);
+        completionServiceDefault.sendMailRejection(onboarding);
 
         Mockito.verify(notificationService, times(1))
                 .sendMailRejection(any(), any(), any());
@@ -1717,12 +1717,12 @@ public class CompletionServiceDefaultTest {
         ExecutionContext executionContext = mock(ExecutionContext.class);
         when(executionContext.getLogger()).thenReturn(Logger.getGlobal());
 
-        doNothing().when(notificationService).sendTestEmail(executionContext);
+        doNothing().when(notificationService).sendTestEmail();
 
-        completionServiceDefault.sendTestEmail(executionContext);
+        completionServiceDefault.sendTestEmail();
 
         Mockito.verify(notificationService, times(1))
-                .sendTestEmail(executionContext);
+                .sendTestEmail();
     }
 
     @Test

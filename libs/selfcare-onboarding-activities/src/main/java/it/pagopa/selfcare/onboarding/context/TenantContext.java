@@ -1,18 +1,13 @@
 package it.pagopa.selfcare.onboarding.context;
 
-import com.microsoft.azure.functions.ExecutionContext;
-import com.microsoft.azure.functions.HttpRequestMessage;
 import io.quarkus.arc.Arc;
 import it.pagopa.selfcare.tenant.JwtTenantClaimResolver;
 import it.pagopa.selfcare.tenant.TenantRegistry;
 import it.pagopa.selfcare.tenant.UnknownTenantException;
 
-import java.util.Map;
-import java.util.Objects;
-
 /**
- * Tenant of the current function invocation, kept on a {@link ThreadLocal} because the request
- * scope (and so the SDK {@code TenantContext}) is not active in durable and queue triggers. The
+ * Tenant of the current execution, kept on a {@link ThreadLocal} because the request scope (and so
+ * the SDK {@code TenantContext}) is not active in durable and queue triggers or in the worker. The
  * supported tenants are the ones of the {@link TenantRegistry} ({@code TENANT_REGISTRY_JSON}
  * filtered by {@code tenant.supported-tenants}).
  */
@@ -25,33 +20,6 @@ public final class TenantContext {
     private static final ThreadLocal<String> CURRENT_TENANT = new ThreadLocal<>();
 
     private TenantContext() {}
-
-    /**
-     * The Azure Functions host lowercases HTTP header names, so the lookup must be case-insensitive.
-     */
-    public static String tenantHeader(HttpRequestMessage<?> request) {
-        Map<String, String> headers = request.getHeaders();
-        if (headers == null) {
-            return null;
-        }
-        return headers.entrySet().stream()
-                .filter(entry -> TENANT_HEADER.equalsIgnoreCase(entry.getKey()))
-                .map(Map.Entry::getValue)
-                .filter(Objects::nonNull)
-                .findFirst()
-                .orElse(null);
-    }
-
-    public static Scope open(HttpRequestMessage<?> request, ExecutionContext context) {
-        String header = tenantHeader(request);
-        if (header == null) {
-            throw new IllegalArgumentException(TENANT_REQUIRED);
-        }
-        String tenant = resolve(header);
-        context.getLogger().info(() -> "Function request tenant=" + tenant);
-
-        return open(tenant);
-    }
 
     public static Scope open(String tenant) {
         String resolvedTenant = resolve(tenant);

@@ -826,7 +826,7 @@ class OnboardingServiceTest {
 
         List<NotificationCountResult> results;
         try (TenantContext.Scope ignored = TenantContext.open("AR")) {
-            results = onboardingService.countNotifications(null, from, to, context);
+            results = onboardingService.countNotifications(null, from, to);
         }
 
         assertEquals(2, results.size());
@@ -850,7 +850,7 @@ class OnboardingServiceTest {
 
         List<NotificationCountResult> results;
         try (TenantContext.Scope ignored = TenantContext.open("pnpg")) {
-            results = onboardingService.countNotifications("product2", null, null, context);
+            results = onboardingService.countNotifications("product2", null, null);
         }
 
         assertEquals(1, results.size());
@@ -875,7 +875,7 @@ class OnboardingServiceTest {
 
         when(productService.getProducts(false, false)).thenReturn(List.of());
         List<NotificationCountResult> results =
-                onboardingService.countNotifications(null, null, null, context);
+                onboardingService.countNotifications(null, null, null);
         assertTrue(results.isEmpty());
         verify(onboardingRepositoryService, never()).countByProduct(any());
     }

@@ -14,6 +14,7 @@ import com.microsoft.durabletask.azurefunctions.DurableOrchestrationTrigger;
 import it.pagopa.selfcare.onboarding.dto.EntityFilter;
 import it.pagopa.selfcare.onboarding.dto.NotificationCountResult;
 import it.pagopa.selfcare.onboarding.dto.ResendNotificationsFilters;
+import it.pagopa.selfcare.onboarding.context.HttpTenantContext;
 import it.pagopa.selfcare.onboarding.context.TenantContext;
 import it.pagopa.selfcare.onboarding.context.TenantDataIsolation;
 import it.pagopa.selfcare.onboarding.entity.Onboarding;
@@ -43,6 +44,7 @@ import java.util.logging.Level;
 import static it.pagopa.selfcare.onboarding.functions.CommonFunctions.FORMAT_LOGGER_ONBOARDING_STRING;
 import static it.pagopa.selfcare.onboarding.functions.OnboardingFunctions.ONBOARDING_ID;
 import static it.pagopa.selfcare.onboarding.functions.utils.ActivityName.*;
+import static it.pagopa.selfcare.onboarding.utils.ResendNotificationsRequest.getResendNotificationsFilters;
 import static it.pagopa.selfcare.onboarding.utils.Utils.*;
 
 public class NotificationFunctions {
@@ -108,7 +110,7 @@ public class NotificationFunctions {
 
     TenantContext.Scope tenantScope;
     try {
-      tenantScope = TenantContext.open(request, context);
+      tenantScope = HttpTenantContext.open(request, context);
     } catch (IllegalArgumentException exception) {
       return invalidTenantResponse(request, context);
     }
@@ -148,7 +150,7 @@ public class NotificationFunctions {
 
     TenantContext.Scope tenantScope;
     try {
-      tenantScope = TenantContext.open(request, context);
+      tenantScope = HttpTenantContext.open(request, context);
     } catch (IllegalArgumentException exception) {
       return invalidTenantResponse(request, context);
     }
@@ -222,13 +224,13 @@ public class NotificationFunctions {
 
     TenantContext.Scope tenantScope;
     try {
-      tenantScope = TenantContext.open(request, context);
+      tenantScope = HttpTenantContext.open(request, context);
     } catch (IllegalArgumentException exception) {
       return invalidTenantResponse(request, context);
     }
 
     try (TenantContext.Scope ignored = tenantScope) {
-      List<NotificationCountResult> countedResult = onboardingService.countNotifications(productId, from, to, context);
+      List<NotificationCountResult> countedResult = onboardingService.countNotifications(productId, from, to);
       return request.createResponseBuilder(HttpStatus.OK)
         .body(countedResult)
         .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON)
@@ -288,7 +290,7 @@ public class NotificationFunctions {
     }
 
     try {
-      filters.setTenantId(TenantContext.resolve(TenantContext.tenantHeader(request)));
+      filters.setTenantId(TenantContext.resolve(HttpTenantContext.tenantHeader(request)));
     } catch (IllegalArgumentException exception) {
       context.getLogger().warning("Rejected resend notifications with invalid tenant");
       return request.createResponseBuilder(HttpStatus.BAD_REQUEST).body("Invalid tenant context").build();

@@ -28,6 +28,8 @@ WORKDIR /app
 
 COPY pom.xml /app/selfcare/pom.xml
 COPY apps/pom.xml /app/selfcare/apps/pom.xml
+COPY libs/pom.xml /app/selfcare/libs/pom.xml
+COPY libs/selfcare-onboarding-activities /app/selfcare/libs/selfcare-onboarding-activities
 COPY apps/onboarding-functions /app/selfcare/apps/onboarding-functions
 
 WORKDIR /app/selfcare/apps/onboarding-functions
@@ -42,7 +44,11 @@ RUN chmod +x entrypoint.sh
 # Keep the cache reusable across builds, but persist resolved artifacts for the runtime Maven invocation.
 RUN --mount=type=secret,id=maven_settings,target=/run/secrets/maven_settings,required=true \
     --mount=type=cache,target=/root/.m2/repository-cache \
-    mvn -s /run/secrets/maven_settings -Dmaven.repo.local=/root/.m2/repository-cache clean install -DskipTests -q \
+    MVN="mvn -s /run/secrets/maven_settings -Dmaven.repo.local=/root/.m2/repository-cache -DskipTests -q" \
+    && $MVN -N -f /app/selfcare/pom.xml install \
+    && $MVN -N -f /app/selfcare/libs/pom.xml install \
+    && $MVN -f /app/selfcare/libs/selfcare-onboarding-activities/pom.xml clean install \
+    && $MVN clean install \
     && mkdir -p /root/.m2/repository \
     && cp -a /root/.m2/repository-cache/. /root/.m2/repository/
 

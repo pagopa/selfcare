@@ -12,6 +12,7 @@ on:
       - releases/*
     paths:
       - "apps/onboarding-functions/**"
+      - "libs/selfcare-onboarding-activities/**"
       - ".github/workflows/integration_tests_onboarding_functions.yml"
   workflow_dispatch:
 
@@ -65,9 +66,9 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/onboarding-functions-it-m2
-          key: ${{ runner.os }}-onboarding-functions-it-m2-v1-${{ hashFiles('pom.xml', 'apps/pom.xml', 'apps/onboarding-functions/**/pom.xml', 'apps/onboarding-functions/src/test/resources/Dockerfile-fn') }}
+          key: ${{ runner.os }}-onboarding-functions-it-m2-v1-${{ hashFiles('pom.xml', 'apps/pom.xml', 'apps/onboarding-functions/**/pom.xml', 'libs/pom.xml', 'libs/selfcare-onboarding-activities/pom.xml', 'apps/onboarding-functions/src/test/resources/Dockerfile-fn') }}
           restore-keys: |
-            ${{ runner.os }}-onboarding-functions-it-m2-v1-${{ hashFiles('pom.xml', 'apps/pom.xml', 'apps/onboarding-functions/**/pom.xml', 'apps/onboarding-functions/src/test/resources/Dockerfile-fn') }}-
+            ${{ runner.os }}-onboarding-functions-it-m2-v1-${{ hashFiles('pom.xml', 'apps/pom.xml', 'apps/onboarding-functions/**/pom.xml', 'libs/pom.xml', 'libs/selfcare-onboarding-activities/pom.xml', 'apps/onboarding-functions/src/test/resources/Dockerfile-fn') }}-
             ${{ runner.os }}-onboarding-functions-it-m2-v1-
 
       - name: Inject and extract onboarding-functions integration Maven cache
@@ -156,6 +157,9 @@ jobs:
               exit 1
             fi
           done
+
+      - name: Install shared libraries
+        run: mvn -q --projects :selfcare-onboarding-activities --also-make install -DskipTests
 
       - name: Run Integration Tests
         id: test-step

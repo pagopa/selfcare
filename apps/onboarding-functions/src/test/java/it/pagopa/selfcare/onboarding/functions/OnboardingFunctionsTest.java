@@ -2263,11 +2263,11 @@ class OnboardingFunctionsTest {
   void sendMailRejection() {
 
     when(executionContext.getLogger()).thenReturn(Logger.getGlobal());
-    doNothing().when(completionService).sendMailRejection(any(), any());
+    doNothing().when(completionService).sendMailRejection(any());
 
     function.sendMailRejection(onboardingStringBase, executionContext);
 
-    verify(completionService, times(1)).sendMailRejection(any(), any());
+    verify(completionService, times(1)).sendMailRejection(any());
   }
 
   @Test
@@ -2352,7 +2352,7 @@ class OnboardingFunctionsTest {
     when(executionContext.getLogger()).thenReturn(Logger.getGlobal());
     List<String> tenants = new ArrayList<>();
     doAnswer(invocation -> tenants.add(TenantContext.requiredTenant()))
-            .when(completionService).sendTestEmail(executionContext);
+            .when(completionService).sendTestEmail();
 
     HttpResponseMessage response = function.sendTestEmail(req, executionContext);
 
@@ -2377,7 +2377,7 @@ class OnboardingFunctionsTest {
     HttpResponseMessage response = function.sendTestEmail(req, executionContext);
 
     assertEquals(HttpStatus.BAD_REQUEST.value(), response.getStatusCode());
-    verify(completionService, never()).sendTestEmail(any());
+    verify(completionService, never()).sendTestEmail();
   }
 
   @Test

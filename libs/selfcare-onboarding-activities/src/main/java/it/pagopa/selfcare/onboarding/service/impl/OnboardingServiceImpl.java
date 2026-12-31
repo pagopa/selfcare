@@ -1,10 +1,8 @@
 package it.pagopa.selfcare.onboarding.service.impl;
 
-import com.microsoft.azure.functions.ExecutionContext;
 import it.pagopa.selfcare.onboarding.common.OnboardingStatus;
 import it.pagopa.selfcare.onboarding.common.PartyRole;
 import it.pagopa.selfcare.onboarding.common.WorkflowType;
-import it.pagopa.selfcare.onboarding.context.TenantContext;
 import it.pagopa.selfcare.onboarding.context.TenantDataIsolation;
 import it.pagopa.selfcare.onboarding.dto.ManagingInstitutionSendEmail;
 import it.pagopa.selfcare.onboarding.dto.NotificationCountResult;
@@ -321,14 +319,8 @@ public class OnboardingServiceImpl implements OnboardingService {
     }
 
     public List<NotificationCountResult> countNotifications(
-            String productId, String from, String to, ExecutionContext context) {
-        context
-                .getLogger()
-                .info(
-                        () ->
-                                String.format(
-                                        "Starting countOnboarding with filters productId: %s from: %s to: %s",
-                                        productId, from, to));
+            String productId, String from, String to) {
+        log.info("Starting countOnboarding with filters productId: {} from: {} to: {}", productId, from, to);
         List<String> productIds =
                 productService.getProducts(false, false).stream()
                         .map(ProductResponse::getProductId)
@@ -348,13 +340,8 @@ public class OnboardingServiceImpl implements OnboardingService {
                         id -> {
                             long countAddEvents = addEvents.getOrDefault(id, 0L);
                             long countUpdateEvents = updateEvents.getOrDefault(id, 0L);
-                            context
-                                    .getLogger()
-                                    .info(
-                                            () ->
-                                                    String.format(
-                                                            "Counted onboardings for productId: %s add events: %s update events: %s",
-                                                            id, countAddEvents, countUpdateEvents));
+                            log.info("Counted onboardings for productId: {} add events: {} update events: {}",
+                                    id, countAddEvents, countUpdateEvents);
                             return new NotificationCountResult(id, countAddEvents + countUpdateEvents);
                         })
                 .toList();

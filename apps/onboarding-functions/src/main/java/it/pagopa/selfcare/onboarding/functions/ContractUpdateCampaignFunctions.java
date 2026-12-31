@@ -7,6 +7,7 @@ import com.microsoft.azure.functions.*;
 import com.microsoft.azure.functions.annotation.AuthorizationLevel;
 import com.microsoft.azure.functions.annotation.FunctionName;
 import com.microsoft.azure.functions.annotation.HttpTrigger;
+import it.pagopa.selfcare.onboarding.context.HttpTenantContext;
 import it.pagopa.selfcare.onboarding.context.TenantContext;
 import it.pagopa.selfcare.onboarding.dto.ContractUpdateCampaignRequest;
 import it.pagopa.selfcare.onboarding.dto.ContractUpdateCampaignResponse;
@@ -71,7 +72,7 @@ public class ContractUpdateCampaignFunctions {
 
         TenantContext.Scope tenantScope;
         try {
-            tenantScope = TenantContext.open(request, context);
+            tenantScope = HttpTenantContext.open(request, context);
         } catch (IllegalArgumentException exception) {
             return badRequest(request, context, "Invalid tenant context");
         }

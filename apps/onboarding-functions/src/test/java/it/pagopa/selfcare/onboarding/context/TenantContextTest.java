@@ -19,33 +19,33 @@ class TenantContextTest {
 
     @Test
     void tenantHeaderMatchesLowercaseName() {
-        assertEquals("AR", TenantContext.tenantHeader(requestWithHeaders(Map.of("x-tenant-id", "AR"))));
+        assertEquals("AR", HttpTenantContext.tenantHeader(requestWithHeaders(Map.of("x-tenant-id", "AR"))));
     }
 
     @Test
     void tenantHeaderMatchesMixedCaseName() {
-        assertEquals("AR", TenantContext.tenantHeader(requestWithHeaders(Map.of("X-TeNaNt-iD", "AR"))));
+        assertEquals("AR", HttpTenantContext.tenantHeader(requestWithHeaders(Map.of("X-TeNaNt-iD", "AR"))));
     }
 
     @Test
     void tenantHeaderMatchesCanonicalName() {
-        assertEquals("AR", TenantContext.tenantHeader(requestWithHeaders(Map.of("X-Tenant-Id", "AR"))));
+        assertEquals("AR", HttpTenantContext.tenantHeader(requestWithHeaders(Map.of("X-Tenant-Id", "AR"))));
     }
 
     @Test
     void tenantHeaderIgnoresOtherHeaders() {
-        assertNull(TenantContext.tenantHeader(requestWithHeaders(Map.of("x-tenant", "AR"))));
+        assertNull(HttpTenantContext.tenantHeader(requestWithHeaders(Map.of("x-tenant", "AR"))));
     }
 
     @Test
     void tenantHeaderNullHeaders() {
-        assertNull(TenantContext.tenantHeader(requestWithHeaders(null)));
+        assertNull(HttpTenantContext.tenantHeader(requestWithHeaders(null)));
     }
 
     @Test
     void openAcceptsLowercaseHeader() {
         try (TenantContext.Scope ignored =
-                TenantContext.open(requestWithHeaders(Map.of("x-tenant-id", "ar")), executionContext())) {
+                HttpTenantContext.open(requestWithHeaders(Map.of("x-tenant-id", "ar")), executionContext())) {
             assertEquals("AR", TenantContext.currentTenant());
         }
         assertNull(TenantContext.currentTenant());
@@ -55,14 +55,14 @@ class TenantContextTest {
     void openRejectsMissingHeader() {
         HttpRequestMessage<?> request = requestWithHeaders(Map.of());
         ExecutionContext context = executionContext();
-        assertThrows(IllegalArgumentException.class, () -> TenantContext.open(request, context));
+        assertThrows(IllegalArgumentException.class, () -> HttpTenantContext.open(request, context));
     }
 
     @Test
     void openRejectsNullHeaders() {
         HttpRequestMessage<?> request = requestWithHeaders(null);
         ExecutionContext context = executionContext();
-        assertThrows(IllegalArgumentException.class, () -> TenantContext.open(request, context));
+        assertThrows(IllegalArgumentException.class, () -> HttpTenantContext.open(request, context));
     }
 
     @Test

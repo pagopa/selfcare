@@ -21,6 +21,7 @@ on:
       - ready_for_review
     paths:
       - 'apps/onboarding-functions/**'
+      - 'libs/selfcare-onboarding-activities/**'
       - '.github/workflows/pr_onboarding_functions.yml'
       - '.github/workflows/call_code_review.yml'
 
