@@ -216,7 +216,7 @@ public final class WorkflowDefinitionValidator {
 
       Set<WorkflowValue> sameCondition =
           step.when() == null ? Set.of() : conditional.getOrDefault(step.when(), Set.of());
-      for (WorkflowValue value : step.step().needs()) {
+      for (WorkflowValue value : needs(step.step(), definition.workflowType(), transition)) {
         if (!available.contains(value) && !sameCondition.contains(value)) {
           violations.add(
               new Violation(
@@ -235,6 +235,20 @@ public final class WorkflowDefinitionValidator {
     }
   }
 
+  /** Users keep a reference to the delegation of their aggregate, so it must already exist. */
+  private static Set<WorkflowValue> needs(
+      StepCode step, WorkflowFamily family, WorkflowTransition transition) {
+    boolean delegated =
+        family == WorkflowFamily.CONFIRMATION_AGGREGATE
+            || transition.steps().stream().anyMatch(s -> s.step() == StepCode.CREATE_DELEGATION);
+    if (step != StepCode.CREATE_USERS || !delegated) {
+      return step.needs();
+    }
+    Set<WorkflowValue> needs = EnumSet.of(WorkflowValue.DELEGATION_ID);
+    needs.addAll(step.needs());
+    return needs;
+  }
+
   /**
    * Follows every path from the entry statuses, remembering which decisions were recorded. {@code
    * PROCESSING_REQUESTED} is followed only as the first event.
@@ -242,16 +256,19 @@ public final class WorkflowDefinitionValidator {
   private static void checkPaths(WorkflowDefinition definition, List<Violation> violations) {
     WorkflowFamily family = definition.workflowType();
     Set<WorkflowStatus> reached = EnumSet.noneOf(WorkflowStatus.class);
-    Set<Position> visited = new HashSet<>();
+    // Each position with the part of the definition that led to it
+    Map<Position, String> visited = new LinkedHashMap<>();
+    Map<Position, Set<Position>> previous = new HashMap<>();
     Map<String, Violation> pathViolations = new LinkedHashMap<>();
     Deque<Position> queue = new ArrayDeque<>();
-    definition.entryStates().forEach(entry -> queue.add(new Position(entry, true, false, false)));
+    for (WorkflowStatus entry : definition.entryStates()) {
+      Position position = new Position(entry, true, false, false);
+      visited.put(position, "entryStates");
+      queue.add(position);
+    }
 
     while (!queue.isEmpty()) {
       Position position = queue.remove();
-      if (!visited.add(position)) {
-        continue;
-      }
       reached.add(position.status());
       for (int i = 0; i < definition.transitions().size(); i++) {
         WorkflowTransition transition = definition.transitions().get(i);
@@ -278,7 +295,10 @@ public final class WorkflowDefinitionValidator {
               i + "contract",
               new Violation(8, path(i), family + " produces the contract before approval"));
         }
-        queue.add(next);
+        previous.computeIfAbsent(next, ignored -> new HashSet<>()).add(position);
+        if (visited.putIfAbsent(next, path(i)) == null) {
+          queue.add(next);
+        }
       }
     }
 
@@ -290,7 +310,31 @@ public final class WorkflowDefinitionValidator {
     }
     if (!reached.contains(WorkflowStatus.COMPLETED)) {
       violations.add(new Violation(4, "transitions", "COMPLETED cannot be reached"));
+      return;
     }
+    Set<Position> completing = leadingToCompleted(visited.keySet(), previous);
+    visited.entrySet().stream()
+        .filter(entry -> !completing.contains(entry.getKey()))
+        .map(
+            entry ->
+                new Violation(
+                    4, entry.getValue(), entry.getKey().status() + " cannot reach COMPLETED"))
+        .distinct()
+        .forEach(violations::add);
+  }
+
+  private static Set<Position> leadingToCompleted(
+      Set<Position> visited, Map<Position, Set<Position>> previous) {
+    Set<Position> completing = new HashSet<>();
+    Deque<Position> queue = new ArrayDeque<>();
+    visited.stream().filter(p -> p.status() == WorkflowStatus.COMPLETED).forEach(queue::add);
+    while (!queue.isEmpty()) {
+      Position position = queue.remove();
+      if (completing.add(position)) {
+        queue.addAll(previous.getOrDefault(position, Set.of()));
+      }
+    }
+    return completing;
   }
 
   private static List<String> warnings(WorkflowDefinition definition) {
@@ -335,11 +379,16 @@ public final class WorkflowDefinitionValidator {
 
   private record Position(WorkflowStatus status, boolean first, boolean approved, boolean signed) {
 
-    /** Where approval is required, a signature counts only if it comes after it. */
+    /**
+     * A signature counts only when no other one is missing and, where approval is required, only if
+     * it comes after it.
+     */
     private Position after(WorkflowTransition transition, WorkflowFamily family) {
       boolean nowApproved = approved || transition.on() == WorkflowEvent.APPROVAL_RECORDED;
       boolean validSignature =
           transition.on() == WorkflowEvent.SIGNATURE_RECORDED
+              && (transition.when() == null
+                  || transition.when() == SigningOutcome.ALL_SIGNATURES_COLLECTED)
               && (approved || !family.requiresApproval());
       return new Position(transition.to(), false, nowApproved, signed || validSignature);
     }

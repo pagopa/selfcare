@@ -153,7 +153,7 @@ steps. Every step can also read the onboarding. Names in parentheses are the
 | `RESOLVE_AGGREGATOR_INSTITUTION` (`ResolveAggregatorInstitutionId`) | — | `institutionId` | Find the existing aggregator. Fail if it is missing. |
 | `CREATE_ONBOARDING` (`CreateOnboarding`) | `institutionId` | — | Record the product onboarding on the institution. |
 | `CREATE_DELEGATION` (`CreateDelegation`) | `institutionId` | `delegationId` | Link the aggregate to its aggregator. |
-| `CREATE_USERS` (`CreateUsers`) | `institutionId` | — | Use `delegationId` too, if an earlier step produced it. |
+| `CREATE_USERS` (`CreateUsers`) | `institutionId` | — | Also needs `delegationId` for an aggregate, and wherever the transition creates a delegation: the users keep a reference to it. |
 | `CREATE_AGGREGATE_USERS` (`RetrieveAggregates`, `CreateUsers`) | `institutionId` | — | Create the users on every delegating institution. All must succeed. |
 | `SYNC_PRODUCT_USERS` (`SyncProductUsers`) | `institutionId` | — | Update the users of the product after a contract update. |
 | `PROCESS_AGGREGATES` (`OnboardingsAggregateBatch`) | `institutionId` | — | Create one child onboarding per aggregate, in batches. A failed child does not stop the parent. |
@@ -219,8 +219,8 @@ Reject a definition that breaks any of these rules:
    `REQUEST`, `PROCESSING_REQUESTED` for `PENDING`.
 3. **One match.** At most one transition for each `from` and `on`, or several with different
    outcomes of the same decision.
-4. **Reachable.** Every `from` can be reached from an entry status. `COMPLETED` is reachable and
-   has no outgoing transitions.
+4. **Reachable.** Every `from` can be reached from an entry status. `COMPLETED` can be reached from
+   every point where an onboarding can be, and has no outgoing transitions.
 5. **No empty shortcuts.** `steps` can be empty only if `to` equals `from`.
 6. **Inputs available.** Each value a step needs is already stored or is produced earlier in the
    same transition. The output of a conditional step is available only to steps with the same
@@ -229,7 +229,8 @@ Reject a definition that breaks any of these rules:
 8. **Family rules.** The definition respects the table below. Steps that activate the onboarding
    (institution, users, delegations, `STORE_ACTIVATED_AT`, completion email and similar) are
    accepted only in a transition to `COMPLETED`. Where approval is required, no contract is built
-   or sent before it. A conditional transition to `COMPLETED` needs `ALL_SIGNATURES_COLLECTED`.
+   or sent before it. With a signing decision, only `ALL_SIGNATURES_COLLECTED` counts as the
+   signature required to complete.
 9. **No repetition.** A step appears once in each transition.
 
 ### Diagram for reviewers

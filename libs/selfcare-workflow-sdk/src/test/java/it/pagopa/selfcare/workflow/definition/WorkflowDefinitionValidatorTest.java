@@ -161,6 +161,56 @@ class WorkflowDefinitionValidatorTest {
             REQUEST,
             COMPLETE.replace("\"steps\"", "\"when\":\"MORE_SIGNATURES_REQUIRED\",\"steps\"")),
         invalid(
+            "approval in place of the missing signatures",
+            8,
+            "CONTRACT_WITH_COUNTERSIGNATURE",
+            "REQUEST",
+            REQUEST,
+            transition("PENDING", "SIGNATURE_RECORDED", "\"NOTIFY_USERS\"", "TOBEVALIDATED")
+                .replace("\"steps\"", "\"when\":\"MORE_SIGNATURES_REQUIRED\",\"steps\""),
+            transition(
+                "TOBEVALIDATED", "APPROVAL_RECORDED", "\"CREATE_INSTITUTION\"", "COMPLETED")),
+        invalid(
+            "entry that cannot be completed",
+            4,
+            "CONFIRMATION",
+            "REQUEST\",\"PENDING",
+            REQUEST,
+            transition("PENDING", "PROCESSING_REQUESTED", "\"CREATE_INSTITUTION\"", "COMPLETED")),
+        invalid(
+            "outcome that cannot be completed",
+            4,
+            "CONTRACT_WITH_COUNTERSIGNATURE",
+            "REQUEST",
+            REQUEST,
+            COMPLETE.replace("\"steps\"", "\"when\":\"ALL_SIGNATURES_COLLECTED\",\"steps\""),
+            transition(
+                    "PENDING",
+                    "SIGNATURE_RECORDED",
+                    "\"NOTIFY_MANAGING_INSTITUTION\"",
+                    "PENDING_IN_REVIEW")
+                .replace("\"steps\"", "\"when\":\"MANAGING_INSTITUTION_NEXT\",\"steps\"")),
+        invalid(
+            "aggregate users without their delegation",
+            6,
+            "CONFIRMATION_AGGREGATE",
+            "PENDING",
+            transition(
+                "PENDING",
+                "PROCESSING_REQUESTED",
+                "\"CREATE_INSTITUTION\"},{\"step\":\"CREATE_USERS\"",
+                "COMPLETED")),
+        invalid(
+            "users before the delegation",
+            6,
+            "IMPORT",
+            "PENDING",
+            transition(
+                "PENDING",
+                "PROCESSING_REQUESTED",
+                "\"CREATE_INSTITUTION\"},{\"step\":\"CREATE_USERS\"},{\"step\":\"CREATE_DELEGATION\"",
+                "COMPLETED")),
+        invalid(
             "import that waits for a request",
             8,
             "IMPORT",
