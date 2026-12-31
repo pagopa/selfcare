@@ -76,6 +76,19 @@ jobs:
           --overwrite || { echo "Error uploading static assets."; exit 1; }
         echo "Upload success."
 
+    # Published under /assets because the SEND CDN (imprese.notifichedigitali.it)
+    # forwards /assets* to SelfCare, while it serves /static* from its own bucket.
+    - name: Upload PNPG privacy policy to blob storage
+      if: ${{ inputs.domain == 'pnpg' }}
+      run: |
+        az storage blob upload-batch \
+          --account-name "${{ env.STORAGE_ACCOUNT_NAME }}" \
+          --auth-mode login \
+          --source "./infra/core/static-pnpg/informativa-privacy" \
+          --destination '${{ env.STORAGE_CONTAINER }}/assets/informativa-privacy' \
+          --overwrite || { echo "Error uploading PNPG privacy policy."; exit 1; }
+        echo "Upload success."
+
     - name: Purge blob storage static assets
       run: |
         az afd endpoint purge \
@@ -83,6 +96,16 @@ jobs:
           --endpoint-name "${ENDPOINT_NAME}" \
           --profile-name "${CDN_PROFILE}" \
           --content-paths "/static/*" || { echo "Error purging CDN endpoint."; exit 1; }
+        echo "Purge success."
+
+    - name: Purge PNPG privacy policy
+      if: ${{ inputs.domain == 'pnpg' }}
+      run: |
+        az afd endpoint purge \
+          --resource-group "${RESOURCE_GROUP}" \
+          --endpoint-name "${ENDPOINT_NAME}" \
+          --profile-name "${CDN_PROFILE}" \
+          --content-paths "/assets/informativa-privacy/*" || { echo "Error purging CDN endpoint."; exit 1; }
         echo "Purge success."
 
     - name: Azure Logout
