@@ -52,11 +52,19 @@ been so since the Function serves more than one tenant, and is fixed.
 | Check | How |
 |---|---|
 | Same activities, order and next status as today | `WorkflowPlansEquivalenceTest`: the real orchestrator, for every workflow type, status and signing step |
-| Same service calls in each step | `WorkflowFamiliesTest`: the 16 types from the first command to `COMPLETED` |
+| Same service calls in each step | `WorkflowFamiliesTest`: the 16 types from the first command to `COMPLETED`, with the plan in the code and with the published definition |
 | Two workers, crashes, lost leases, uncertain emails, rejection during a step, other tenant | `ExecutionRunnerTest`, `WorkerLoopTest`, `AttemptExecutorTest` on MongoDB |
 | Aggregates: batches, restart, failed or skipped child | `AggregateActivitiesTest` |
 | Process stopped before the enqueue or during an upload | `RecoveryScanTest` |
 | Decisions of the operators | `WorkflowExecutionMongoTest` in `onboarding-ms` |
+| Function and `onboarding-ms` after the changes | Their Cucumber suites: 42 and 105 scenarios |
+
+The orchestration scenarios of the Function were also run once by hand on the worker. `product` and
+`document-ms` were built from this repository, `institution-ms` and `user-ms` came from their
+published images. A small adapter recorded the commands in place of the HTTP trigger. All 34 passed,
+with the plans in the code and with the definitions published on `product`. At the end the databases
+had the same onboardings, institutions, users, delegations and notifications as after a run of the
+Function: only the checksums of the PDFs changed, as they do between two runs of the same engine.
 
 ## Before the pilot
 
@@ -64,6 +72,7 @@ been so since the Function serves more than one tenant, and is fixed.
   indexes on a real account, and measure the cost of polling.
 - **Durable Task SDK.** The [test of the alternative](ENGINE_COMPARISON.md#test-before-building-the-worker)
   was not done: the worker was built directly.
+- **Acceptance scenarios in CI.** Make the comparison above repeatable, before the first wave.
 - **Baseline and load test** of the [migration plan](MIGRATION.md#2-prepare-and-prove-compatibility).
 - **Release of the fixes** to the Function, before any assignment.
 - **Access for the operators.** The APIs for definitions and incidents are not published in APIM,
