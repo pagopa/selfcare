@@ -239,7 +239,8 @@ that bypass admission today, including the `USERS_PG` pilot, need a separate bin
 for their existing product and type. A child must have its own pinned binding, not inherit
 its parent's activity list.
 
-The proposed `workflowDefinitions` collection belongs to `product`. Publish immutable
+The proposed `workflowDefinitions` collection belongs to `product`, which stores each JSON
+definition as a [native MongoDB document](WORKFLOW_DEFINITIONS.md#storage-in-mongodb). Publish immutable
 versions only after [validating them](WORKFLOW_DEFINITIONS.md#validation-before-publication) against a
 catalog supported by all active worker revisions. Cache by tenant, definition ID and version.
 If a pinned version is unavailable, retry, then open an incident; never substitute the latest

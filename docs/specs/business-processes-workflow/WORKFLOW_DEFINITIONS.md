@@ -29,13 +29,37 @@ needs a name missing from this page [requires a code change](ADDING_A_WORKFLOW.m
 | `entryStates` | Statuses in which an onboarding of this family can be created: `REQUEST`, `PENDING` or both. |
 | `transitions[].from`, `on` | Current status and the event that starts the transition. Exactly one event per transition. |
 | `transitions[].when` | Optional. Outcome of a [decision](#conditions-on-a-transition). |
-| `transitions[].steps` | Ordered steps. Each is a name, or an object when it needs an option. |
+| `transitions[].steps` | Ordered steps. Each is an object with the `step` name and, where needed, its options. |
 | `transitions[].to` | Status set after the last step. It can equal `from`. |
 
-A step with options has this form. `when` and `onFailure` are both optional:
+A step is always an object, even without options, so that it can be
+[stored and queried in MongoDB](#storage-in-mongodb). `when` and `onFailure` are optional:
 
 ```json
 { "step": "SEND_COMPLETION_MAIL", "when": "IMPORT_MAIL_REQUESTED" }
+```
+
+## Storage in MongoDB
+
+JSON is the only source of a workflow. `product` stores each version as one document in the
+proposed `selcProduct.workflowDefinitions` collection:
+
+| Aspect | Rule |
+|---|---|
+| Content | Store the JSON as a native document, not as a string, so that its fields can be queried. Diagrams are [generated from it](#diagram-for-reviewers) and never stored as a source. |
+| `_id` | `tenantId:definitionId:definitionVersion`, for example `AR:approval-with-receipt:1`. `product` builds it. A second insert of the same version fails. |
+| Publication | Insert the document once, after validation and approval. Never update or replace it: a correction is a new version. Drafts stay outside this collection. |
+| Reads | The worker asks `product` for the exact pinned version, which is a lookup by `_id`. No other index is needed at first. |
+| Validation | `product` applies the [rules below](#validation-before-publication) before the insert. Cosmos DB for MongoDB [does not support `$jsonSchema`][cosmos-70], so the database cannot do it. |
+| PNPG | Creating the collection has the same [lock role problem](DESIGN_REVIEW.md) (R10) as `workflowExecutions`. |
+
+**Why every step is an object.** If an array mixes strings and objects, the MongoDB Java
+driver cannot map it to a typed list, and a query on `transitions.steps.step` misses the
+strings without an error. With objects only, this query finds every definition that uses a step,
+for example before changing or removing its handler:
+
+```javascript
+db.workflowDefinitions.find({ "transitions.steps.step": "BUILD_CONTRACT" })
 ```
 
 ## Events
@@ -241,11 +265,11 @@ shows a complete document.
       "from": "REQUEST",
       "on": "REQUEST_SUBMITTED",
       "steps": [
-        "BUILD_CONTRACT",
-        "SAVE_TOKEN_WITH_CONTRACT",
-        "SEND_CONTRACT_MAIL",
-        "NOTIFY_USERS",
-        "NOTIFY_REQUESTER_IF_PRESENT"
+        { "step": "BUILD_CONTRACT" },
+        { "step": "SAVE_TOKEN_WITH_CONTRACT" },
+        { "step": "SEND_CONTRACT_MAIL" },
+        { "step": "NOTIFY_USERS" },
+        { "step": "NOTIFY_REQUESTER_IF_PRESENT" }
       ],
       "to": "PENDING"
     },
@@ -253,13 +277,13 @@ shows a complete document.
       "from": "PENDING",
       "on": "SIGNATURE_RECORDED",
       "steps": [
-        "CREATE_INSTITUTION",
-        "CREATE_ONBOARDING",
-        "STORE_ACTIVATED_AT",
-        "CREATE_USERS",
-        "CREATE_TEST_PRODUCT_ONBOARDINGS",
-        "SEND_COMPLETION_MAIL",
-        "OVERRIDE_PENDING_ONBOARDINGS"
+        { "step": "CREATE_INSTITUTION" },
+        { "step": "CREATE_ONBOARDING" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "CREATE_USERS" },
+        { "step": "CREATE_TEST_PRODUCT_ONBOARDINGS" },
+        { "step": "SEND_COMPLETION_MAIL" },
+        { "step": "OVERRIDE_PENDING_ONBOARDINGS" }
       ],
       "to": "COMPLETED"
     }
@@ -282,11 +306,11 @@ transition for `ALL_SIGNATURES_COLLECTED`, and `PENDING_IN_REVIEW` has none for
       "from": "REQUEST",
       "on": "REQUEST_SUBMITTED",
       "steps": [
-        "BUILD_CONTRACT",
-        "SAVE_TOKEN_WITH_CONTRACT",
-        "SEND_CONTRACT_MAIL",
-        "NOTIFY_USERS",
-        "NOTIFY_REQUESTER_IF_PRESENT"
+        { "step": "BUILD_CONTRACT" },
+        { "step": "SAVE_TOKEN_WITH_CONTRACT" },
+        { "step": "SEND_CONTRACT_MAIL" },
+        { "step": "NOTIFY_USERS" },
+        { "step": "NOTIFY_REQUESTER_IF_PRESENT" }
       ],
       "to": "PENDING"
     },
@@ -301,14 +325,14 @@ transition for `ALL_SIGNATURES_COLLECTED`, and `PENDING_IN_REVIEW` has none for
       "from": "PENDING",
       "on": "SIGNATURE_RECORDED",
       "when": "MANAGING_INSTITUTION_NEXT",
-      "steps": ["NOTIFY_MANAGING_INSTITUTION"],
+      "steps": [{ "step": "NOTIFY_MANAGING_INSTITUTION" }],
       "to": "PENDING_IN_REVIEW"
     },
     {
       "from": "PENDING_IN_REVIEW",
       "on": "SIGNATURE_RECORDED",
       "when": "MANAGING_INSTITUTION_NEXT",
-      "steps": ["NOTIFY_MANAGING_INSTITUTION"],
+      "steps": [{ "step": "NOTIFY_MANAGING_INSTITUTION" }],
       "to": "PENDING_IN_REVIEW"
     },
     {
@@ -316,13 +340,13 @@ transition for `ALL_SIGNATURES_COLLECTED`, and `PENDING_IN_REVIEW` has none for
       "on": "SIGNATURE_RECORDED",
       "when": "ALL_SIGNATURES_COLLECTED",
       "steps": [
-        "CREATE_INSTITUTION",
-        "CREATE_ONBOARDING",
-        "STORE_ACTIVATED_AT",
-        "CREATE_USERS",
-        "CREATE_TEST_PRODUCT_ONBOARDINGS",
-        "SEND_COMPLETION_MAIL",
-        "OVERRIDE_PENDING_ONBOARDINGS"
+        { "step": "CREATE_INSTITUTION" },
+        { "step": "CREATE_ONBOARDING" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "CREATE_USERS" },
+        { "step": "CREATE_TEST_PRODUCT_ONBOARDINGS" },
+        { "step": "SEND_COMPLETION_MAIL" },
+        { "step": "OVERRIDE_PENDING_ONBOARDINGS" }
       ],
       "to": "COMPLETED"
     }
@@ -340,19 +364,19 @@ transition for `ALL_SIGNATURES_COLLECTED`, and `PENDING_IN_REVIEW` has none for
     {
       "from": "REQUEST",
       "on": "REQUEST_SUBMITTED",
-      "steps": ["SEND_APPROVAL_REQUEST"],
+      "steps": [{ "step": "SEND_APPROVAL_REQUEST" }],
       "to": "TOBEVALIDATED"
     },
     {
       "from": "TOBEVALIDATED",
       "on": "APPROVAL_RECORDED",
       "steps": [
-        "BUILD_CONTRACT",
-        "SAVE_TOKEN_WITH_CONTRACT",
-        "SEND_APPROVED_REGISTRATION_MAIL",
-        "UPDATE_EXPIRY",
-        "NOTIFY_USERS",
-        "NOTIFY_REQUESTER_IF_PRESENT"
+        { "step": "BUILD_CONTRACT" },
+        { "step": "SAVE_TOKEN_WITH_CONTRACT" },
+        { "step": "SEND_APPROVED_REGISTRATION_MAIL" },
+        { "step": "UPDATE_EXPIRY" },
+        { "step": "NOTIFY_USERS" },
+        { "step": "NOTIFY_REQUESTER_IF_PRESENT" }
       ],
       "to": "PENDING"
     },
@@ -360,13 +384,13 @@ transition for `ALL_SIGNATURES_COLLECTED`, and `PENDING_IN_REVIEW` has none for
       "from": "PENDING",
       "on": "SIGNATURE_RECORDED",
       "steps": [
-        "CREATE_INSTITUTION",
-        "CREATE_ONBOARDING",
-        "STORE_ACTIVATED_AT",
-        "CREATE_USERS",
-        "CREATE_TEST_PRODUCT_ONBOARDINGS",
-        "SEND_COMPLETION_MAIL",
-        "OVERRIDE_PENDING_ONBOARDINGS"
+        { "step": "CREATE_INSTITUTION" },
+        { "step": "CREATE_ONBOARDING" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "CREATE_USERS" },
+        { "step": "CREATE_TEST_PRODUCT_ONBOARDINGS" },
+        { "step": "SEND_COMPLETION_MAIL" },
+        { "step": "OVERRIDE_PENDING_ONBOARDINGS" }
       ],
       "to": "COMPLETED"
     }
@@ -389,7 +413,7 @@ approver is not contacted before the attachments are ready or have failed.
       "on": "REQUEST_SUBMITTED",
       "steps": [
         { "step": "BUILD_ATTACHMENTS", "onFailure": "CONTINUE" },
-        "SEND_APPROVAL_REQUEST"
+        { "step": "SEND_APPROVAL_REQUEST" }
       ],
       "to": "TOBEVALIDATED"
     },
@@ -397,12 +421,12 @@ approver is not contacted before the attachments are ready or have failed.
       "from": "TOBEVALIDATED",
       "on": "APPROVAL_RECORDED",
       "steps": [
-        "BUILD_CONTRACT",
-        "SAVE_TOKEN_WITH_CONTRACT",
-        "SEND_APPROVED_REGISTRATION_MAIL",
-        "UPDATE_EXPIRY",
-        "NOTIFY_USERS",
-        "NOTIFY_REQUESTER_IF_PRESENT"
+        { "step": "BUILD_CONTRACT" },
+        { "step": "SAVE_TOKEN_WITH_CONTRACT" },
+        { "step": "SEND_APPROVED_REGISTRATION_MAIL" },
+        { "step": "UPDATE_EXPIRY" },
+        { "step": "NOTIFY_USERS" },
+        { "step": "NOTIFY_REQUESTER_IF_PRESENT" }
       ],
       "to": "PENDING"
     },
@@ -410,13 +434,13 @@ approver is not contacted before the attachments are ready or have failed.
       "from": "PENDING",
       "on": "SIGNATURE_RECORDED",
       "steps": [
-        "CREATE_INSTITUTION",
-        "CREATE_ONBOARDING",
-        "STORE_ACTIVATED_AT",
-        "CREATE_USERS",
-        "CREATE_TEST_PRODUCT_ONBOARDINGS",
-        "SEND_COMPLETION_MAIL",
-        "OVERRIDE_PENDING_ONBOARDINGS"
+        { "step": "CREATE_INSTITUTION" },
+        { "step": "CREATE_ONBOARDING" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "CREATE_USERS" },
+        { "step": "CREATE_TEST_PRODUCT_ONBOARDINGS" },
+        { "step": "SEND_COMPLETION_MAIL" },
+        { "step": "OVERRIDE_PENDING_ONBOARDINGS" }
       ],
       "to": "COMPLETED"
     }
@@ -437,8 +461,8 @@ The approval completes the onboarding. There is no contract to sign.
       "from": "REQUEST",
       "on": "REQUEST_SUBMITTED",
       "steps": [
-        "SEND_REGISTRATION_RECEIPT",
-        "SEND_PT_APPROVAL_REQUEST"
+        { "step": "SEND_REGISTRATION_RECEIPT" },
+        { "step": "SEND_PT_APPROVAL_REQUEST" }
       ],
       "to": "TOBEVALIDATED"
     },
@@ -446,13 +470,13 @@ The approval completes the onboarding. There is no contract to sign.
       "from": "TOBEVALIDATED",
       "on": "APPROVAL_RECORDED",
       "steps": [
-        "CREATE_INSTITUTION",
-        "CREATE_ONBOARDING",
-        "STORE_ACTIVATED_AT",
-        "CREATE_USERS",
-        "CREATE_TEST_PRODUCT_ONBOARDINGS",
-        "SEND_COMPLETION_MAIL",
-        "OVERRIDE_PENDING_ONBOARDINGS"
+        { "step": "CREATE_INSTITUTION" },
+        { "step": "CREATE_ONBOARDING" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "CREATE_USERS" },
+        { "step": "CREATE_TEST_PRODUCT_ONBOARDINGS" },
+        { "step": "SEND_COMPLETION_MAIL" },
+        { "step": "OVERRIDE_PENDING_ONBOARDINGS" }
       ],
       "to": "COMPLETED"
     }
@@ -483,13 +507,13 @@ starts in `REQUEST` waits in `PENDING` for the signed contract.
       "from": "PENDING",
       "on": "PROCESSING_REQUESTED",
       "steps": [
-        "CREATE_INSTITUTION",
-        "CREATE_ONBOARDING",
-        "STORE_ACTIVATED_AT",
-        "CREATE_USERS",
-        "CREATE_TEST_PRODUCT_ONBOARDINGS",
-        "SEND_COMPLETION_MAIL",
-        "OVERRIDE_PENDING_ONBOARDINGS"
+        { "step": "CREATE_INSTITUTION" },
+        { "step": "CREATE_ONBOARDING" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "CREATE_USERS" },
+        { "step": "CREATE_TEST_PRODUCT_ONBOARDINGS" },
+        { "step": "SEND_COMPLETION_MAIL" },
+        { "step": "OVERRIDE_PENDING_ONBOARDINGS" }
       ],
       "to": "COMPLETED"
     },
@@ -497,13 +521,13 @@ starts in `REQUEST` waits in `PENDING` for the signed contract.
       "from": "PENDING",
       "on": "SIGNATURE_RECORDED",
       "steps": [
-        "CREATE_INSTITUTION",
-        "CREATE_ONBOARDING",
-        "STORE_ACTIVATED_AT",
-        "CREATE_USERS",
-        "CREATE_TEST_PRODUCT_ONBOARDINGS",
-        "SEND_COMPLETION_MAIL",
-        "OVERRIDE_PENDING_ONBOARDINGS"
+        { "step": "CREATE_INSTITUTION" },
+        { "step": "CREATE_ONBOARDING" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "CREATE_USERS" },
+        { "step": "CREATE_TEST_PRODUCT_ONBOARDINGS" },
+        { "step": "SEND_COMPLETION_MAIL" },
+        { "step": "OVERRIDE_PENDING_ONBOARDINGS" }
       ],
       "to": "COMPLETED"
     }
@@ -524,12 +548,12 @@ starts in `REQUEST` waits in `PENDING` for the signed contract.
       "from": "REQUEST",
       "on": "REQUEST_SUBMITTED",
       "steps": [
-        "CREATE_AGGREGATES_CSV",
-        "BUILD_CONTRACT",
-        "SAVE_TOKEN_WITH_CONTRACT",
-        "SEND_CONTRACT_MAIL",
-        "NOTIFY_USERS",
-        "NOTIFY_REQUESTER_IF_PRESENT"
+        { "step": "CREATE_AGGREGATES_CSV" },
+        { "step": "BUILD_CONTRACT" },
+        { "step": "SAVE_TOKEN_WITH_CONTRACT" },
+        { "step": "SEND_CONTRACT_MAIL" },
+        { "step": "NOTIFY_USERS" },
+        { "step": "NOTIFY_REQUESTER_IF_PRESENT" }
       ],
       "to": "PENDING"
     },
@@ -537,13 +561,13 @@ starts in `REQUEST` waits in `PENDING` for the signed contract.
       "from": "PENDING",
       "on": "SIGNATURE_RECORDED",
       "steps": [
-        "CREATE_INSTITUTION",
-        "CREATE_ONBOARDING",
-        "STORE_ACTIVATED_AT",
-        "PROCESS_AGGREGATES",
-        "CREATE_USERS",
-        "SEND_COMPLETION_MAIL",
-        "OVERRIDE_PENDING_ONBOARDINGS"
+        { "step": "CREATE_INSTITUTION" },
+        { "step": "CREATE_ONBOARDING" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "PROCESS_AGGREGATES" },
+        { "step": "CREATE_USERS" },
+        { "step": "SEND_COMPLETION_MAIL" },
+        { "step": "OVERRIDE_PENDING_ONBOARDINGS" }
       ],
       "to": "COMPLETED"
     }
@@ -562,9 +586,9 @@ starts in `REQUEST` waits in `PENDING` for the signed contract.
       "from": "REQUEST",
       "on": "REQUEST_SUBMITTED",
       "steps": [
-        "CREATE_AGGREGATES_CSV",
-        "BUILD_CONTRACT",
-        "SAVE_TOKEN_WITH_CONTRACT"
+        { "step": "CREATE_AGGREGATES_CSV" },
+        { "step": "BUILD_CONTRACT" },
+        { "step": "SAVE_TOKEN_WITH_CONTRACT" }
       ],
       "to": "PENDING"
     },
@@ -572,13 +596,13 @@ starts in `REQUEST` waits in `PENDING` for the signed contract.
       "from": "PENDING",
       "on": "SIGNATURE_RECORDED",
       "steps": [
-        "CREATE_INSTITUTION",
-        "CREATE_ONBOARDING",
-        "STORE_ACTIVATED_AT",
-        "PROCESS_AGGREGATES",
-        "CREATE_USERS",
-        "SEND_COMPLETION_MAIL",
-        "OVERRIDE_PENDING_ONBOARDINGS"
+        { "step": "CREATE_INSTITUTION" },
+        { "step": "CREATE_ONBOARDING" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "PROCESS_AGGREGATES" },
+        { "step": "CREATE_USERS" },
+        { "step": "SEND_COMPLETION_MAIL" },
+        { "step": "OVERRIDE_PENDING_ONBOARDINGS" }
       ],
       "to": "COMPLETED"
     }
@@ -600,12 +624,12 @@ The child created by `PROCESS_AGGREGATES`. As today, the test products do not re
       "from": "PENDING",
       "on": "PROCESSING_REQUESTED",
       "steps": [
-        "CREATE_INSTITUTION",
-        "CREATE_ONBOARDING",
-        "CREATE_DELEGATION",
-        "CREATE_USERS",
-        "STORE_ACTIVATED_AT",
-        "CREATE_TEST_PRODUCT_ONBOARDINGS"
+        { "step": "CREATE_INSTITUTION" },
+        { "step": "CREATE_ONBOARDING" },
+        { "step": "CREATE_DELEGATION" },
+        { "step": "CREATE_USERS" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "CREATE_TEST_PRODUCT_ONBOARDINGS" }
       ],
       "to": "COMPLETED"
     }
@@ -624,10 +648,10 @@ The child created by `PROCESS_AGGREGATES`. As today, the test products do not re
       "from": "PENDING",
       "on": "PROCESSING_REQUESTED",
       "steps": [
-        "RESOLVE_AGGREGATOR_INSTITUTION",
-        "PROCESS_AGGREGATES",
-        "CREATE_USERS",
-        "STORE_ACTIVATED_AT"
+        { "step": "RESOLVE_AGGREGATOR_INSTITUTION" },
+        { "step": "PROCESS_AGGREGATES" },
+        { "step": "CREATE_USERS" },
+        { "step": "STORE_ACTIVATED_AT" }
       ],
       "to": "COMPLETED"
     }
@@ -646,10 +670,10 @@ The child created by `PROCESS_AGGREGATES`. As today, the test products do not re
       "from": "PENDING",
       "on": "PROCESSING_REQUESTED",
       "steps": [
-        "CREATE_INSTITUTION",
-        "CREATE_ONBOARDING",
-        "STORE_ACTIVATED_AT",
-        "CREATE_USERS",
+        { "step": "CREATE_INSTITUTION" },
+        { "step": "CREATE_ONBOARDING" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "CREATE_USERS" },
         { "step": "SEND_COMPLETION_MAIL", "when": "IMPORT_MAIL_REQUESTED" }
       ],
       "to": "COMPLETED"
@@ -672,12 +696,12 @@ overridden.
       "from": "PENDING",
       "on": "PROCESSING_REQUESTED",
       "steps": [
-        "CREATE_INSTITUTION",
-        "CREATE_ONBOARDING",
-        "STORE_ACTIVATED_AT",
-        "PROCESS_AGGREGATES",
-        "CREATE_USERS",
-        "SEND_COMPLETION_MAIL"
+        { "step": "CREATE_INSTITUTION" },
+        { "step": "CREATE_ONBOARDING" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "PROCESS_AGGREGATES" },
+        { "step": "CREATE_USERS" },
+        { "step": "SEND_COMPLETION_MAIL" }
       ],
       "to": "COMPLETED"
     }
@@ -698,9 +722,9 @@ overridden.
       "from": "REQUEST",
       "on": "REQUEST_SUBMITTED",
       "steps": [
-        "BUILD_CONTRACT",
-        "SAVE_TOKEN_WITH_CONTRACT",
-        "SEND_CONTRACT_MAIL"
+        { "step": "BUILD_CONTRACT" },
+        { "step": "SAVE_TOKEN_WITH_CONTRACT" },
+        { "step": "SEND_CONTRACT_MAIL" }
       ],
       "to": "PENDING"
     },
@@ -708,9 +732,9 @@ overridden.
       "from": "PENDING",
       "on": "SIGNATURE_RECORDED",
       "steps": [
-        "CREATE_USERS",
-        "STORE_ACTIVATED_AT",
-        "SEND_COMPLETION_MAIL"
+        { "step": "CREATE_USERS" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "SEND_COMPLETION_MAIL" }
       ],
       "to": "COMPLETED"
     }
@@ -729,9 +753,9 @@ overridden.
       "from": "REQUEST",
       "on": "REQUEST_SUBMITTED",
       "steps": [
-        "BUILD_CONTRACT",
-        "SAVE_TOKEN_WITH_CONTRACT",
-        "SEND_CONTRACT_MAIL"
+        { "step": "BUILD_CONTRACT" },
+        { "step": "SAVE_TOKEN_WITH_CONTRACT" },
+        { "step": "SEND_CONTRACT_MAIL" }
       ],
       "to": "PENDING"
     },
@@ -739,10 +763,10 @@ overridden.
       "from": "PENDING",
       "on": "SIGNATURE_RECORDED",
       "steps": [
-        "CREATE_USERS",
-        "CREATE_AGGREGATE_USERS",
-        "STORE_ACTIVATED_AT",
-        "SEND_COMPLETION_MAIL"
+        { "step": "CREATE_USERS" },
+        { "step": "CREATE_AGGREGATE_USERS" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "SEND_COMPLETION_MAIL" }
       ],
       "to": "COMPLETED"
     }
@@ -761,8 +785,8 @@ overridden.
       "from": "PENDING",
       "on": "PROCESSING_REQUESTED",
       "steps": [
-        "CREATE_USERS",
-        "STORE_ACTIVATED_AT"
+        { "step": "CREATE_USERS" },
+        { "step": "STORE_ACTIVATED_AT" }
       ],
       "to": "COMPLETED"
     }
@@ -781,9 +805,9 @@ overridden.
       "from": "REQUEST",
       "on": "REQUEST_SUBMITTED",
       "steps": [
-        "BUILD_CONTRACT",
-        "SAVE_TOKEN_WITH_CONTRACT",
-        "SEND_CONTRACT_MAIL"
+        { "step": "BUILD_CONTRACT" },
+        { "step": "SAVE_TOKEN_WITH_CONTRACT" },
+        { "step": "SEND_CONTRACT_MAIL" }
       ],
       "to": "PENDING"
     },
@@ -791,12 +815,12 @@ overridden.
       "from": "PENDING",
       "on": "SIGNATURE_RECORDED",
       "steps": [
-        "SYNC_PRODUCT_USERS",
-        "STORE_ACTIVATED_AT",
-        "ACTIVATE_CONTRACT",
-        "SEND_COMPLETION_MAIL",
-        "OVERRIDE_PENDING_ONBOARDINGS",
-        "CLEAR_CONTRACT_UPDATE_FLAG"
+        { "step": "SYNC_PRODUCT_USERS" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "ACTIVATE_CONTRACT" },
+        { "step": "SEND_COMPLETION_MAIL" },
+        { "step": "OVERRIDE_PENDING_ONBOARDINGS" },
+        { "step": "CLEAR_CONTRACT_UPDATE_FLAG" }
       ],
       "to": "COMPLETED"
     }
@@ -827,3 +851,4 @@ Sources: [executors][workflows], [shared methods][executor], [activity names][ac
 [executor]: ../../../apps/onboarding-functions/src/main/java/it/pagopa/selfcare/onboarding/workflow/WorkflowExecutor.java
 [activities]: ../../../apps/onboarding-functions/src/main/java/it/pagopa/selfcare/onboarding/functions/utils/ActivityName.java
 [persistence]: ../../../apps/onboarding-ms/src/main/java/it/pagopa/selfcare/onboarding/service/helper/OnboardingPersistenceHelper.java
+[cosmos-70]: https://learn.microsoft.com/azure/cosmos-db/mongodb/feature-support-70

@@ -42,7 +42,7 @@ reviewers the main benefit of BPMN without a visual editor.
 |---|---|
 | Rebuilding state by replaying code | It requires deterministic code and care with every change. Our transitions are short lists of steps, so saved outcomes are enough. |
 | One instance alive for the whole onboarding | The onboarding already records what it is waiting for. A process that waits weeks for a signature would duplicate that state. |
-| BPMN files and expression languages | They allow far more than the 16 workflows need, and would let configuration contain logic. Our definitions use a [closed catalog](WORKFLOW_DEFINITIONS.md#step-catalog). |
+| BPMN files and expression languages | They allow far more than the 16 workflows need, and would let configuration contain logic. Our definitions are JSON documents with a [closed catalog](WORKFLOW_DEFINITIONS.md#step-catalog), [stored as they are in MongoDB](WORKFLOW_DEFINITIONS.md#storage-in-mongodb). |
 | Moving running instances to a new version | An onboarding finishes with the version it started with. |
 
 ## Should we use a product instead?

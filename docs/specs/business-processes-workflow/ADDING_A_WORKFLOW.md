@@ -36,8 +36,8 @@ test an appropriate handler or template before activation.
       "from": "REQUEST",
       "on": "REQUEST_SUBMITTED",
       "steps": [
-        "SEND_REGISTRATION_RECEIPT",
-        "SEND_APPROVAL_REQUEST"
+        { "step": "SEND_REGISTRATION_RECEIPT" },
+        { "step": "SEND_APPROVAL_REQUEST" }
       ],
       "to": "TOBEVALIDATED"
     },
@@ -45,12 +45,12 @@ test an appropriate handler or template before activation.
       "from": "TOBEVALIDATED",
       "on": "APPROVAL_RECORDED",
       "steps": [
-        "BUILD_CONTRACT",
-        "SAVE_TOKEN_WITH_CONTRACT",
-        "SEND_APPROVED_REGISTRATION_MAIL",
-        "UPDATE_EXPIRY",
-        "NOTIFY_USERS",
-        "NOTIFY_REQUESTER_IF_PRESENT"
+        { "step": "BUILD_CONTRACT" },
+        { "step": "SAVE_TOKEN_WITH_CONTRACT" },
+        { "step": "SEND_APPROVED_REGISTRATION_MAIL" },
+        { "step": "UPDATE_EXPIRY" },
+        { "step": "NOTIFY_USERS" },
+        { "step": "NOTIFY_REQUESTER_IF_PRESENT" }
       ],
       "to": "PENDING"
     },
@@ -58,13 +58,13 @@ test an appropriate handler or template before activation.
       "from": "PENDING",
       "on": "SIGNATURE_RECORDED",
       "steps": [
-        "CREATE_INSTITUTION",
-        "CREATE_ONBOARDING",
-        "STORE_ACTIVATED_AT",
-        "CREATE_USERS",
-        "CREATE_TEST_PRODUCT_ONBOARDINGS",
-        "SEND_COMPLETION_MAIL",
-        "OVERRIDE_PENDING_ONBOARDINGS"
+        { "step": "CREATE_INSTITUTION" },
+        { "step": "CREATE_ONBOARDING" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "CREATE_USERS" },
+        { "step": "CREATE_TEST_PRODUCT_ONBOARDINGS" },
+        { "step": "SEND_COMPLETION_MAIL" },
+        { "step": "OVERRIDE_PENDING_ONBOARDINGS" }
       ],
       "to": "COMPLETED"
     }
