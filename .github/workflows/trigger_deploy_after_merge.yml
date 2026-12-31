@@ -40,6 +40,7 @@ jobs:
               - 'apps/onboarding-ms/**'
               - 'apps/onboarding-cdc/**'
               - 'apps/onboarding-functions/**'
+              - 'apps/onboarding-worker/**'
               - 'libs/selfcare-onboarding-activities/**'
               - 'libs/selfcare-workflow-sdk/**'
             onboarding_bff:

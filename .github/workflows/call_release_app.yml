@@ -53,6 +53,7 @@ jobs:
         || inputs.app == 'dashboard-bff' && 'pagopa/selfcare-dashboard-backend'
         || endsWith(inputs.app, '-cdc') && format('pagopa/selfcare-{0}', inputs.app)
         || endsWith(inputs.app, '-scheduler') && format('pagopa/selfcare-{0}', inputs.app)
+        || endsWith(inputs.app, '-worker') && format('pagopa/selfcare-{0}', inputs.app)
         || endsWith(inputs.app, '-ms') && format('pagopa/selfcare-{0}', inputs.app)
         || format('pagopa/selfcare-{0}-ms', inputs.app) }}
       path_openapi_docs: >-
@@ -62,7 +63,7 @@ jobs:
         || inputs.app == 'external-api' && format('./{0}/src/main/resources/swagger/api-docs.json', inputs.APP_PATH)
         || endsWith(inputs.app, '-bff') && format('./{0}/app/src/main/docs/openapi.json', inputs.APP_PATH)
         || format('./{0}/src/main/docs/openapi.json', inputs.APP_PATH) }}
-      upload_openapi_enabled: ${{ inputs.target == 'ar' && !endsWith(inputs.app, '-cdc') && !endsWith(inputs.app, '-scheduler') && !endsWith(inputs.app, '-runner') && inputs.app != 'webhook-consumer' }}
+      upload_openapi_enabled: ${{ inputs.target == 'ar' && !endsWith(inputs.app, '-cdc') && !endsWith(inputs.app, '-scheduler') && !endsWith(inputs.app, '-runner') && !endsWith(inputs.app, '-worker') && inputs.app != 'webhook-consumer' }}
 
   release_uat:
     uses: ./.github/workflows/call_release_docker.yml
@@ -82,6 +83,7 @@ jobs:
         || inputs.app == 'dashboard-bff' && 'pagopa/selfcare-dashboard-backend'
         || endsWith(inputs.app, '-cdc') && format('pagopa/selfcare-{0}', inputs.app)
         || endsWith(inputs.app, '-scheduler') && format('pagopa/selfcare-{0}', inputs.app)
+        || endsWith(inputs.app, '-worker') && format('pagopa/selfcare-{0}', inputs.app)
         || endsWith(inputs.app, '-ms') && format('pagopa/selfcare-{0}', inputs.app)
         || format('pagopa/selfcare-{0}-ms', inputs.app) }}
       path_openapi_docs: >-
@@ -91,7 +93,7 @@ jobs:
         || inputs.app == 'external-api' && format('./{0}/src/main/resources/swagger/api-docs.json', inputs.APP_PATH)
         || endsWith(inputs.app, '-bff') && format('./{0}/app/src/main/docs/openapi.json', inputs.APP_PATH)
         || format('./{0}/src/main/docs/openapi.json', inputs.APP_PATH) }}
-      upload_openapi_enabled: ${{ inputs.target == 'ar' && !endsWith(inputs.app, '-cdc') && !endsWith(inputs.app, '-scheduler') && !endsWith(inputs.app, '-runner') && inputs.app != 'webhook-consumer' }}
+      upload_openapi_enabled: ${{ inputs.target == 'ar' && !endsWith(inputs.app, '-cdc') && !endsWith(inputs.app, '-scheduler') && !endsWith(inputs.app, '-runner') && !endsWith(inputs.app, '-worker') && inputs.app != 'webhook-consumer' }}
 
   release_prod:
     uses: ./.github/workflows/call_release_docker.yml
@@ -111,6 +113,7 @@ jobs:
         || inputs.app == 'dashboard-bff' && 'pagopa/selfcare-dashboard-backend'
         || endsWith(inputs.app, '-cdc') && format('pagopa/selfcare-{0}', inputs.app)
         || endsWith(inputs.app, '-scheduler') && format('pagopa/selfcare-{0}', inputs.app)
+        || endsWith(inputs.app, '-worker') && format('pagopa/selfcare-{0}', inputs.app)
         || endsWith(inputs.app, '-ms') && format('pagopa/selfcare-{0}', inputs.app)
         || format('pagopa/selfcare-{0}-ms', inputs.app) }}
       path_openapi_docs: >-
@@ -120,7 +123,7 @@ jobs:
         || inputs.app == 'external-api' && format('./{0}/src/main/resources/swagger/api-docs.json', inputs.APP_PATH)
         || endsWith(inputs.app, '-bff') && format('./{0}/app/src/main/docs/openapi.json', inputs.APP_PATH)
         || format('./{0}/src/main/docs/openapi.json', inputs.APP_PATH) }}
-      upload_openapi_enabled: ${{ inputs.target == 'ar' && !endsWith(inputs.app, '-cdc') && !endsWith(inputs.app, '-scheduler') && !endsWith(inputs.app, '-runner') && inputs.app != 'webhook-consumer' }}
+      upload_openapi_enabled: ${{ inputs.target == 'ar' && !endsWith(inputs.app, '-cdc') && !endsWith(inputs.app, '-scheduler') && !endsWith(inputs.app, '-runner') && !endsWith(inputs.app, '-worker') && inputs.app != 'webhook-consumer' }}
 
   jira_sync:
     name: Jira sync

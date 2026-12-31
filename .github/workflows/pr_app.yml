@@ -41,6 +41,7 @@ on:
           - onboarding-bff
           - onboarding-cdc
           - onboarding-ms
+          - onboarding-worker
           - product
           - product-cdc
           - registry-proxy
