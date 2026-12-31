@@ -48,8 +48,14 @@ public interface OnboardingService {
 
   String getValidManagerId(List<User> users);
 
-  void updateOnboardingStatus(String onboardingId, OnboardingStatus status);
+  /**
+   * Applies the outcome of a Durable transition only if the onboarding is still in {@code
+   * expectedStatus} and owned by the Function.
+   */
+  void updateOnboardingStatus(
+      String onboardingId, OnboardingStatus expectedStatus, OnboardingStatus status);
 
+  /** Records a failed Durable orchestration, unless the onboarding already has a final status. */
   void updateOnboardingStatusAndInstanceId(String onboardingId, OnboardingStatus status, String instanceId);
 
   List<NotificationCountResult> countNotifications(String productId, String from, String to);

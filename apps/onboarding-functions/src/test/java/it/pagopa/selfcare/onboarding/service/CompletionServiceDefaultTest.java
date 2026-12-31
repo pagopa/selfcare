@@ -11,6 +11,7 @@ import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
 import it.pagopa.selfcare.onboarding.common.*;
 import it.pagopa.selfcare.onboarding.context.TenantContext;
+import it.pagopa.selfcare.workflow.execution.WorkflowIds;
 import it.pagopa.selfcare.onboarding.dto.OnboardingAggregateOrchestratorInput;
 import it.pagopa.selfcare.onboarding.entity.*;
 import it.pagopa.selfcare.onboarding.entity.Billing;
@@ -576,7 +577,9 @@ public class CompletionServiceDefaultTest {
         com.mongodb.client.MongoCollection mongoCollection = mock(com.mongodb.client.MongoCollection.class);
         when(onboardingRepository.mongoCollection()).thenReturn(mongoCollection);
 
-        completionServiceDefault.rejectOutdatedOnboardings(onboarding);
+        try (TenantContext.Scope ignored = TenantContext.open("AR")) {
+            completionServiceDefault.rejectOutdatedOnboardings(onboarding);
+        }
 
         ArgumentCaptor<org.bson.Document> queryCaptor = ArgumentCaptor.forClass(org.bson.Document.class);
         ArgumentCaptor<org.bson.Document> updateCaptor = ArgumentCaptor.forClass(org.bson.Document.class);
@@ -611,7 +614,9 @@ public class CompletionServiceDefaultTest {
       when(mongoCollection.updateMany(any(org.bson.Document.class), any(org.bson.Document.class)))
                 .thenReturn(updateResult);
 
-        completionServiceDefault.overridePendingOnboardings(onboarding);
+        try (TenantContext.Scope ignored = TenantContext.open("AR")) {
+            completionServiceDefault.overridePendingOnboardings(onboarding);
+        }
 
         ArgumentCaptor<org.bson.Document> queryCaptor = ArgumentCaptor.forClass(org.bson.Document.class);
         ArgumentCaptor<org.bson.Document> updateCaptor = ArgumentCaptor.forClass(org.bson.Document.class);
@@ -644,7 +649,9 @@ public class CompletionServiceDefaultTest {
         com.mongodb.client.MongoCollection mongoCollection = mock(com.mongodb.client.MongoCollection.class);
         when(onboardingRepository.mongoCollection()).thenReturn(mongoCollection);
 
-        completionServiceDefault.rejectOutdatedOnboardings(onboarding);
+        try (TenantContext.Scope ignored = TenantContext.open("AR")) {
+            completionServiceDefault.rejectOutdatedOnboardings(onboarding);
+        }
 
         ArgumentCaptor<org.bson.Document> queryCaptor = ArgumentCaptor.forClass(org.bson.Document.class);
         verify(mongoCollection, times(1)).updateMany(queryCaptor.capture(), any(org.bson.Document.class));
@@ -667,7 +674,9 @@ public class CompletionServiceDefaultTest {
       when(mongoCollection.updateMany(any(org.bson.Document.class), any(org.bson.Document.class)))
                 .thenReturn(updateResult);
 
-        completionServiceDefault.overridePendingOnboardings(onboarding);
+        try (TenantContext.Scope ignored = TenantContext.open("AR")) {
+            completionServiceDefault.overridePendingOnboardings(onboarding);
+        }
 
         ArgumentCaptor<org.bson.Document> queryCaptor = ArgumentCaptor.forClass(org.bson.Document.class);
         verify(mongoCollection, times(1)).updateMany(queryCaptor.capture(), any(org.bson.Document.class));
@@ -692,7 +701,9 @@ public class CompletionServiceDefaultTest {
         com.mongodb.client.MongoCollection mongoCollection = mock(com.mongodb.client.MongoCollection.class);
         when(onboardingRepository.mongoCollection()).thenReturn(mongoCollection);
 
-        completionServiceDefault.overridePendingOnboardings(onboarding);
+        try (TenantContext.Scope ignored = TenantContext.open("AR")) {
+            completionServiceDefault.overridePendingOnboardings(onboarding);
+        }
 
         ArgumentCaptor<org.bson.Document> queryCaptor = ArgumentCaptor.forClass(org.bson.Document.class);
         ArgumentCaptor<org.bson.Document> updateCaptor = ArgumentCaptor.forClass(org.bson.Document.class);
@@ -781,7 +792,8 @@ public class CompletionServiceDefaultTest {
         completionServiceDefault.clearContractUpdateRequired(onboarding);
 
         ArgumentCaptor<org.bson.Document> updateCaptor = ArgumentCaptor.forClass(org.bson.Document.class);
-        verify(mongoCollection, times(1)).updateOne(eq(new org.bson.Document("_id", "adhesionId")), updateCaptor.capture());
+        verify(mongoCollection, times(1)).updateOne(
+                eq(new org.bson.Document("_id", "adhesionId").append("contractUpdateRequired", true)), updateCaptor.capture());
         assertEquals(
                 new org.bson.Document("$set", new org.bson.Document("contractUpdateRequired", false).append("updatedAt", activatedAt)),
                 updateCaptor.getValue());
@@ -1519,6 +1531,66 @@ public class CompletionServiceDefaultTest {
     }
 
     @Test
+    void createDelegation_returnsTheDelegationCreatedByAPreviousAttempt() {
+        Onboarding onboarding = onboardingToDelegate();
+        when(delegationApi.createDelegationUsingPOST(any())).thenThrow(new WebApplicationException(409));
+        DelegationWithPaginationResponse delegations = new DelegationWithPaginationResponse();
+        delegations.setDelegations(List.of(
+                delegation("deleted", "aggregator-id", DelegationResponse.StatusEnum.DELETED),
+                delegation("other-aggregator", "another-id", DelegationResponse.StatusEnum.ACTIVE),
+                delegation("expected", "aggregator-id", DelegationResponse.StatusEnum.ACTIVE)));
+        when(delegationApi.getDelegationsUsingGET1("institution-id", "aggregator-id", productId, null, null, null, null, null))
+                .thenReturn(delegations);
+
+        assertEquals("expected", completionServiceDefault.createDelegation(onboarding));
+    }
+
+    @Test
+    void createDelegation_failsWhenTheConflictIsWithAnotherDelegation() {
+        Onboarding onboarding = onboardingToDelegate();
+        WebApplicationException conflict = new WebApplicationException(409);
+        when(delegationApi.createDelegationUsingPOST(any())).thenThrow(conflict);
+        DelegationWithPaginationResponse delegations = new DelegationWithPaginationResponse();
+        delegations.setDelegations(List.of(delegation("other", "another-id", DelegationResponse.StatusEnum.ACTIVE)));
+        when(delegationApi.getDelegationsUsingGET1(any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(delegations);
+
+        assertSame(conflict, assertThrows(WebApplicationException.class,
+                () -> completionServiceDefault.createDelegation(onboarding)));
+    }
+
+    @Test
+    void createDelegation_doesNotLookUpDelegationsForOtherErrors() {
+        Onboarding onboarding = onboardingToDelegate();
+        when(delegationApi.createDelegationUsingPOST(any())).thenThrow(new WebApplicationException(500));
+
+        assertThrows(WebApplicationException.class, () -> completionServiceDefault.createDelegation(onboarding));
+
+        verify(delegationApi, never()).getDelegationsUsingGET1(any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    private Onboarding onboardingToDelegate() {
+        Onboarding onboarding = createOnboarding();
+        onboarding.getInstitution().setId("institution-id");
+        Aggregator aggregator = new Aggregator();
+        aggregator.setId("aggregator-id");
+        onboarding.setAggregator(aggregator);
+        return onboarding;
+    }
+
+    private DelegationResponse delegation(
+            String id, String brokerId, DelegationResponse.StatusEnum status) {
+        DelegationResponse delegation = new DelegationResponse();
+        delegation.setId(id);
+        delegation.setInstitutionId("institution-id");
+        delegation.setBrokerId(brokerId);
+        delegation.setProductId(productId);
+        delegation.setType(DelegationResponse.TypeEnum.EA);
+        delegation.setStatus(status);
+        return delegation;
+    }
+
+    @Test
     void createDelegationWithNullAggregator() {
         Onboarding onboarding = createOnboarding();
         onboarding.getInstitution().setId("institution-id");
@@ -1629,10 +1701,39 @@ public class CompletionServiceDefaultTest {
         verify(update).where("_id", input.getId());
         verify(onboardingRepository, never()).findById(any());
         ArgumentCaptor<Onboarding> persisted = ArgumentCaptor.forClass(Onboarding.class);
-        verify(onboardingRepository).persistOrUpdate(persisted.capture());
+        verify(onboardingRepository).persist(persisted.capture());
         assertEquals(onboardingId, persisted.getValue().getId());
+        assertEquals(WorkflowIds.childOnboardingId(
+                input.getId(), input.getAggregate().getTaxCode(), input.getAggregate().getSubunitCode()), onboardingId);
         assertNotEquals(input.getId(), persisted.getValue().getId());
         assertEquals("aggregator-id", persisted.getValue().getAggregator().getId());
+    }
+
+    @Test
+    void createAggregateOnboardingRequest_restartsTheFailedChildOfAPreviousAttempt() {
+        OnboardingAggregateOrchestratorInput input = createSampleOnboardingInput();
+        doThrow(new com.mongodb.MongoWriteException(
+                new com.mongodb.WriteError(11000, "duplicate key", new org.bson.BsonDocument()),
+                new com.mongodb.ServerAddress()))
+                .when(onboardingRepository).persist(any(Onboarding.class));
+        com.mongodb.client.MongoCollection<Onboarding> collection = mock(com.mongodb.client.MongoCollection.class);
+        when(onboardingRepository.mongoCollection()).thenReturn(collection);
+        when(collection.updateOne(any(org.bson.conversions.Bson.class), any(org.bson.conversions.Bson.class)))
+                .thenReturn(com.mongodb.client.result.UpdateResult.acknowledged(1, 1L, null));
+
+        String childId;
+        try (TenantContext.Scope ignored = TenantContext.open("AR")) {
+            childId = completionServiceDefault.createAggregateOnboardingRequest(input);
+        }
+
+        ArgumentCaptor<org.bson.conversions.Bson> filter = ArgumentCaptor.forClass(org.bson.conversions.Bson.class);
+        ArgumentCaptor<org.bson.conversions.Bson> update = ArgumentCaptor.forClass(org.bson.conversions.Bson.class);
+        verify(collection).updateOne(filter.capture(), update.capture());
+        org.bson.Document condition = (org.bson.Document) filter.getValue();
+        assertEquals(childId, condition.getString("_id"));
+        assertEquals(new org.bson.Document("$in", List.of("FAILED", "PENDING")), condition.get("status"));
+        assertEquals("PENDING",
+                ((org.bson.Document) update.getValue()).get("$set", org.bson.Document.class).getString("status"));
     }
 
     public static OnboardingAggregateOrchestratorInput createSampleOnboardingInput() {

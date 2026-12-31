@@ -364,7 +364,7 @@ class OnboardingFunctionsTest {
         any(), contains(exception.getMessage()), eq(SeverityLevel.Warning),
         eq(Map.of("onboardingId", onboardingId)));
     verify(service, never()).getOnboarding(anyString());
-    verify(service, never()).updateOnboardingStatus(anyString(), any());
+    verify(service, never()).updateOnboardingStatus(anyString(), any(), any());
     verify(orchestrationContext).callActivity(
         eq(GET_ONBOARDING_ACTIVITY), eq(input), any(TaskOptions.class), eq(String.class));
     assertNull(TenantContext.currentTenant());
@@ -443,7 +443,47 @@ class OnboardingFunctionsTest {
     verify(service).updateOnboardingStatusAndInstanceId(
         "onboardingId", OnboardingStatus.FAILED, "instanceId");
     verify(service, never()).getOnboarding(anyString());
-    verify(service, never()).updateOnboardingStatus(anyString(), any());
+    verify(service, never()).updateOnboardingStatus(anyString(), any(), any());
+    assertNull(TenantContext.currentTenant());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"WORKER", "UNKNOWN"})
+  void onboardingsOrchestrator_refusesOnboardingsOfAnotherEngineBeforeAnyEffect(String engine) {
+    Onboarding onboarding = getOnboarding();
+    onboarding.setStatus(OnboardingStatus.REQUEST);
+    onboarding.setWorkflowType(WorkflowType.FOR_APPROVE);
+    onboarding.setEngine(engine);
+    TaskOrchestrationContext orchestrationContext = mockTaskOrchestrationContext(onboarding);
+
+    assertThrows(IllegalArgumentException.class,
+        () -> function.onboardingsOrchestrator(orchestrationContext, executionContext));
+
+    verify(orchestrationContext).callActivity(
+        eq(GET_ONBOARDING_ACTIVITY), any(), any(), eq(String.class));
+    verify(orchestrationContext, times(1)).callActivity(anyString(), any(), any(), any());
+    verifyNoInteractions(service);
+  }
+
+  @Test
+  void onboardingsOrchestrator_marksFailedInTheTenantOfTheInput() {
+    String input = orchestrationInput(new OnboardingOrchestrationInput("onboardingId", "PNPG"));
+    TaskOrchestrationContext orchestrationContext = mock(TaskOrchestrationContext.class);
+    when(orchestrationContext.getInput(String.class)).thenReturn(input);
+    when(orchestrationContext.getInstanceId()).thenReturn("instanceId");
+    Task<String> task = mockTaskWithValue("");
+    when(orchestrationContext.callActivity(
+            eq(GET_ONBOARDING_ACTIVITY), eq(input), any(TaskOptions.class), eq(String.class)))
+        .thenReturn(task);
+    List<String> tenants = new ArrayList<>();
+    doAnswer(invocation -> tenants.add(String.valueOf(TenantContext.currentTenant())))
+        .when(service)
+        .updateOnboardingStatusAndInstanceId(any(), any(), any());
+
+    assertThrows(ResourceNotFoundException.class,
+        () -> function.onboardingsOrchestrator(orchestrationContext, executionContext));
+
+    assertEquals(List.of("PNPG"), tenants);
     assertNull(TenantContext.currentTenant());
   }
 
@@ -471,7 +511,8 @@ class OnboardingFunctionsTest {
     order.verify(orchestrationContext).callActivity(
         eq(SEND_MAIL_ONBOARDING_APPROVE_ACTIVITY), any(),
         same(retryOptions.getValue()), eq(String.class));
-    order.verify(service).updateOnboardingStatus("onboardingId", OnboardingStatus.TOBEVALIDATED);
+    order.verify(service).updateOnboardingStatus(
+        "onboardingId", OnboardingStatus.REQUEST, OnboardingStatus.TOBEVALIDATED);
     verify(service, never()).getOnboarding(anyString());
     assertNull(TenantContext.currentTenant());
   }
@@ -560,7 +601,7 @@ class OnboardingFunctionsTest {
     assertEquals(
         List.of(GET_ONBOARDING_ACTIVITY, BUILD_CONTRACT_ACTIVITY_NAME, SAVE_TOKEN_WITH_CONTRACT_ACTIVITY_NAME, SEND_MAIL_REGISTRATION_FOR_CONTRACT),
         captorActivity.getAllValues());
-    verify(service, times(1)).updateOnboardingStatus(onboarding.getId(), OnboardingStatus.PENDING);
+    verify(service, times(1)).updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.PENDING);
   }
 
   @Test
@@ -583,7 +624,7 @@ class OnboardingFunctionsTest {
             OVERRIDE_PENDING_ONBOARDINGS,
             CLEAR_CONTRACT_UPDATE_REQUIRED_ACTIVITY),
         captorActivity.getAllValues());
-    verify(service, times(1)).updateOnboardingStatus(onboarding.getId(), OnboardingStatus.COMPLETED);
+    verify(service, times(1)).updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.COMPLETED);
   }
 
   private static Onboarding contractUpdateOnboarding(OnboardingStatus status) {
@@ -651,7 +692,7 @@ class OnboardingFunctionsTest {
     assertEquals(SEND_MAIL_REGISTRATION_FOR_USER, captorActivity.getAllValues().get(4));
     assertEquals(SEND_MAIL_REGISTRATION_FOR_USER_REQUESTER, captorActivity.getAllValues().get(5));
 
-    verify(service, times(1)).updateOnboardingStatus(onboarding.getId(), OnboardingStatus.PENDING);
+    verify(service, times(1)).updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.PENDING);
   }
 
   @Test
@@ -691,7 +732,7 @@ class OnboardingFunctionsTest {
     assertEquals(SEND_MAIL_REGISTRATION_FOR_USER, captorActivity.getAllValues().get(4));
     assertEquals(SEND_MAIL_REGISTRATION_FOR_USER_REQUESTER, captorActivity.getAllValues().get(5));
 
-    verify(service, times(1)).updateOnboardingStatus(onboarding.getId(), OnboardingStatus.PENDING);
+    verify(service, times(1)).updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.PENDING);
   }
 
   @Test
@@ -726,7 +767,7 @@ class OnboardingFunctionsTest {
     assertEquals(SEND_MAIL_REGISTRATION_FOR_USER, captorActivity.getAllValues().get(5));
     assertEquals(SEND_MAIL_REGISTRATION_FOR_USER_REQUESTER, captorActivity.getAllValues().get(6));
 
-    verify(service, times(1)).updateOnboardingStatus(onboarding.getId(), OnboardingStatus.PENDING);
+    verify(service, times(1)).updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.PENDING);
 
     function.onboardingsOrchestrator(orchestrationContext, executionContext);
   }
@@ -771,7 +812,7 @@ class OnboardingFunctionsTest {
             .callSubOrchestrator(eq(ONBOARDINGS_AGGREGATE_BATCH_ORCHESTRATOR), any(), any());
 
     Mockito.verify(service, times(1))
-            .updateOnboardingStatus(onboarding.getId(), OnboardingStatus.COMPLETED);
+            .updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.COMPLETED);
 
     function.onboardingsOrchestrator(orchestrationContext, executionContext);
   }
@@ -828,7 +869,7 @@ class OnboardingFunctionsTest {
             .callSubOrchestrator(eq(ONBOARDINGS_AGGREGATE_BATCH_ORCHESTRATOR), any(), any());
 
     Mockito.verify(service, times(1))
-            .updateOnboardingStatus(onboarding.getId(), OnboardingStatus.COMPLETED);
+            .updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.COMPLETED);
 
     function.onboardingsOrchestrator(orchestrationContext, executionContext);
   }
@@ -873,7 +914,7 @@ class OnboardingFunctionsTest {
     inOrder.verify(orchestrationContext).callActivity(eq(STORE_ONBOARDING_ACTIVATEDAT), eq(originalInput), any(), eq(String.class));
 
     Mockito.verify(service, times(1))
-            .updateOnboardingStatus(onboarding.getId(), OnboardingStatus.COMPLETED);
+            .updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.COMPLETED);
   }
 
   @Test
@@ -897,7 +938,7 @@ class OnboardingFunctionsTest {
     InOrder inOrder = inOrder(orchestrationContext);
     inOrder.verify(orchestrationContext).callActivity(eq(RESOLVE_AGGREGATOR_INSTITUTION_ID_ACTIVITY), eq(originalInput), any(), eq(String.class));
     inOrder.verify(orchestrationContext).callSubOrchestrator(eq(ONBOARDINGS_AGGREGATE_BATCH_ORCHESTRATOR), batchInputCaptor.capture(), eq(String.class));
-    inOrder.verify(orchestrationContext).callActivity(eq(CREATE_USERS_ACTIVITY), eq(originalInput), any(), eq(String.class));
+    inOrder.verify(orchestrationContext).callActivity(eq(CREATE_USERS_ACTIVITY), eq(Utils.getOnboardingString(objectMapper, resolved)), any(), eq(String.class));
     inOrder.verify(orchestrationContext).callActivity(eq(STORE_ONBOARDING_ACTIVATEDAT), eq(originalInput), any(), eq(String.class));
     AggregatesBatchOrchestratorInput batchInput = Utils.readAggregatesBatchInput(objectMapper, batchInputCaptor.getValue());
     assertEquals(onboarding.getAggregates().size(), batchInput.getAggregateOrchestratorInputs().size());
@@ -914,7 +955,7 @@ class OnboardingFunctionsTest {
     assertEquals(STORE_ONBOARDING_ACTIVATEDAT, captorActivity.getAllValues().get(3));
 
     Mockito.verify(service, times(1))
-            .updateOnboardingStatus(onboarding.getId(), OnboardingStatus.COMPLETED);
+            .updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.COMPLETED);
   }
 
   @Test
@@ -935,7 +976,7 @@ class OnboardingFunctionsTest {
     assertEquals(BUILD_CONTRACT_ACTIVITY_NAME, captorActivity.getAllValues().get(2));
     assertEquals(SAVE_TOKEN_WITH_CONTRACT_ACTIVITY_NAME, captorActivity.getAllValues().get(3));
 
-    verify(service, times(1)).updateOnboardingStatus(onboarding.getId(), OnboardingStatus.PENDING);
+    verify(service, times(1)).updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.PENDING);
 
     function.onboardingsOrchestrator(orchestrationContext, executionContext);
   }
@@ -979,7 +1020,7 @@ class OnboardingFunctionsTest {
             .callSubOrchestrator(eq(ONBOARDINGS_AGGREGATE_BATCH_ORCHESTRATOR), any(), any());
 
     Mockito.verify(service, times(1))
-            .updateOnboardingStatus(onboarding.getId(), OnboardingStatus.COMPLETED);
+            .updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.COMPLETED);
 
     function.onboardingsOrchestrator(orchestrationContext, executionContext);
   }
@@ -1019,7 +1060,7 @@ class OnboardingFunctionsTest {
     assertEquals(SAVE_TOKEN_WITH_CONTRACT_ACTIVITY_NAME, captorActivity.getAllValues().get(2));
     assertEquals(SEND_MAIL_REGISTRATION_FOR_CONTRACT, captorActivity.getAllValues().get(3));
 
-    verify(service, times(1)).updateOnboardingStatus(onboarding.getId(), OnboardingStatus.PENDING);
+    verify(service, times(1)).updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.PENDING);
   }
 
   @Test
@@ -1040,7 +1081,7 @@ class OnboardingFunctionsTest {
     assertEquals(SEND_MAIL_ONBOARDING_APPROVE_ACTIVITY, captorActivity.getAllValues().get(1));
 
     verify(service, times(1))
-            .updateOnboardingStatus(onboarding.getId(), OnboardingStatus.TOBEVALIDATED);
+            .updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.TOBEVALIDATED);
   }
 
   @Test
@@ -1081,7 +1122,7 @@ class OnboardingFunctionsTest {
     assertEquals(SEND_MAIL_REGISTRATION_FOR_USER, captorActivity.getAllValues().get(5));
     assertEquals(SEND_MAIL_REGISTRATION_FOR_USER_REQUESTER, captorActivity.getAllValues().get(6));
 
-    verify(service, times(1)).updateOnboardingStatus(onboarding.getId(), OnboardingStatus.PENDING);
+    verify(service, times(1)).updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.PENDING);
   }
 
   @Test
@@ -1102,7 +1143,7 @@ class OnboardingFunctionsTest {
     verify(orchestrationContext).callActivity(
         eq(GET_ONBOARDING_ACTIVITY), any(), any(TaskOptions.class), eq(String.class));
     verify(orchestrationContext, times(1)).callActivity(any(), any(), any(), any());
-    verify(service, never()).updateOnboardingStatus(eq(onboarding.getId()), any());
+    verify(service, never()).updateOnboardingStatus(eq(onboarding.getId()), any(), any());
     verify(telemetryService, times(1))
         .trackFunction(eq(ONBOARDINGS), anyString(), eq(SeverityLevel.Warning), any());
   }
@@ -1123,7 +1164,7 @@ class OnboardingFunctionsTest {
     verify(orchestrationContext).callActivity(
         eq(GET_ONBOARDING_ACTIVITY), any(), any(TaskOptions.class), eq(String.class));
     verify(orchestrationContext, times(1)).callActivity(any(), any(), any(), any());
-    verify(service, never()).updateOnboardingStatus(eq(onboarding.getId()), any());
+    verify(service, never()).updateOnboardingStatus(eq(onboarding.getId()), any(), any());
     verify(telemetryService, times(1))
         .trackFunction(eq(ONBOARDINGS), anyString(), eq(SeverityLevel.Warning), any());
   }
@@ -1146,7 +1187,7 @@ class OnboardingFunctionsTest {
     verify(orchestrationContext).callActivity(
         eq(GET_ONBOARDING_ACTIVITY), any(), any(TaskOptions.class), eq(String.class));
     verify(orchestrationContext, times(1)).callActivity(any(), any(), any(), any());
-    verify(service, never()).updateOnboardingStatus(eq(onboarding.getId()), any());
+    verify(service, never()).updateOnboardingStatus(eq(onboarding.getId()), any(), any());
     verify(telemetryService, times(1))
         .trackFunction(eq(ONBOARDINGS), anyString(), eq(SeverityLevel.Warning), any());
   }
@@ -1177,7 +1218,7 @@ class OnboardingFunctionsTest {
     assertEquals(OVERRIDE_PENDING_ONBOARDINGS, captorActivity.getAllValues().get(6));
 
     verify(service, times(1))
-            .updateOnboardingStatus(onboarding.getId(), OnboardingStatus.COMPLETED);
+            .updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.COMPLETED);
   }
 
   @Test
@@ -1200,7 +1241,7 @@ class OnboardingFunctionsTest {
     assertEquals(GET_ONBOARDING_ACTIVITY, captorActivity.getAllValues().get(0));
     assertEquals(BUILD_CONTRACT_ACTIVITY_NAME, captorActivity.getAllValues().get(1));
     assertEquals(SAVE_TOKEN_WITH_CONTRACT_ACTIVITY_NAME, captorActivity.getAllValues().get(2));
-    verify(service).updateOnboardingStatus(onboarding.getId(), OnboardingStatus.PENDING);
+    verify(service).updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.PENDING);
   }
 
   @Test
@@ -1230,7 +1271,7 @@ class OnboardingFunctionsTest {
     assertEquals(OVERRIDE_PENDING_ONBOARDINGS, captorActivity.getAllValues().get(8));
 
     verify(service, times(1))
-            .updateOnboardingStatus(onboarding.getId(), OnboardingStatus.COMPLETED);
+            .updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.COMPLETED);
   }
 
   @Test
@@ -1257,7 +1298,7 @@ class OnboardingFunctionsTest {
     assertEquals(STORE_ONBOARDING_ACTIVATEDAT, captorActivity.getAllValues().get(5));
 
     Mockito.verify(service, times(1))
-            .updateOnboardingStatus(onboarding.getId(), OnboardingStatus.COMPLETED);
+            .updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.COMPLETED);
     Mockito.verify(completionService, times(0)).sendCompletedEmailAggregate(any());
 
     function.onboardingsOrchestrator(orchestrationContext, executionContext);
@@ -1546,7 +1587,7 @@ class OnboardingFunctionsTest {
     assertEquals(CREATE_USERS_ACTIVITY, captorActivity.getAllValues().get(4));
 
     verify(service, times(1))
-            .updateOnboardingStatus(onboarding.getId(), OnboardingStatus.COMPLETED);
+            .updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.COMPLETED);
   }
 
   @Test
@@ -1573,7 +1614,7 @@ class OnboardingFunctionsTest {
     assertEquals(SEND_MAIL_COMPLETION_ACTIVITY, captorActivity.getAllValues().get(5));
 
     verify(service, times(1))
-            .updateOnboardingStatus(onboarding.getId(), OnboardingStatus.COMPLETED);
+            .updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.COMPLETED);
   }
 
   @Test
@@ -1597,7 +1638,7 @@ class OnboardingFunctionsTest {
     assertEquals(SEND_MAIL_COMPLETION_ACTIVITY, captorActivity.getAllValues().get(3));
 
     verify(service, times(1))
-            .updateOnboardingStatus(onboarding.getId(), OnboardingStatus.COMPLETED);
+            .updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.COMPLETED);
   }
 
   @Test
@@ -1619,7 +1660,7 @@ class OnboardingFunctionsTest {
     assertEquals(SEND_MAIL_REGISTRATION_APPROVE_ACTIVITY, captorActivity.getAllValues().get(2));
 
     verify(service, times(1))
-            .updateOnboardingStatus(onboarding.getId(), OnboardingStatus.TOBEVALIDATED);
+            .updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.TOBEVALIDATED);
   }
 
   @Test
@@ -1647,7 +1688,7 @@ class OnboardingFunctionsTest {
     assertEquals(OVERRIDE_PENDING_ONBOARDINGS, captorActivity.getAllValues().get(6));
 
     verify(service, times(1))
-            .updateOnboardingStatus(onboarding.getId(), OnboardingStatus.COMPLETED);
+            .updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.COMPLETED);
   }
 
   private String orchestrationInput(it.pagopa.selfcare.onboarding.dto.OnboardingOrchestrationInput input) {
@@ -2117,7 +2158,7 @@ class OnboardingFunctionsTest {
     assertEquals(OVERRIDE_PENDING_ONBOARDINGS, captorActivity.getAllValues().get(6));
 
     verify(service, times(1))
-        .updateOnboardingStatus(onboarding.getId(), OnboardingStatus.COMPLETED);
+        .updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.COMPLETED);
   }
 
   @Test
@@ -2477,7 +2518,7 @@ class OnboardingFunctionsTest {
     assertEquals(SEND_MAIL_COMPLETION_ACTIVITY, captorActivity.getAllValues().get(6));
 
     verify(service, times(1))
-            .updateOnboardingStatus(onboarding.getId(), OnboardingStatus.COMPLETED);
+            .updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.COMPLETED);
 
     function.onboardingsOrchestrator(orchestrationContext, executionContext);
   }
@@ -2504,7 +2545,7 @@ class OnboardingFunctionsTest {
             .callSubOrchestrator(eq(BUILD_ATTACHMENTS_SAVE_TOKENS_ACTIVITY), any(), any());
 
     verify(service, times(1))
-            .updateOnboardingStatus(onboarding.getId(), OnboardingStatus.TOBEVALIDATED);
+            .updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.TOBEVALIDATED);
   }
 
   @Test
@@ -2531,7 +2572,7 @@ class OnboardingFunctionsTest {
     assertEquals(OVERRIDE_PENDING_ONBOARDINGS, captorActivity.getAllValues().get(6));
 
     verify(service, times(1))
-            .updateOnboardingStatus(onboarding.getId(), OnboardingStatus.COMPLETED);
+            .updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.COMPLETED);
   }
 
   @Test
@@ -2568,7 +2609,7 @@ class OnboardingFunctionsTest {
     assertEquals(SEND_MAIL_REGISTRATION_FOR_USER_REQUESTER, captorActivity.getAllValues().get(6));
 
     verify(service, times(1))
-            .updateOnboardingStatus(onboarding.getId(), OnboardingStatus.PENDING);
+            .updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.PENDING);
   }
 
   @Test
@@ -2647,7 +2688,7 @@ class OnboardingFunctionsTest {
     assertEquals(SEND_MAIL_REGISTRATION_FOR_USER, captorActivity.getAllValues().get(4));
     assertEquals(SEND_MAIL_REGISTRATION_FOR_USER_REQUESTER, captorActivity.getAllValues().get(5));
 
-    verify(service, times(1)).updateOnboardingStatus(onboarding.getId(), OnboardingStatus.PENDING);
+    verify(service, times(1)).updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.PENDING);
   }
 
   @Test
@@ -2710,7 +2751,7 @@ class OnboardingFunctionsTest {
         eq(String.class));
 
     // since executePendingInReviewState should return Optional.empty(), onboarding status must NOT be updated
-    verify(service, times(0)).updateOnboardingStatus(eq(onboarding.getId()), any());
+    verify(service, times(0)).updateOnboardingStatus(eq(onboarding.getId()), any(), any());
   }
 
   @Test
@@ -2769,7 +2810,7 @@ class OnboardingFunctionsTest {
     verify(orchestrationContext).callActivity(eq(SEND_MAIL_COMPLETION_ACTIVITY), any(), any(), eq(String.class));
 
     // Since onboardingCompletionActivity returns COMPLETED, onboarding status must be updated
-    verify(service, times(1)).updateOnboardingStatus(onboarding.getId(), OnboardingStatus.COMPLETED);
+    verify(service, times(1)).updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.COMPLETED);
   }
 
   @Test
@@ -2810,7 +2851,7 @@ class OnboardingFunctionsTest {
     assertEquals(GET_LATEST_DOCUMENT_ACTIVITY, captorActivity.getAllValues().get(1));
     assertEquals(GET_SIGNING_CONFIGURATION_ACTIVITY, captorActivity.getAllValues().get(2));
 
-    verify(service, times(0)).updateOnboardingStatus(eq(onboarding.getId()), any());
+    verify(service, times(0)).updateOnboardingStatus(eq(onboarding.getId()), any(), any());
   }
 
   @Test
@@ -2857,7 +2898,7 @@ class OnboardingFunctionsTest {
     verify(orchestrationContext).callActivity(eq(GET_MANAGING_INSTITUTION_ACTIVITY), any(), any(), eq(ManagingInstitution[].class));
     verify(orchestrationContext).callActivity(eq(GET_USER_EMAIL_UUID_ACTIVITY), any(), any(), eq(String.class));
 
-    verify(service, times(1)).updateOnboardingStatus(onboarding.getId(), OnboardingStatus.PENDING_IN_REVIEW);
+    verify(service, times(1)).updateOnboardingStatus(onboarding.getId(), onboarding.getStatus(), OnboardingStatus.PENDING_IN_REVIEW);
   }
 
   private ProductResponse createDummyProduct() {

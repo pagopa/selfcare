@@ -254,7 +254,8 @@ public class OnboardingServiceImpl implements OnboardingService {
     public void updateOnboardingExpiringDate(Onboarding onboarding) {
         Integer onboardingExpirationDays = productService.getProductExpirationDays(onboarding.getProductId());
         onboarding.setExpiringDate(OffsetDateTime.now().plusDays(onboardingExpirationDays).toLocalDateTime());
-        onboardingRepositoryService.update(onboarding);
+        onboardingRepositoryService.updateExpiringDate(
+                onboarding.getId(), onboarding.getExpiringDate(), LocalDateTime.now());
     }
 
     public void sendMailOnboardingApprove(Onboarding onboarding) {
@@ -308,8 +309,10 @@ public class OnboardingServiceImpl implements OnboardingService {
         return sendMailInput;
     }
 
-    public void updateOnboardingStatus(String onboardingId, OnboardingStatus status) {
-        onboardingRepositoryService.updateStatus(onboardingId, status.name(), LocalDateTime.now());
+    public void updateOnboardingStatus(
+            String onboardingId, OnboardingStatus expectedStatus, OnboardingStatus status) {
+        onboardingRepositoryService.updateStatus(
+                onboardingId, expectedStatus.name(), status.name(), LocalDateTime.now());
     }
 
     public void updateOnboardingStatusAndInstanceId(
@@ -546,7 +549,7 @@ public class OnboardingServiceImpl implements OnboardingService {
 
     @Override
     public void rejectPendingContractUpdates(String referenceOnboardingId) {
-        onboardingRepositoryService.updateStatusByQuery(
+        onboardingRepositoryService.closeByQuery(
                 contractUpdatesQuery(referenceOnboardingId, OnboardingStatus.REQUEST, OnboardingStatus.PENDING),
                 OnboardingStatus.REJECTED.name(),
                 LocalDateTime.now());

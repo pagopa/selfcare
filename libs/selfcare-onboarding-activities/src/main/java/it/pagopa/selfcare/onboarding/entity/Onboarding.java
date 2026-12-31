@@ -53,6 +53,9 @@ public class Onboarding {
     private Boolean contractUpdateRequired;
     private LocalDateTime contractUpdateRequiredAt;
 
+    /** {@link it.pagopa.selfcare.workflow.execution.WorkflowEngine} that owns the transitions; missing for Durable. */
+    private String engine;
+
     @Override
     public String toString() {
         return "Onboarding{" +

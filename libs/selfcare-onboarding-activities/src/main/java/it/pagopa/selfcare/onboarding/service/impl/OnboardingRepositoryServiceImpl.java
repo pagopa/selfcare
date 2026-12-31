@@ -1,10 +1,16 @@
 package it.pagopa.selfcare.onboarding.service.impl;
 
+import com.mongodb.ErrorCategory;
 import com.mongodb.MongoException;
+import com.mongodb.MongoWriteException;
+import it.pagopa.selfcare.onboarding.common.OnboardingStatus;
+import it.pagopa.selfcare.onboarding.context.TenantDataIsolation;
 import it.pagopa.selfcare.onboarding.entity.Onboarding;
 import it.pagopa.selfcare.onboarding.exception.DatabaseThrottledException;
 import it.pagopa.selfcare.onboarding.repository.OnboardingRepository;
 import it.pagopa.selfcare.onboarding.service.OnboardingRepositoryService;
+import it.pagopa.selfcare.workflow.execution.WorkflowEngine;
+import it.pagopa.selfcare.workflow.execution.WorkflowFields;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
@@ -12,6 +18,7 @@ import org.bson.Document;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,11 +34,24 @@ public class OnboardingRepositoryServiceImpl implements OnboardingRepositoryServ
     private static final long DEFAULT_RETRY_AFTER_MS = 1000L;
     private static final Pattern RETRY_AFTER_MS = Pattern.compile("RetryAfterMs\\s*=\\s*(\\d+)");
 
+    private static final String ID = "_id";
+    private static final String STATUS = "status";
+    private static final String UPDATED_AT = "updatedAt";
+    private static final List<String> FINAL_STATUSES =
+            List.of(
+                    OnboardingStatus.COMPLETED.name(),
+                    OnboardingStatus.REJECTED.name(),
+                    OnboardingStatus.DELETED.name(),
+                    OnboardingStatus.OVERRIDDEN.name());
+
     private final OnboardingRepository onboardingRepository;
+    private final TenantDataIsolation tenantDataIsolation;
 
     @Inject
-    public OnboardingRepositoryServiceImpl(OnboardingRepository onboardingRepository) {
+    public OnboardingRepositoryServiceImpl(
+            OnboardingRepository onboardingRepository, TenantDataIsolation tenantDataIsolation) {
         this.onboardingRepository = onboardingRepository;
+        this.tenantDataIsolation = tenantDataIsolation;
     }
 
     @Override
@@ -41,25 +61,43 @@ public class OnboardingRepositoryServiceImpl implements OnboardingRepositoryServ
     }
 
     @Override
-    public void update(Onboarding onboarding) {
-        log.debug("Updating onboarding entity: onboardingId={}", onboarding != null ? onboarding.getId() : null);
-        onboardingRepository.update(onboarding);
+    public boolean insertIfAbsent(Onboarding onboarding) {
+        try {
+            onboardingRepository.persist(onboarding);
+            return true;
+        } catch (MongoWriteException e) {
+            if (ErrorCategory.DUPLICATE_KEY.equals(e.getError().getCategory())) {
+                log.info("Onboarding already exists: onboardingId={}", onboarding.getId());
+                return false;
+            }
+            throw e;
+        }
     }
 
     @Override
-    public void updateStatus(String onboardingId, String status, LocalDateTime updatedAt) {
+    public void updateExpiringDate(String onboardingId, LocalDateTime expiringDate, LocalDateTime updatedAt) {
+        onboardingRepository.mongoCollection().updateOne(
+                ownedByTenant(onboardingId),
+                new Document("$set", new Document("expiringDate", expiringDate).append(UPDATED_AT, updatedAt)));
+    }
+
+    @Override
+    public boolean updateStatus(
+            String onboardingId, String expectedStatus, String status, LocalDateTime updatedAt) {
         log.debug(
-                "Updating onboarding status: onboardingId={}, status={}, updatedAt={}",
+                "Updating onboarding status: onboardingId={}, expectedStatus={}, status={}, updatedAt={}",
                 onboardingId,
+                expectedStatus,
                 status,
                 updatedAt);
-        onboardingRepository
-                .update("status = ?1 and updatedAt = ?2", status, updatedAt)
-                .where("_id", onboardingId);
+        return updateDurable(
+                onboardingId,
+                new Document("$in", List.of(expectedStatus, status)),
+                new Document(STATUS, status).append(UPDATED_AT, updatedAt));
     }
 
     @Override
-    public void updateStatusAndInstanceId(
+    public boolean updateStatusAndInstanceId(
             String onboardingId,
             String status,
             String instanceId,
@@ -70,13 +108,33 @@ public class OnboardingRepositoryServiceImpl implements OnboardingRepositoryServ
                 status,
                 instanceId,
                 updatedAt);
-        onboardingRepository
-                .update(
-                        "status = ?1 and workflowInstanceId = ?2 and updatedAt = ?3",
-                        status,
-                        instanceId,
-                        updatedAt)
-                .where("_id", onboardingId);
+        return updateDurable(
+                onboardingId,
+                new Document("$nin", FINAL_STATUSES),
+                new Document(STATUS, status)
+                        .append("workflowInstanceId", instanceId)
+                        .append(UPDATED_AT, updatedAt));
+    }
+
+    private boolean updateDurable(String onboardingId, Document statusCondition, Document values) {
+        Document filter = ownedByTenant(onboardingId)
+                .append(STATUS, statusCondition)
+                .append(WorkflowFields.ENGINE,
+                        new Document("$in", Arrays.asList(null, WorkflowEngine.DURABLE.name())));
+        boolean updated = onboardingRepository.mongoCollection()
+                .updateOne(filter, new Document("$set", values))
+                .getMatchedCount() > 0;
+        if (!updated) {
+            log.warn("Onboarding status not updated, the onboarding changed in the meantime: onboardingId={}, status={}",
+                    onboardingId, values.getString(STATUS));
+        }
+        return updated;
+    }
+
+    private Document ownedByTenant(String onboardingId) {
+        Document filter = new Document(ID, onboardingId);
+        filter.putAll(tenantDataIsolation.tenantFilter());
+        return filter;
     }
 
     @Override
@@ -150,10 +208,14 @@ public class OnboardingRepositoryServiceImpl implements OnboardingRepositoryServ
     }
 
     @Override
-    public void updateStatusByQuery(Document query, String status, LocalDateTime updatedAt) {
-        log.debug("Updating onboardings status by query: status={}, updatedAt={}", status, updatedAt);
-        onboardingRepository.mongoCollection().updateMany(query,
-                new Document("$set", new Document("status", status).append("updatedAt", updatedAt)));
+    public void closeByQuery(Document query, String status, LocalDateTime updatedAt) {
+        log.debug("Closing onboardings by query: status={}, updatedAt={}", status, updatedAt);
+        Document filter = new Document(query);
+        filter.putAll(tenantDataIsolation.tenantFilter());
+        onboardingRepository.mongoCollection().updateMany(filter,
+                new Document("$set", new Document(STATUS, status).append(UPDATED_AT, updatedAt))
+                        .append("$inc", new Document(WorkflowFields.REVISION, 1L))
+                        .append("$unset", new Document(WorkflowFields.PENDING_COMMAND, "")));
     }
 
     @Override

@@ -29,6 +29,8 @@ WORKDIR /app
 COPY pom.xml /app/selfcare/pom.xml
 COPY apps/pom.xml /app/selfcare/apps/pom.xml
 COPY libs/pom.xml /app/selfcare/libs/pom.xml
+COPY libs/selfcare-sdk-pom /app/selfcare/libs/selfcare-sdk-pom
+COPY libs/selfcare-workflow-sdk /app/selfcare/libs/selfcare-workflow-sdk
 COPY libs/selfcare-onboarding-activities /app/selfcare/libs/selfcare-onboarding-activities
 COPY apps/onboarding-functions /app/selfcare/apps/onboarding-functions
 
@@ -47,6 +49,8 @@ RUN --mount=type=secret,id=maven_settings,target=/run/secrets/maven_settings,req
     MVN="mvn -s /run/secrets/maven_settings -Dmaven.repo.local=/root/.m2/repository-cache -DskipTests -q" \
     && $MVN -N -f /app/selfcare/pom.xml install \
     && $MVN -N -f /app/selfcare/libs/pom.xml install \
+    && $MVN -N -f /app/selfcare/libs/selfcare-sdk-pom/pom.xml install \
+    && $MVN -f /app/selfcare/libs/selfcare-workflow-sdk/pom.xml clean install \
     && $MVN -f /app/selfcare/libs/selfcare-onboarding-activities/pom.xml clean install \
     && $MVN clean install \
     && mkdir -p /root/.m2/repository \

@@ -19,9 +19,11 @@ import it.pagopa.selfcare.onboarding.repository.OnboardingRepository;
 import it.pagopa.selfcare.onboarding.service.CompletionService;
 import it.pagopa.selfcare.onboarding.service.DocumentService;
 import it.pagopa.selfcare.onboarding.service.NotificationService;
+import it.pagopa.selfcare.onboarding.service.OnboardingRepositoryService;
 import it.pagopa.selfcare.onboarding.service.OnboardingService;
 import it.pagopa.selfcare.onboarding.service.ProductService;
 import it.pagopa.selfcare.onboarding.utils.ProductConfigUtils;
+import it.pagopa.selfcare.workflow.execution.WorkflowIds;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.WebApplicationException;
@@ -119,6 +121,8 @@ public class CompletionServiceImpl implements CompletionService {
     NationalRegistriesApi nationalRegistriesApi;
     @Inject
     DocumentService documentService;
+    @Inject
+    OnboardingRepositoryService onboardingRepositoryService;
 
     public CompletionServiceImpl(ProductService productService,
                                  NotificationService notificationService,
@@ -307,10 +311,34 @@ public class CompletionServiceImpl implements CompletionService {
     public String createDelegation(Onboarding onboarding) {
         if (Objects.nonNull(onboarding.getAggregator())) {
             DelegationRequest delegationRequest = getDelegationRequest(onboarding);
-            return delegationApi.createDelegationUsingPOST(delegationRequest).getId();
+            try {
+                return delegationApi.createDelegationUsingPOST(delegationRequest).getId();
+            } catch (WebApplicationException e) {
+                if (e.getResponse().getStatus() != Response.Status.CONFLICT.getStatusCode()) {
+                    throw e;
+                }
+                // a previous attempt may have created it before its result was saved
+                return findActiveDelegation(delegationRequest).orElseThrow(() -> e);
+            }
         } else {
             throw new GenericOnboardingException("Aggregator is null, impossible to create delegation");
         }
+    }
+
+    private Optional<String> findActiveDelegation(DelegationRequest request) {
+        DelegationWithPaginationResponse response = delegationApi.getDelegationsUsingGET1(
+                request.getFrom(), request.getTo(), request.getProductId(), null, null, null, null, null);
+        return Optional.ofNullable(response)
+                .map(DelegationWithPaginationResponse::getDelegations)
+                .stream()
+                .flatMap(List::stream)
+                .filter(delegation -> ACTIVE.equals(delegation.getStatus())
+                        && DelegationResponse.TypeEnum.EA.equals(delegation.getType())
+                        && request.getFrom().equals(delegation.getInstitutionId())
+                        && request.getTo().equals(delegation.getBrokerId())
+                        && request.getProductId().equals(delegation.getProductId()))
+                .map(DelegationResponse::getId)
+                .findFirst();
     }
 
     @Override
@@ -404,10 +432,6 @@ public class CompletionServiceImpl implements CompletionService {
 
     @Override
     public void rejectOutdatedOnboardings(Onboarding onboarding) {
-        LocalDateTime now = LocalDateTime.now();
-        Document update = new Document("$set", new Document()
-                .append(STATUS, REJECTED.name())
-                .append(UPDATED_AT, now));
         Document query = new Document()
                 .append("productId", onboarding.getProductId())
                 .append("institution.origin", onboarding.getInstitution().getOrigin().name())
@@ -420,16 +444,11 @@ public class CompletionServiceImpl implements CompletionService {
             query.append("institution.institutionType", onboarding.getInstitution().getInstitutionType().name());
         }
 
-        onboardingRepository.mongoCollection().updateMany(query, update);
+        onboardingRepositoryService.closeByQuery(query, REJECTED.name(), LocalDateTime.now());
     }
 
     @Override
     public void overridePendingOnboardings(Onboarding onboarding) {
-        LocalDateTime now = LocalDateTime.now();
-        Document update = new Document("$set", new Document()
-                .append(STATUS, OnboardingStatus.OVERRIDDEN.name())
-                .append(UPDATED_AT, now));
-
         if (CONTRACT_UPDATE.equals(onboarding.getWorkflowType())) {
             Document contractUpdateQuery = new Document()
                     .append("referenceOnboardingId", onboarding.getReferenceOnboardingId())
@@ -440,7 +459,8 @@ public class CompletionServiceImpl implements CompletionService {
             if (Objects.nonNull(onboarding.getInstitution().getInstitutionType())) {
                 contractUpdateQuery.append("institution.institutionType", onboarding.getInstitution().getInstitutionType().name());
             }
-            onboardingRepository.mongoCollection().updateMany(contractUpdateQuery, update);
+            onboardingRepositoryService.closeByQuery(
+                    contractUpdateQuery, OnboardingStatus.OVERRIDDEN.name(), LocalDateTime.now());
             return;
         }
 
@@ -466,7 +486,7 @@ public class CompletionServiceImpl implements CompletionService {
             query.append("institution.institutionType", institution.getInstitutionType().name());
         }
 
-        onboardingRepository.mongoCollection().updateMany(query, update);
+        onboardingRepositoryService.closeByQuery(query, OnboardingStatus.OVERRIDDEN.name(), LocalDateTime.now());
     }
 
     @Override
@@ -505,9 +525,9 @@ public class CompletionServiceImpl implements CompletionService {
         LocalDateTime activatedAt = onboardingRepository.findByIdOptional(onboarding.getId())
                 .map(Onboarding::getActivatedAt)
                 .orElseThrow(() -> new GenericOnboardingException("ActivatedAt not found for onboarding: " + onboarding.getId()));
-        // single write so that the CDC emits exactly one event for the adhesion
+        // single write, only while the flag is set, so that the CDC emits exactly one event for the adhesion
         onboardingRepository.mongoCollection().updateOne(
-                new Document("_id", onboarding.getReferenceOnboardingId()),
+                new Document("_id", onboarding.getReferenceOnboardingId()).append("contractUpdateRequired", true),
                 new Document("$set", new Document()
                         .append("contractUpdateRequired", false)
                         .append(UPDATED_AT, activatedAt)));
@@ -526,7 +546,16 @@ public class CompletionServiceImpl implements CompletionService {
         Onboarding onboardingToUpdate = onboardingMapper.mapToOnboarding(onboardingAggregateOrchestratorInput);
         onboardingToUpdate.setWorkflowType(CONFIRMATION_AGGREGATE);
         onboardingToUpdate.setStatus(OnboardingStatus.PENDING);
-        onboardingRepository.persistOrUpdate(onboardingToUpdate);
+        onboardingToUpdate.setId(WorkflowIds.childOnboardingId(
+                onboardingAggregateOrchestratorInput.getId(),
+                onboardingToUpdate.getInstitution().getTaxCode(),
+                onboardingToUpdate.getInstitution().getSubunitCode()));
+        if (!onboardingRepositoryService.insertIfAbsent(onboardingToUpdate)) {
+            // Same child after a retry or a restart of the parent: a failed one starts again.
+            onboardingRepositoryService.updateStatus(
+                    onboardingToUpdate.getId(), OnboardingStatus.FAILED.name(), OnboardingStatus.PENDING.name(),
+                    LocalDateTime.now());
+        }
         return onboardingToUpdate.getId();
     }
 

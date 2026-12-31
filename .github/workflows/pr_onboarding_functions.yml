@@ -22,6 +22,7 @@ on:
     paths:
       - 'apps/onboarding-functions/**'
       - 'libs/selfcare-onboarding-activities/**'
+      - 'libs/selfcare-workflow-sdk/**'
       - '.github/workflows/pr_onboarding_functions.yml'
       - '.github/workflows/call_code_review.yml'
 

@@ -41,6 +41,7 @@ jobs:
               - 'apps/onboarding-cdc/**'
               - 'apps/onboarding-functions/**'
               - 'libs/selfcare-onboarding-activities/**'
+              - 'libs/selfcare-workflow-sdk/**'
             onboarding_bff:
               - 'apps/onboarding-bff/**'
             auth:

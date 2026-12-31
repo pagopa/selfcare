@@ -41,7 +41,7 @@ public record WorkflowExecutorIncrementRegistrationAggregator(ObjectMapper objec
                 onboardingWithInstitutionIdString, optionsRetry(), String.class).await();
         Onboarding resolved = readOnboardingValue(objectMapper, resolvedString);
         createInstitutionAndOnboardingAggregate(ctx, resolved, onboardingMapper);
-        ctx.callActivity(CREATE_USERS_ACTIVITY, onboardingWithInstitutionIdString, optionsRetry(), String.class).await();
+        ctx.callActivity(CREATE_USERS_ACTIVITY, resolvedString, optionsRetry(), String.class).await();
         ctx.callActivity(STORE_ONBOARDING_ACTIVATEDAT, onboardingWithInstitutionIdString, optionsRetry(), String.class).await();
         return Optional.of(OnboardingStatus.COMPLETED);
     }

@@ -30,6 +30,7 @@
     <onboarding-sdk.version>0.18.6</onboarding-sdk.version>
     <selfcare-sdk-tenant.version>0.7.0</selfcare-sdk-tenant.version>
     <selfcare-sdk-m2m.version>0.2.0</selfcare-sdk-m2m.version>
+    <selfcare-workflow-sdk.version>0.1.0</selfcare-workflow-sdk.version>
     <quarkus-openapi-generator.version>2.2.10</quarkus-openapi-generator.version>
     <azure-core-http-okhttp.version>1.12.7</azure-core-http-okhttp.version>
     <okhttp.version>4.12.0</okhttp.version>
@@ -180,6 +181,11 @@
       <groupId>it.pagopa.selfcare</groupId>
       <artifactId>selfcare-sdk-m2m</artifactId>
       <version>${selfcare-sdk-m2m.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>it.pagopa.selfcare</groupId>
+      <artifactId>selfcare-workflow-sdk</artifactId>
+      <version>${selfcare-workflow-sdk.version}</version>
     </dependency>
   </dependencies>
 
