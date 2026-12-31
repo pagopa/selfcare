@@ -1731,7 +1731,7 @@ public class CompletionServiceDefaultTest {
         verify(collection).updateOne(filter.capture(), update.capture());
         org.bson.Document condition = (org.bson.Document) filter.getValue();
         assertEquals(childId, condition.getString("_id"));
-        assertEquals(new org.bson.Document("$in", List.of("FAILED", "PENDING")), condition.get("status"));
+        assertEquals("FAILED", condition.get("status"));
         assertEquals("PENDING",
                 ((org.bson.Document) update.getValue()).get("$set", org.bson.Document.class).getString("status"));
     }

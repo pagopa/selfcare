@@ -90,10 +90,12 @@ public class OnboardingRepositoryServiceImpl implements OnboardingRepositoryServ
                 expectedStatus,
                 status,
                 updatedAt);
-        return updateDurable(
-                onboardingId,
-                new Document("$in", List.of(expectedStatus, status)),
-                new Document(STATUS, status).append(UPDATED_AT, updatedAt));
+        Document values = new Document(STATUS, status).append(UPDATED_AT, updatedAt);
+        // A replay finds its own result. Writing it again would notify the completion twice.
+        boolean applied =
+                updateDurable(onboardingId, expectedStatus, values) || existsDurable(onboardingId, status);
+        warnIfNotApplied(applied, onboardingId, status);
+        return applied;
     }
 
     @Override
@@ -108,27 +110,38 @@ public class OnboardingRepositoryServiceImpl implements OnboardingRepositoryServ
                 status,
                 instanceId,
                 updatedAt);
-        return updateDurable(
+        boolean applied = updateDurable(
                 onboardingId,
                 new Document("$nin", FINAL_STATUSES),
                 new Document(STATUS, status)
                         .append("workflowInstanceId", instanceId)
                         .append(UPDATED_AT, updatedAt));
+        warnIfNotApplied(applied, onboardingId, status);
+        return applied;
     }
 
-    private boolean updateDurable(String onboardingId, Document statusCondition, Document values) {
-        Document filter = ownedByTenant(onboardingId)
+    private boolean updateDurable(String onboardingId, Object statusCondition, Document values) {
+        return onboardingRepository.mongoCollection()
+                .updateOne(ownedByDurable(onboardingId, statusCondition), new Document("$set", values))
+                .getMatchedCount() > 0;
+    }
+
+    private boolean existsDurable(String onboardingId, String status) {
+        return onboardingRepository.mongoCollection().countDocuments(ownedByDurable(onboardingId, status)) > 0;
+    }
+
+    private static void warnIfNotApplied(boolean applied, String onboardingId, String status) {
+        if (!applied) {
+            log.warn("Onboarding status not updated, the onboarding changed in the meantime: onboardingId={}, status={}",
+                    onboardingId, status);
+        }
+    }
+
+    private Document ownedByDurable(String onboardingId, Object statusCondition) {
+        return ownedByTenant(onboardingId)
                 .append(STATUS, statusCondition)
                 .append(WorkflowFields.ENGINE,
                         new Document("$in", Arrays.asList(null, WorkflowEngine.DURABLE.name())));
-        boolean updated = onboardingRepository.mongoCollection()
-                .updateOne(filter, new Document("$set", values))
-                .getMatchedCount() > 0;
-        if (!updated) {
-            log.warn("Onboarding status not updated, the onboarding changed in the meantime: onboardingId={}, status={}",
-                    onboardingId, values.getString(STATUS));
-        }
-        return updated;
     }
 
     private Document ownedByTenant(String onboardingId) {

@@ -83,9 +83,12 @@ class OnboardingRepositoryServiceMongoTest {
     insert(onboarding("id", "REQUEST"));
 
     assertTrue(service.updateStatus("id", "REQUEST", "PENDING", NOW));
-    assertTrue(service.updateStatus("id", "REQUEST", "PENDING", NOW));
+    Document applied = find("id");
+    assertTrue(service.updateStatus("id", "REQUEST", "PENDING", NOW.plusMinutes(1)));
 
     assertEquals("PENDING", status("id"));
+    // Any other write on a completed onboarding would notify it again
+    assertEquals(applied, find("id"));
   }
 
   @ParameterizedTest
