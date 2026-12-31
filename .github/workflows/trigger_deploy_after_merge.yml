@@ -50,6 +50,7 @@ jobs:
               - 'apps/iam/**'
             product:
               - 'apps/product/**'
+              - 'libs/selfcare-workflow-sdk/**'
             product_cdc:
               - 'apps/product-cdc/**'
             webhook:

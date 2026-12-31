@@ -32,6 +32,7 @@ import it.pagopa.selfcare.product.model.dto.response.ProductOriginResponse;
 import it.pagopa.selfcare.product.model.dto.response.ProductResponse;
 import it.pagopa.selfcare.product.model.dto.response.ProductRoleResponse;
 import it.pagopa.selfcare.product.model.dto.response.RequiredDocumentResponse;
+import it.pagopa.selfcare.product.model.dto.response.WorkflowBindingResponse;
 import it.pagopa.selfcare.product.model.dto.response.WorkflowTypeResponse;
 import it.pagopa.selfcare.product.model.enums.InstitutionType;
 import it.pagopa.selfcare.product.model.enums.Origin;
@@ -41,6 +42,7 @@ import it.pagopa.selfcare.product.model.enums.WorkflowType;
 import it.pagopa.selfcare.product.repository.ProductRepository;
 import it.pagopa.selfcare.product.util.JsonUtils;
 import it.pagopa.selfcare.tenant.TenantContext;
+import it.pagopa.selfcare.workflow.definition.WorkflowFamily;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.NotFoundException;
@@ -59,6 +61,8 @@ class ProductServiceImplTest {
 
   @InjectMock ProductRepository productRepository;
 
+  @InjectMock WorkflowBindingService workflowBindingService;
+
   @InjectMock ProductMapperRequest productMapperRequest;
 
   @InjectMock ProductMapperResponse productMapperResponse;
@@ -70,6 +74,7 @@ class ProductServiceImplTest {
   @BeforeEach
   void setUpTenant() {
     tenantContext.setTenantId("AR");
+    when(workflowBindingService.findActive(any(), any())).thenReturn(Uni.createFrom().nullItem());
   }
 
   @Test
@@ -1986,6 +1991,33 @@ class ProductServiceImplTest {
     assertEquals(List.of(documentResponse), decision.getRequiredDocuments());
     assertEquals(60, decision.getExpirationDays());
     assertEquals("prod-pagopa", decision.getProduct().getProductId());
+    assertNull(decision.getWorkflowBinding());
+  }
+
+  @Test
+  void getOnboardingDecision_returnsWorkflowBindingOfResolvedWorkflow() {
+    WorkflowBindingResponse binding = new WorkflowBindingResponse("contract-registration", 2);
+    when(workflowBindingService.findActive("prod-pagopa", WorkflowFamily.CONTRACT_REGISTRATION))
+        .thenReturn(Uni.createFrom().item(binding));
+
+    OnboardingDecisionResponse decision =
+        decide(
+            pagopaProduct(),
+            decisionRequest(InstitutionType.PA, Origin.IPA, OnboardingChannel.SELF_SERVICE));
+
+    assertEquals(binding, decision.getWorkflowBinding());
+  }
+
+  @Test
+  void getOnboardingDecision_acceptsWorkflowTypeWithoutPlan() {
+    OnboardingDecisionRequest request =
+        decisionRequest(InstitutionType.PA, Origin.IPA, OnboardingChannel.MANAGED);
+    request.setWorkflowType(WorkflowType.USERS_IMPORT);
+
+    OnboardingDecisionResponse decision = decide(pagopaProduct(), request);
+
+    assertTrue(decision.isAllowed());
+    assertNull(decision.getWorkflowBinding());
   }
 
   @Test

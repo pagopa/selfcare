@@ -11,6 +11,7 @@ on:
       - releases/*
     paths:
       - "apps/product/**"
+      - "libs/selfcare-workflow-sdk/**"
       - ".github/workflows/integration_tests_product_ms.yml"
   workflow_dispatch:
 

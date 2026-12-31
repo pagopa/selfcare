@@ -20,6 +20,7 @@ on:
       - ready_for_review
     paths:
       - "apps/product/**"
+      - "libs/selfcare-workflow-sdk/**"
       - ".github/workflows/pr_products.yml"
       - ".github/workflows/call_code_review.yml"
 

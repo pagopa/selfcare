@@ -35,6 +35,7 @@
     <common-sdk-tenant.version>0.7.0</common-sdk-tenant.version>
     <common-sdk-tenant-mongodb.version>0.3.0</common-sdk-tenant-mongodb.version>
     <mapstruct.lombok.version>0.2.0</mapstruct.lombok.version>
+    <selfcare-workflow-sdk.version>0.1.0</selfcare-workflow-sdk.version>
   </properties>
   <dependencyManagement>
     <dependencies>
@@ -199,6 +200,11 @@
       <groupId>it.pagopa.selfcare</groupId>
       <artifactId>selfcare-sdk-tenant-mongodb</artifactId>
       <version>${common-sdk-tenant-mongodb.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>it.pagopa.selfcare</groupId>
+      <artifactId>selfcare-workflow-sdk</artifactId>
+      <version>${selfcare-workflow-sdk.version}</version>
     </dependency>
     <dependency>
       <groupId>com.azure</groupId>

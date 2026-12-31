@@ -31,6 +31,7 @@ import it.pagopa.selfcare.product.model.enums.WorkflowType;
 import it.pagopa.selfcare.product.repository.ProductRepository;
 import it.pagopa.selfcare.product.util.ProductUtils;
 import it.pagopa.selfcare.tenant.TenantContext;
+import it.pagopa.selfcare.workflow.definition.WorkflowFamily;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.BadRequestException;
@@ -77,6 +78,7 @@ public class ProductServiceImpl implements ProductService {
 
   // JPA
   private final ProductRepository productRepository;
+  private final WorkflowBindingService workflowBindingService;
   private final TenantContext tenantContext;
 
   // MAPPER
@@ -229,6 +231,7 @@ public class ProductServiceImpl implements ProductService {
         .onItem()
         .transformToUni(this::ensureProductAndParentAreValid)
         .map(product -> decide(product, request))
+        .chain(decision -> addWorkflowBinding(productId, decision))
         .invoke(
             decision ->
                 log.info(
@@ -299,6 +302,18 @@ public class ProductServiceImpl implements ProductService {
         .expirationDays(expirationDays(product))
         .product(productMapperResponse.toProductResponse(product))
         .build();
+  }
+
+  private Uni<OnboardingDecisionResponse> addWorkflowBinding(
+      String productId, OnboardingDecisionResponse decision) {
+    // USERS_IMPORT has no plan, so it has no binding either.
+    if (!decision.isAllowed() || decision.getWorkflowType() == WorkflowType.USERS_IMPORT) {
+      return Uni.createFrom().item(decision);
+    }
+    return workflowBindingService
+        .findActive(productId, WorkflowFamily.valueOf(decision.getWorkflowType().name()))
+        .invoke(decision::setWorkflowBinding)
+        .replaceWith(decision);
   }
 
   private static OnboardingDecisionResponse denied(
