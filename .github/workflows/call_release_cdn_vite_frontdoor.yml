@@ -82,8 +82,8 @@ jobs:
           FILE_ENVIRONMENT: "${{ inputs.file_environment }}"
         run: |
           : "${FILE_ENVIRONMENT:?FILE_ENVIRONMENT is empty or not set}"
-          ENV_ENDPOINT="https://raw.githubusercontent.com/pagopa/selfcare/refs/heads/main/.github/workflows/env/${FILE_ENVIRONMENT}"
-
+          ENV_ENDPOINT="https://raw.githubusercontent.com/pagopa/selfcare/refs/heads/feature/SELC-10060/.github/workflows/env/${FILE_ENVIRONMENT}"
+          
           echo "ENV_ENDPOINT = $ENV_ENDPOINT"
 
           set -a
