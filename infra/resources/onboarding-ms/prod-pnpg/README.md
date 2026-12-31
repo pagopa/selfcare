@@ -23,6 +23,7 @@
 | ---- | ------ | ------- |
 | <a name="module_collection_onboardings"></a> [collection\_onboardings](#module\_collection\_onboardings) | ../../_modules/cosmosdb_collection | n/a |
 | <a name="module_collection_tokens"></a> [collection\_tokens](#module\_collection\_tokens) | ../../_modules/cosmosdb_collection | n/a |
+| <a name="module_collection_workflow_executions"></a> [collection\_workflow\_executions](#module\_collection\_workflow\_executions) | ../../_modules/cosmosdb_collection | n/a |
 | <a name="module_container_app_onboarding_ms"></a> [container\_app\_onboarding\_ms](#module\_container\_app\_onboarding\_ms) | ../../_modules/container_app_microservice | n/a |
 | <a name="module_cosmosdb"></a> [cosmosdb](#module\_cosmosdb) | ../../_modules/cosmosdb_database | n/a |
 | <a name="module_local"></a> [local](#module\_local) | ../../_modules/local-env | n/a |

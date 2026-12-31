@@ -62,6 +62,38 @@ module "collection_contract_templates" {
   ]
 }
 
+# Published workflow definitions: a version never changes
+module "collection_workflow_definitions" {
+  source = "../../_modules/cosmosdb_collection"
+
+  name                        = "workflowDefinitions"
+  resource_group_name         = module.local.config.mongo_db.mongodb_rg_name
+  cosmosdb_mongo_account_name = module.local.config.mongo_db.cosmosdb_account_mongodb_name
+  database_name               = module.cosmosdb.database_name
+
+  lock_enable = true
+
+  indexes = [
+    { keys = ["_id"], unique = true }
+  ]
+}
+
+# Definition used by the new onboardings of each product and workflow type
+module "collection_workflow_bindings" {
+  source = "../../_modules/cosmosdb_collection"
+
+  name                        = "workflowBindings"
+  resource_group_name         = module.local.config.mongo_db.mongodb_rg_name
+  cosmosdb_mongo_account_name = module.local.config.mongo_db.cosmosdb_account_mongodb_name
+  database_name               = module.cosmosdb.database_name
+
+  lock_enable = true
+
+  indexes = [
+    { keys = ["_id"], unique = true }
+  ]
+}
+
 
 ###############################################################################
 # Container App

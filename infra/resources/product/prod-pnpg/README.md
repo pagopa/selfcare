@@ -18,6 +18,8 @@ No providers.
 | ---- | ------ | ------- |
 | <a name="module_collection_contract_templates"></a> [collection\_contract\_templates](#module\_collection\_contract\_templates) | ../../_modules/cosmosdb_collection | n/a |
 | <a name="module_collection_products"></a> [collection\_products](#module\_collection\_products) | ../../_modules/cosmosdb_collection | n/a |
+| <a name="module_collection_workflow_bindings"></a> [collection\_workflow\_bindings](#module\_collection\_workflow\_bindings) | ../../_modules/cosmosdb_collection | n/a |
+| <a name="module_collection_workflow_definitions"></a> [collection\_workflow\_definitions](#module\_collection\_workflow\_definitions) | ../../_modules/cosmosdb_collection | n/a |
 | <a name="module_container_app_product_ms"></a> [container\_app\_product\_ms](#module\_container\_app\_product\_ms) | ../../_modules/container_app_microservice | n/a |
 | <a name="module_cosmosdb"></a> [cosmosdb](#module\_cosmosdb) | ../../_modules/cosmosdb_database | n/a |
 | <a name="module_local"></a> [local](#module\_local) | ../../_modules/local-env | n/a |

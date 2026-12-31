@@ -47,7 +47,30 @@ module "collection_onboardings" {
     { keys = ["deletedAt"], unique = false },
     { keys = ["institution.taxCode"], unique = false },
     { keys = ["institution.originId"], unique = false },
-    { keys = ["institution.id"], unique = false }
+    { keys = ["institution.id"], unique = false },
+    { keys = ["pendingCommand.state"], unique = false },
+    { keys = ["pendingCommand.recordedAt"], unique = false }
+  ]
+}
+
+# Queue and history of the commands run by onboarding-worker
+module "collection_workflow_executions" {
+  source = "../../_modules/cosmosdb_collection"
+
+  name                        = "workflowExecutions"
+  resource_group_name         = module.local.config.mongo_db.mongodb_rg_name
+  cosmosdb_mongo_account_name = module.local.config.mongo_db.cosmosdb_account_mongodb_name
+  database_name               = module.cosmosdb.database_name
+
+  # The release identity cannot create locks on the PNPG account
+  lock_enable = false
+
+  indexes = [
+    { keys = ["_id"], unique = true },
+    { keys = ["status"], unique = false },
+    { keys = ["nextAttemptAt"], unique = false },
+    { keys = ["onboardingId"], unique = false },
+    { keys = ["createdAt"], unique = false }
   ]
 }
 

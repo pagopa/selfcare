@@ -45,7 +45,29 @@ module "collection_onboardings" {
     { keys = ["deletedAt"], unique = false },
     { keys = ["institution.taxCode"], unique = false },
     { keys = ["institution.originId"], unique = false },
-    { keys = ["institution.id"], unique = false }
+    { keys = ["institution.id"], unique = false },
+    { keys = ["pendingCommand.state"], unique = false },
+    { keys = ["pendingCommand.recordedAt"], unique = false }
+  ]
+}
+
+# Queue and history of the commands run by onboarding-worker
+module "collection_workflow_executions" {
+  source = "../../_modules/cosmosdb_collection"
+
+  name                        = "workflowExecutions"
+  resource_group_name         = module.local.config.mongo_db.mongodb_rg_name
+  cosmosdb_mongo_account_name = module.local.config.mongo_db.cosmosdb_account_mongodb_name
+  database_name               = module.cosmosdb.database_name
+
+  lock_enable = true
+
+  indexes = [
+    { keys = ["_id"], unique = true },
+    { keys = ["status"], unique = false },
+    { keys = ["nextAttemptAt"], unique = false },
+    { keys = ["onboardingId"], unique = false },
+    { keys = ["createdAt"], unique = false }
   ]
 }
 
@@ -237,6 +259,15 @@ locals {
     {
       name  = "TENANT_SUPPORTED_TENANTS"
       value = "AR,PNPG"
+    },
+    # New onboardings that match an assignment are run by onboarding-worker instead of the Function
+    {
+      name  = "ONBOARDING_WORKER_ENABLED"
+      value = "false"
+    },
+    {
+      name  = "ONBOARDING_WORKER_ASSIGNMENTS"
+      value = "PNPG:prod-pn-pg:USERS_PG"
     },
     {
       name  = "TENANT_REGISTRY_JSON"
