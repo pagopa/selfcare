@@ -2,6 +2,7 @@ package it.pagopa.selfcare.onboarding.service.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkus.mailer.Mail;
+import io.vertx.ext.mail.SMTPException;
 import it.pagopa.selfcare.onboarding.common.OnboardingStatus;
 import it.pagopa.selfcare.onboarding.config.MailTemplatePathConfig;
 import it.pagopa.selfcare.onboarding.config.MailTemplatePlaceholdersConfig;
@@ -15,12 +16,14 @@ import it.pagopa.selfcare.onboarding.entity.MailTemplate;
 import it.pagopa.selfcare.onboarding.entity.Onboarding;
 import it.pagopa.selfcare.onboarding.entity.OnboardingWorkflow;
 import it.pagopa.selfcare.onboarding.exception.GenericOnboardingException;
+import it.pagopa.selfcare.onboarding.exception.UncertainMailDeliveryException;
 import it.pagopa.selfcare.onboarding.service.ContractService;
 import it.pagopa.selfcare.onboarding.service.NotificationService;
 import it.pagopa.selfcare.onboarding.utils.ProductConfigUtils;
 import org.openapi.quarkus.product_json.model.EmailTemplateConfig;
 import org.openapi.quarkus.product_json.model.ProductResponse;
 import jakarta.enterprise.context.ApplicationScoped;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.commons.text.StringSubstitutor;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.slf4j.Logger;
@@ -28,8 +31,12 @@ import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.ConnectException;
+import java.net.UnknownHostException;
 import java.nio.file.Files;
 import java.util.*;
+
+import javax.net.ssl.SSLHandshakeException;
 
 import static it.pagopa.selfcare.onboarding.utils.GenericError.ERROR_DURING_SEND_MAIL;
 
@@ -138,7 +145,10 @@ public class NotificationServiceImpl implements NotificationService {
                     notificationMailRequest.getTemplatePath(),
                     e.getClass().getSimpleName(),
                     e.getMessage());
-            throw new GenericOnboardingException(ERROR_DURING_SEND_MAIL.getMessage());
+            if (e instanceof UncertainMailDeliveryException uncertain) {
+                throw uncertain;
+            }
+            throw new GenericOnboardingException(ERROR_DURING_SEND_MAIL.getMessage(), e);
         }
     }
 
@@ -389,8 +399,24 @@ public class NotificationServiceImpl implements NotificationService {
 
     private static void send(TenantMailSettings.MailSettings settings, Mail mail) {
         if (settings.emailServiceAvailable()) {
-            settings.mailer().send(mail);
+            try {
+                settings.mailer().send(mail);
+            } catch (RuntimeException e) {
+                if (isRefused(e)) {
+                    throw e;
+                }
+                throw new UncertainMailDeliveryException(ERROR_DURING_SEND_MAIL.getMessage(), e);
+            }
         }
+    }
+
+    /** True when the message certainly did not leave: no connection, or an SMTP error reply. */
+    private static boolean isRefused(Throwable failure) {
+        return ExceptionUtils.getThrowableList(failure).stream()
+                .anyMatch(cause -> cause instanceof SMTPException
+                        || cause instanceof ConnectException
+                        || cause instanceof UnknownHostException
+                        || cause instanceof SSLHandshakeException);
     }
 
 

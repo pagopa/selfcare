@@ -5,6 +5,7 @@ import io.quarkus.mailer.Mail;
 import io.quarkus.mailer.Mailer;
 import io.quarkus.test.InjectMock;
 import io.quarkus.test.junit.QuarkusTest;
+import io.vertx.ext.mail.SMTPException;
 import it.pagopa.selfcare.azurestorage.AzureBlobClient;
 import it.pagopa.selfcare.onboarding.common.InstitutionType;
 import it.pagopa.selfcare.onboarding.common.OnboardingStatus;
@@ -14,21 +15,30 @@ import it.pagopa.selfcare.onboarding.config.MailTemplatePlaceholdersConfig;
 import it.pagopa.selfcare.onboarding.config.TenantMailSettings;
 import it.pagopa.selfcare.onboarding.dto.SendMailInput;
 import it.pagopa.selfcare.onboarding.entity.*;
+import it.pagopa.selfcare.onboarding.exception.GenericOnboardingException;
+import it.pagopa.selfcare.onboarding.exception.UncertainMailDeliveryException;
 import it.pagopa.selfcare.onboarding.service.impl.NotificationServiceImpl;
 import it.pagopa.selfcare.onboarding.storage.ContractBlobClientProvider;
 
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.openapi.quarkus.product_json.model.EmailTemplateConfig;
 import org.openapi.quarkus.product_json.model.ProductResponse;
 
 import java.io.File;
+import java.net.ConnectException;
+import java.net.UnknownHostException;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeoutException;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -135,6 +145,33 @@ class NotificationServiceDefaultTest {
     void sendMailRegistrationWithContractAggregator_shouldThrowException() {
         final String onboardingId = "onboardingId";
         assertThrows(RuntimeException.class, () -> notificationService.sendMailRegistrationForContractAggregator(onboardingId,  "example@pagopa.it","mario","rossi","prod-example", "30"));
+    }
+
+    static Stream<Throwable> refusedMails() {
+        return Stream.of(
+                new SMTPException("refused", 550, List.of("550 refused"), true),
+                new ConnectException("refused"),
+                new UnknownHostException("smtp"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("refusedMails")
+    void sendMail_aRefusedMessageCanBeSentAgain(Throwable cause) {
+        assertEquals(GenericOnboardingException.class, failureOfTheMailServer(cause).getClass());
+    }
+
+    @Test
+    void sendMail_theOutcomeIsNotKnownWithoutTheReplyOfTheServer() {
+        assertEquals(UncertainMailDeliveryException.class,
+                failureOfTheMailServer(new TimeoutException()).getClass());
+    }
+
+    private GenericOnboardingException failureOfTheMailServer(Throwable cause) {
+        when(azureBlobClient.getFileAsText(any()))
+                .thenReturn("{\"subject\":\"example\",\"body\":\"example\"}");
+        Mockito.doThrow(new CompletionException(cause)).when(mailer).send(any());
+        return assertThrows(GenericOnboardingException.class,
+                () -> notificationService.sendMailRegistration("onboardingId", "test@test.it", "", "", "", "30"));
     }
 
     @Test
