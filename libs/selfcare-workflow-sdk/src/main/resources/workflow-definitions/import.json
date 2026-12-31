@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "definitionId": "import",
+  "definitionVersion": 1,
+  "workflowType": "IMPORT",
+  "entryStates": ["PENDING"],
+  "transitions": [
+    {
+      "from": "PENDING",
+      "on": "PROCESSING_REQUESTED",
+      "steps": [
+        { "step": "CREATE_INSTITUTION" },
+        { "step": "CREATE_ONBOARDING" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "CREATE_USERS" },
+        { "step": "SEND_COMPLETION_MAIL", "when": "IMPORT_MAIL_REQUESTED" }
+      ],
+      "to": "COMPLETED"
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "definitionId": "for-approve",
+  "definitionVersion": 1,
+  "workflowType": "FOR_APPROVE",
+  "entryStates": ["REQUEST"],
+  "transitions": [
+    {
+      "from": "REQUEST",
+      "on": "REQUEST_SUBMITTED",
+      "steps": [
+        { "step": "SEND_APPROVAL_REQUEST" }
+      ],
+      "to": "TOBEVALIDATED"
+    },
+    {
+      "from": "TOBEVALIDATED",
+      "on": "APPROVAL_RECORDED",
+      "steps": [
+        { "step": "BUILD_CONTRACT" },
+        { "step": "SAVE_TOKEN_WITH_CONTRACT" },
+        { "step": "SEND_APPROVED_REGISTRATION_MAIL" },
+        { "step": "UPDATE_EXPIRY" },
+        { "step": "NOTIFY_USERS" },
+        { "step": "NOTIFY_REQUESTER_IF_PRESENT" }
+      ],
+      "to": "PENDING"
+    },
+    {
+      "from": "PENDING",
+      "on": "SIGNATURE_RECORDED",
+      "steps": [
+        { "step": "CREATE_INSTITUTION" },
+        { "step": "CREATE_ONBOARDING" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "CREATE_USERS" },
+        { "step": "CREATE_TEST_PRODUCT_ONBOARDINGS" },
+        { "step": "SEND_COMPLETION_MAIL" },
+        { "step": "OVERRIDE_PENDING_ONBOARDINGS" }
+      ],
+      "to": "COMPLETED"
+    }
+  ]
+}

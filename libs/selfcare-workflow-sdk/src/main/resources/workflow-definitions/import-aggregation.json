@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "definitionId": "import-aggregation",
+  "definitionVersion": 1,
+  "workflowType": "IMPORT_AGGREGATION",
+  "entryStates": ["PENDING"],
+  "transitions": [
+    {
+      "from": "PENDING",
+      "on": "PROCESSING_REQUESTED",
+      "steps": [
+        { "step": "CREATE_INSTITUTION" },
+        { "step": "CREATE_ONBOARDING" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "PROCESS_AGGREGATES" },
+        { "step": "CREATE_USERS" },
+        { "step": "SEND_COMPLETION_MAIL" }
+      ],
+      "to": "COMPLETED"
+    }
+  ]
+}
