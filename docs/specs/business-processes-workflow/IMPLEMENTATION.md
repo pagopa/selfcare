@@ -66,6 +66,10 @@ with the plans in the code and with the definitions published on `product`. At t
 had the same onboardings, institutions, users, delegations and notifications as after a run of the
 Function: only the checksums of the PDFs changed, as they do between two runs of the same engine.
 
+The pilot was run in the same way with the real `onboarding-ms`: a request for a new manager, the end
+of the wait while the work goes on, an incident caused by a missing product, the access checks and the
+resume by an operator.
+
 ## Before the pilot
 
 - **Cosmos DB.** Everything was tested on MongoDB only. Check claims, conditional updates and
@@ -77,6 +81,8 @@ Function: only the checksums of the PDFs changed, as they do between two runs of
 - **Release of the fixes** to the Function, before any assignment.
 - **Access for the operators.** The APIs for definitions and incidents are not published in APIM,
   and by default need the role `SUPPORT`. Decide how operators reach them and which roles they use.
+  As in the other support operations, the token of an operator is not bound to a tenant: the
+  `X-Tenant-Id` header chooses it.
 - **Database access.** The worker uses the same connection string as the other onboarding services:
   whoever has it can change the executions. Evaluate a dedicated database role.
 - **Alerts.** They cover incidents, commands not applied, optional steps and aggregates that failed,
