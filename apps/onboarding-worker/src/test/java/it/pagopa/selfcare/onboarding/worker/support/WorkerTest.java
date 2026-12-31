@@ -137,8 +137,12 @@ public abstract class WorkerTest {
 
   /** Same documents that onboarding-ms writes when it accepts a command. */
   protected Command accept(Onboarding onboarding, CommandEvent event) {
+    return accept(onboarding, javaPlan(onboarding.getWorkflowType()), event);
+  }
+
+  protected Command accept(Onboarding onboarding, PinnedPlan plan, CommandEvent event) {
     Command command = command(onboarding, event);
-    onboardings.insertAssigned(onboarding, javaPlan(onboarding.getWorkflowType()), command);
+    onboardings.insertAssigned(onboarding, plan, command);
     executions.enqueue(onboarding.getId(), command, Instant.now());
     return command;
   }

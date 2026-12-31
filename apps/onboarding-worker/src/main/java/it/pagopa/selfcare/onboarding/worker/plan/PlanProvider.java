@@ -16,7 +16,6 @@ import it.pagopa.selfcare.workflow.plan.PlanSource;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
@@ -112,9 +111,7 @@ public class PlanProvider {
     if (!documentId.equals(definition.documentId())) {
       throw new PermanentFailureException("Not the definition that was requested");
     }
-    List<String> violations = WorkflowDefinitionValidator.validate(definition);
-    if (!violations.isEmpty()) {
-      throw new PermanentFailureException("The definition is not valid: " + violations.size());
-    }
+    // Throws on a violation. The returned warnings were for the reviewer of the publication.
+    WorkflowDefinitionValidator.validate(definition);
   }
 }

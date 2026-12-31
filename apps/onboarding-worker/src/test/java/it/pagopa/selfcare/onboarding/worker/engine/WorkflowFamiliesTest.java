@@ -16,11 +16,16 @@ import it.pagopa.selfcare.onboarding.dto.UserMail;
 import it.pagopa.selfcare.onboarding.entity.Onboarding;
 import it.pagopa.selfcare.onboarding.entity.UserRequester;
 import it.pagopa.selfcare.onboarding.service.ContractService;
+import it.pagopa.selfcare.onboarding.worker.execution.PinnedPlan;
 import it.pagopa.selfcare.onboarding.worker.support.WorkerTest;
 import it.pagopa.selfcare.workflow.definition.StepCode;
+import it.pagopa.selfcare.workflow.definition.WorkflowDefinitionJson;
 import it.pagopa.selfcare.workflow.definition.WorkflowFamily;
 import it.pagopa.selfcare.workflow.execution.CommandEvent;
 import it.pagopa.selfcare.workflow.execution.WorkflowIds;
+import it.pagopa.selfcare.workflow.plan.BundledDefinitions;
+import it.pagopa.selfcare.workflow.plan.JavaWorkflowPlans;
+import it.pagopa.selfcare.workflow.plan.PlanSource;
 import jakarta.ws.rs.core.Response;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -30,7 +35,8 @@ import java.util.stream.Stream;
 import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.invocation.Invocation;
 import org.openapi.quarkus.core_json.model.DelegationResponse;
 import org.openapi.quarkus.document_json.model.DocumentResponse;
@@ -70,11 +76,21 @@ class WorkflowFamiliesTest extends WorkerTest {
         .thenReturn(List.of(new DelegationResponse()));
   }
 
+  static Stream<Arguments> everyFamilyWithBothPlans() {
+    return Stream.of(WorkflowFamily.values())
+        .flatMap(
+            family -> Stream.of(PlanSource.values()).map(source -> Arguments.of(family, source)));
+  }
+
   @ParameterizedTest
-  @EnumSource(WorkflowFamily.class)
-  void everyStepCallsTheServicesOfTheFunctionActivity(WorkflowFamily family) {
+  @MethodSource("everyFamilyWithBothPlans")
+  void everyStepCallsTheServicesOfTheFunctionActivity(WorkflowFamily family, PlanSource source) {
+    String definitionId = JavaWorkflowPlans.definitionId(family);
+    when(definitionApi.getWorkflowDefinition(definitionId, JavaWorkflowPlans.VERSION))
+        .thenReturn(WorkflowDefinitionJson.write(BundledDefinitions.load(TENANT, family)));
     accept(
         onboarding(family),
+        new PinnedPlan(source.name(), definitionId, JavaWorkflowPlans.VERSION),
         family.requiresProcessingRequested()
             ? CommandEvent.PROCESSING_REQUESTED
             : CommandEvent.REQUEST_SUBMITTED);

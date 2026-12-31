@@ -579,12 +579,10 @@ class ExecutionRunnerTest extends WorkerTest {
   }
 
   private Command acceptDeclarative(String definitionId, int version) {
-    Onboarding onboarding = usersPg();
-    Command command = command(onboarding, CommandEvent.PROCESSING_REQUESTED);
-    onboardings.insertAssigned(
-        onboarding, new PinnedPlan("DECLARATIVE", definitionId, version), command);
-    executions.enqueue(ID, command, Instant.now());
-    return command;
+    return accept(
+        usersPg(),
+        new PinnedPlan("DECLARATIVE", definitionId, version),
+        CommandEvent.PROCESSING_REQUESTED);
   }
 
   /** Same changes that onboarding-ms makes for the decision of an operator. */
