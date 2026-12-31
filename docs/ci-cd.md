@@ -79,7 +79,7 @@ sequenceDiagram
 
 1. **DEV**: `trigger_deploy_after_merge.yml` runs on every push to `main`, detects changed `apps/<app>/**` with
    `dorny/paths-filter` and dispatches `trigger_release_<domain>.yml` with `env=dev`, `branch=main`
-   (`apps/onboarding-ms`, `onboarding-cdc`, `onboarding-functions` map to the `onboarding` domain). Note: `external_api` has a
+   (`apps/onboarding-ms`, `onboarding-cdc`, `onboarding-functions`, `onboarding-worker` map to the `onboarding` domain). Note: `external_api` has a
    filter but no job output in that workflow, so `external-api` is not auto-dispatched from it.
 2. **Release branch** (`create_release_branch.yml`, manual): input `domain` (auth, iam, onboarding, user-ms, ...), `version-bump`
    or `manual-version`. It finds the last `releases/<domain>_vX.Y.Z` branch, computes the next version with `semver`, pushes
@@ -88,7 +88,8 @@ sequenceDiagram
    e.g. `USER_MS_CURRENT_UAT_VERSION`) and dispatches `trigger_release_<domain>.yml` with `env=uat`.
 3. **UAT/PROD**: `trigger_release_<domain>.yml` (inputs `env`, `branch`) extracts the version from the branch name and calls
    `call_release_app.yml` (AR and, for domains with a PNPG stack, PNPG). With `env=prod` it also sets
-   `<DOMAIN>_CURRENT_PROD_VERSION`. `trigger_release_onboarding.yml` additionally dispatches `release_functions.yml` for AR and PNPG.
+   `<DOMAIN>_CURRENT_PROD_VERSION`. `trigger_release_onboarding.yml` additionally dispatches `release_functions.yml` for AR and PNPG, and releases
+   `onboarding-worker` after `onboarding-ms`.
 4. `release_app.yml` is the manual entry point for a single app/target; on `releases/*` branches it updates
    `<DOMAIN>_CURRENT_<ENV>_VERSION` for UAT/PROD.
 

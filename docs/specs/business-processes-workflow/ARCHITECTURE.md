@@ -1,10 +1,12 @@
 # BUSINESS_PROCESSES_WORKFLOW — Architecture
 
-**Proposed design.** The [requirements](REQUIREMENTS.md) define the target behavior.
-See [current workflows](CURRENT_WORKFLOWS.md) for the implementation being replaced,
+**Implemented and switched off:** see the [implementation status](IMPLEMENTATION.md). The
+[requirements](REQUIREMENTS.md) define the target behavior. See
+[current workflows](CURRENT_WORKFLOWS.md) for the implementation being replaced,
 [security](SECURITY.md) for trust boundaries, [workflow definitions](WORKFLOW_DEFINITIONS.md)
-for the declarative format and [adding a workflow](ADDING_A_WORKFLOW.md) for a complete example. The [design review](DESIGN_REVIEW.md) explains why this version
-starts without a message broker and which decisions are still open. The
+for the declarative format and [adding a workflow](ADDING_A_WORKFLOW.md) for a complete
+example. The [design review](DESIGN_REVIEW.md) explains why this version starts without a
+message broker and which decisions are still open. The
 [engine comparison](ENGINE_COMPARISON.md) explains what we take from Camunda and Temporal.
 
 ## Required Architecture Inputs
@@ -53,7 +55,7 @@ published definition through the `product` API. Both providers return the same p
 to the same runner, with the same events, conditions and optional steps. The definition collection and version lookup in the diagram are needed
 only in this phase.
 
-| Proposed component | Responsibility |
+| Component | Responsibility |
 |---|---|
 | `WorkflowPlanProvider` | Return a Java plan or a published definition for the pinned version. |
 | `TransitionResolver` | Validate status, event and prerequisites; evaluate the [decision](WORKFLOW_DEFINITIONS.md#conditions-on-a-transition) if there is one; select exactly one transition. |
@@ -78,7 +80,7 @@ nor a copy of the onboarding document.
 }
 ```
 
-| Store | Proposed fields and invariants |
+| Store | Fields and invariants |
 |---|---|
 | `selcOnboarding.onboardings` | Domain status, `engine`, `definitionId`, `definitionVersion`, `revision`, `pendingCommand`, `lastAppliedCommandId`. At most one unfinished command per onboarding. Change these fields with field-level updates only. |
 | `selcOnboarding.workflowExecutions` | `_id` built from tenant, onboarding and command, so a duplicate insert fails. Plan version, execution status, lease owner, expiry and generation, attempts, `nextAttemptAt`, step outcomes, output references, history of attempts and open [incident](#incidents). This collection is both queue and technical history. Index the fields used to find due work. |
@@ -104,7 +106,9 @@ nor a copy of the onboarding document.
    the generation. Then reload the onboarding. If `lastAppliedCommandId` is this command,
    the commit already happened: mark the execution `SUCCEEDED`. Otherwise match tenant,
    engine, command and revision; on a mismatch, close it as `SUPERSEDED` without effects.
-   Never reinterpret an old command against a newer domain status.
+   Never reinterpret an old command against a newer domain status. Cosmos DB is read with
+   session consistency, so a worker can see the onboarding as it was before the command:
+   believe a mismatch only if a second read, ten seconds later, confirms it.
 5. **Execute.** Before the first step, persist the selected transition, the decision inputs
    and the result of every step condition. Retries reuse them. Run the steps in order,
    recording outputs before advancing. Record a step whose condition is false as `SKIPPED`.
@@ -130,8 +134,9 @@ nor a copy of the onboarding document.
      execution prevents another run, and these statuses accept no further commands. Do not
      purge that execution while the recovery scan could still revisit the onboarding.
 
-For bounded HTTP waits, `onboarding-ms` tracks the command correlation. Return `202` when
-no wait is requested or the deadline expires; otherwise return the transition result.
+For bounded HTTP waits, `onboarding-ms` reads the status of the execution. When the deadline
+expires it answers as today, `200` or `204`, and the work continues. An incident during the wait
+is an error.
 Inventory fields used by clients of Durable status URLs and provide an authorized equivalent
 before removing those URLs. The polling interval adds to every bounded wait, so choose it
 from the agreed waiting times.
@@ -188,15 +193,19 @@ If the worker stops between the two writes, the recovery scan completes the seco
 rejection is still accepted: it closes the incident and replaces the pending command.
 
 After fixing the cause, an [authorized operator](SECURITY.md#4-data-protection-replay-and-audit)
-chooses one action:
+chooses one action, with `/v1/workflow-executions` of `onboarding-ms`:
 
 - **Resume.** If the onboarding is `FAILED`, first restore the status saved with the command,
-  in one conditional update. Then reset the attempts and mark the execution `READY`. Completed
-  steps do not run again.
+  in one conditional update that also renews the time of the command. Every write of the worker
+  checks that time, so a failure decided earlier cannot win. Then reset the attempts and mark the
+  execution `READY`. Completed steps do not run again. For an uncertain effect, it means that the
+  effect did not happen: it is repeated.
 - **Confirm the effect.** For an uncertain effect that did happen, record the step as completed
   with its output and continue.
 - **Close.** Apply `FAILED` unless the status is already final, clear the pending command and
   end the execution. If the status is final, do not write the onboarding.
+
+An import whose contract was never stored can only be closed, and sent again by the caller.
 
 Never purge an execution with an open incident.
 
@@ -239,10 +248,12 @@ that bypass admission today, including the `USERS_PG` pilot, need a separate bin
 for their existing product and type. A child must have its own pinned binding, not inherit
 its parent's activity list.
 
-The proposed `workflowDefinitions` collection belongs to `product`, which stores each JSON
+The `workflowDefinitions` collection belongs to `product`, which stores each JSON
 definition as a [native MongoDB document](WORKFLOW_DEFINITIONS.md#storage-in-mongodb). Publish immutable
 versions only after [validating them](WORKFLOW_DEFINITIONS.md#validation-before-publication) against a
 catalog supported by all active worker revisions. Cache by tenant, definition ID and version.
+`workflowBindings` holds the active version of each product and workflow type, with its history.
+Without a binding, new onboardings use the plan in the code.
 If a pinned version is unavailable, retry, then open an incident; never substitute the latest
 version. Retain old definitions and compatible handlers while any onboarding or permitted replay needs them.
 

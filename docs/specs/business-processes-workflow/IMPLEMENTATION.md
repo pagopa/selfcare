@@ -1,0 +1,79 @@
+# BUSINESS_PROCESSES_WORKFLOW — Implementation status
+
+**The code is in place and switched off.** `onboarding-functions` still runs every workflow:
+the worker is deployed paused and no onboarding is assigned to it. The next step is the
+[pilot](MIGRATION.md#3-move-the-runtime-in-waves), after the checks listed at the end.
+
+## Where to find it
+
+| Part of the design | Implementation |
+|---|---|
+| Definition format, validation, step catalogue, Java plans | [selfcare-workflow-sdk](../../libs/selfcare-workflow-sdk.md) |
+| Activities, shared by the two engines | [selfcare-onboarding-activities](../../libs/selfcare-onboarding-activities.md) |
+| Publication of the definitions, binding to products | [product](../../apps/product.md): `/workflow-definitions` and `/product/{productId}/workflow-bindings/{workflowType}` |
+| Assignment of new onboardings, commands, decisions on incidents | [onboarding-ms](../../apps/onboarding-ms.md) |
+| Claiming, steps, commit, recovery, aggregates | [onboarding-worker](../../apps/onboarding-worker.md) |
+| Collections, container app, alerts | `infra/resources/{onboarding-ms,product,onboarding-worker}`, `_modules/onboarding_worker` |
+
+Two switches control the rollout: `ONBOARDING_WORKER_ENABLED` with `ONBOARDING_WORKER_ASSIGNMENTS`
+in `onboarding-ms` decide which **new** onboardings go to the worker; `ONBOARDING_WORKER_PAUSED`
+stops the worker.
+
+## Findings of the design review
+
+| Finding | Status |
+|---|---|
+| R1, R3, R4, R5, R12 | Fixed in the code that runs today. Deletion stays on the Function for both engines. |
+| R2 | After a rejection the worker sends the email and does not write the onboarding again. |
+| R6, R10, R11 | Followed: no broker, no Terraform lock in PNPG, 16 definitions. |
+| R7 | The worker opens an incident for every failure that it cannot overcome. The Function is unchanged. |
+| R8 | The pilot assignment, `PNPG:prod-pn-pg:USERS_PG`, is configured and disabled. A caller waits for at most 50 seconds, below the timeout of the HTTP clients. |
+| R9 | The worker logs identifiers, codes and class names only. The Function still logs the payloads. |
+
+One more defect was found: `onboarding-functions` did not record `FAILED`. The status was written
+after the tenant context had been closed, so the write failed and hid the original error. It has
+been so since the Function serves more than one tenant, and is fixed.
+
+## Differences from the design
+
+| Topic | What was done | Why |
+|---|---|---|
+| Stale reads | A command that does not match the onboarding is checked again after ten seconds, and only then closed as `SUPERSEDED`. | Cosmos DB is read with session consistency: a worker can see the onboarding as it was before the command. |
+| Resume | It also renews `pendingCommand.recordedAt`, which the worker checks on every write. | A failure decided before the operator could be written after the resume. |
+| Incident API | It is in `onboarding-ms`, not in the worker. | The worker has no HTTP API. |
+| Closing an incident | The execution becomes `SUPERSEDED` with reason `CLOSED_BY_OPERATOR`; the revision increases. | It is the same end as a command replaced by another. |
+| HTTP statuses | `onboarding-ms` keeps `200` and `204`, also when the work continues after the wait. | `202` would be a change for the existing callers. |
+| Deployment | One worker for each environment, in the AR stacks, serves both tenants. | It follows the other services. Service tokens come from the internal listener of `auth`, so the access to the token proxies does not change. |
+| Pause | `ONBOARDING_WORKER_PAUSED` stops the whole worker, not a single cohort. | The pilot is the only cohort. Decide before adding others. |
+| Validation | Some [rules](WORKFLOW_DEFINITIONS.md#validation-before-publication) were added. | They stop definitions that would skip a decision. |
+
+## Evidence
+
+| Check | How |
+|---|---|
+| Same activities, order and next status as today | `WorkflowPlansEquivalenceTest`: the real orchestrator, for every workflow type, status and signing step |
+| Same service calls in each step | `WorkflowFamiliesTest`: the 16 types from the first command to `COMPLETED` |
+| Two workers, crashes, lost leases, uncertain emails, rejection during a step, other tenant | `ExecutionRunnerTest`, `WorkerLoopTest`, `AttemptExecutorTest` on MongoDB |
+| Aggregates: batches, restart, failed or skipped child | `AggregateActivitiesTest` |
+| Process stopped before the enqueue or during an upload | `RecoveryScanTest` |
+| Decisions of the operators | `WorkflowExecutionMongoTest` in `onboarding-ms` |
+
+## Before the pilot
+
+- **Cosmos DB.** Everything was tested on MongoDB only. Check claims, conditional updates and
+  indexes on a real account, and measure the cost of polling.
+- **Durable Task SDK.** The [test of the alternative](ENGINE_COMPARISON.md#test-before-building-the-worker)
+  was not done: the worker was built directly.
+- **Baseline and load test** of the [migration plan](MIGRATION.md#2-prepare-and-prove-compatibility).
+- **Release of the fixes** to the Function, before any assignment.
+- **Access for the operators.** The APIs for definitions and incidents are not published in APIM,
+  and by default need the role `SUPPORT`. Decide how operators reach them and which roles they use.
+- **Database access.** The worker uses the same connection string as the other onboarding services:
+  whoever has it can change the executions. Evaluate a dedicated database role.
+- **Alerts.** They cover incidents, commands not applied, optional steps and aggregates that failed,
+  age of the queue and a silent worker. Nothing warns when a binding changes: read its history.
+- **Retention.** Closed executions are never deleted. Decide how long to keep them, and never delete
+  one with an open incident.
+
+Notifications, deletion, contract update campaigns and support endpoints stay on the Function App:
+see [retirement](ARCHITECTURE.md#rollout-and-function-app-retirement).

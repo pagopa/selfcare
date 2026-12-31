@@ -1,10 +1,10 @@
 # BUSINESS_PROCESSES_WORKFLOW — Requirements
 
-**Status: proposed.** Azure Durable Functions still runs the [current workflows](CURRENT_WORKFLOWS.md).
-The [architecture](ARCHITECTURE.md), [security rules](SECURITY.md),
-[workflow definitions](WORKFLOW_DEFINITIONS.md) and [worked example](ADDING_A_WORKFLOW.md)
-describe the target, not available features.
-The [design review](DESIGN_REVIEW.md) records the findings behind the current version, and the
+**Status: [implemented and switched off](IMPLEMENTATION.md).** Azure Durable Functions still
+runs the [current workflows](CURRENT_WORKFLOWS.md). The [architecture](ARCHITECTURE.md),
+[security rules](SECURITY.md), [workflow definitions](WORKFLOW_DEFINITIONS.md) and
+[worked example](ADDING_A_WORKFLOW.md) describe the target. The
+[design review](DESIGN_REVIEW.md) records the findings behind the current version, and the
 [engine comparison](ENGINE_COMPARISON.md) relates it to Camunda, Temporal and Durable Task.
 `SELC-x.y` identifiers are local to this specification.
 
@@ -106,7 +106,7 @@ The [migration strategy](MIGRATION.md) defines rollout order, ownership and roll
 | Scenario | Observable result | Requirements |
 |---|---|---|
 | Compare all 16 workflows using simulated dependencies | Statuses, ordered activities, inputs and conditions match the catalog without duplicating real effects. | SELC-1.1–1.3, 2.4 |
-| Start with and without a timeout | Return `202` and a status reference when asynchronous or still running; otherwise return the outcome within the requested wait. | SELC-1.4 |
+| Start with and without a timeout | Every API answers as today: with the outcome within the requested wait, or before it while the work continues. | SELC-1.4 |
 | `onboarding-ms` stops after saving the command but before enqueueing it; two workers then compete for it | The command is recovered and its transition committed once. | SELC-2.1 |
 | Crash after creating an institution or sending email, before checkpointing | Reuse the institution ID. An unverified email opens an incident and is not resent automatically. | SELC-2.2–2.3 |
 | Two signatures in the same status, then a replay of the first | Process both valid steps in order. The replay does not notify the next signatory again. | SELC-1.2–1.3, 2.1 |

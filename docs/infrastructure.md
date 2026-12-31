@@ -38,7 +38,7 @@ Not every app has a `pnpg` stack:
 | Stacks | Apps |
 |--------|------|
 | `ar` + `pnpg` | `dashboard-bff`, `external-api`, `iam`, `institution-ms`, `onboarding-bff`, `onboarding-cdc`, `onboarding-functions`, `onboarding-ms`, `product`, `registry-proxy`, `user-cdc`, `user-group-ms`, `user-ms` |
-| `ar` only | `api`, `auth`, `delegation-cdc`, `document-ms`, `institution-cdc`, `institution-send-mail-scheduler`, `log-availability-runner`, `namirial-sign`, `product-cdc`, `registry-proxy-runner`, `user-group-cdc`, `webhook`, `webhook-consumer` |
+| `ar` only | `api`, `auth`, `delegation-cdc`, `document-ms`, `institution-cdc`, `institution-send-mail-scheduler`, `log-availability-runner`, `namirial-sign`, `onboarding-worker`, `product-cdc`, `registry-proxy-runner`, `user-group-cdc`, `webhook`, `webhook-consumer` |
 | `pnpg` only | `spid-login` |
 
 Naming: prefix `selc`, region `westeurope` (`weu`), project `selc-<e>` (e.g. `selc-d`). See `infra/core/dev-ar/locals.tf`

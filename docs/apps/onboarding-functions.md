@@ -12,7 +12,7 @@
 
 ## Responsibilities
 
-- Run the `Onboardings` orchestration for each onboarding state change requested by [onboarding-ms](onboarding-ms.md), choosing a workflow by `workflowType`.
+- Run the `Onboardings` orchestration for each onboarding state change requested by [onboarding-ms](onboarding-ms.md), choosing a workflow by `workflowType`. Onboardings assigned to [onboarding-worker](onboarding-worker.md) (`engine: WORKER`) are refused before any effect.
 - Build contracts and attachments, save tokens, apply the PagoPA signature, send registration/approval/completion/rejection e-mails.
 - Create institutions, onboardings, users and delegations on [institution-ms](institution-ms.md) and [user-ms](user-ms.md); handle aggregator onboardings in batches.
 - Publish onboarding notifications (called by [onboarding-cdc](onboarding-cdc.md)) to Event Hub topics and to the [webhook](webhook.md) service; resend and count notifications.
@@ -20,7 +20,7 @@
 
 ## Architecture
 
-Package `it.pagopa.selfcare.onboarding` (`apps/onboarding-functions/src/main/java`): `functions/` (function entry points), `workflow/` (one `WorkflowExecutor` per workflow type), `service/` (business logic, `HttpFunctionGuard`, `HttpJwtValidator`), `client/` (event hub, webhook, external REST clients), `config/`, `storage/` (`ContractBlobClientProvider`), `context/TenantContext`. Shared libraries: [selfcare-onboarding-sdk-common](../libs/selfcare-onboarding-sdk-common.md), [selfcare-onboarding-sdk-crypto](../libs/selfcare-onboarding-sdk-crypto.md), [selfcare-onboarding-sdk-azure-storage](../libs/selfcare-onboarding-sdk-azure-storage.md) (0.18.1). Host settings in `host.json` (`functionTimeout` 1 minute, Durable hub `JavaTestHub`, `maxConcurrentActivityFunctions` 10).
+Package `it.pagopa.selfcare.onboarding` (`apps/onboarding-functions/src/main/java`): `functions/` (function entry points), `workflow/` (one `WorkflowExecutor` per workflow type), `service/` (notifications, `HttpFunctionGuard`, `HttpJwtValidator`; the activities are in [selfcare-onboarding-activities](../libs/selfcare-onboarding-activities.md), shared with onboarding-worker), `client/` (event hub, webhook, external REST clients), `config/`, `storage/` (`ContractBlobClientProvider`), `context/TenantContext`. Shared libraries: [selfcare-onboarding-sdk-common](../libs/selfcare-onboarding-sdk-common.md), [selfcare-onboarding-sdk-crypto](../libs/selfcare-onboarding-sdk-crypto.md), [selfcare-onboarding-sdk-azure-storage](../libs/selfcare-onboarding-sdk-azure-storage.md) (0.18.1). Host settings in `host.json` (`functionTimeout` 1 minute, Durable hub `JavaTestHub`, `maxConcurrentActivityFunctions` 10).
 
 ### Triggers
 

@@ -1,8 +1,8 @@
 # BUSINESS_PROCESSES_WORKFLOW — Workflow definitions
 
-**Status: proposed format for phase 2 of the [architecture](ARCHITECTURE.md).** The current
-application does not load these documents. This page describes the JSON format and uses it
-to express all [16 current workflows](CURRENT_WORKFLOWS.md). To create a new one, follow
+**Status: [implemented](IMPLEMENTATION.md), no definition is published.** This page describes the
+JSON format of phase 2 of the [architecture](ARCHITECTURE.md) and uses it to express all
+[16 current workflows](CURRENT_WORKFLOWS.md). To create a new one, follow
 [adding a workflow](ADDING_A_WORKFLOW.md).
 
 The first version of the format had only statuses, three events and an ordered list of steps.
@@ -42,16 +42,16 @@ A step is always an object, even without options, so that it can be
 ## Storage in MongoDB
 
 JSON is the only source of a workflow. `product` stores each version as one document in the
-proposed `selcProduct.workflowDefinitions` collection:
+`selcProduct.workflowDefinitions` collection:
 
 | Aspect | Rule |
 |---|---|
 | Content | Store the JSON as a native document, not as a string, so that its fields can be queried. Diagrams are [generated from it](#diagram-for-reviewers) and never stored as a source. |
 | `_id` | `tenantId:definitionId:definitionVersion`, for example `AR:approval-with-receipt:1`. `product` builds it. A second insert of the same version fails. |
-| Publication | Insert the document once, after validation and approval. Never update or replace it: a correction is a new version. Drafts stay outside this collection. |
+| Publication | Insert the document once, after validation and approval. Never update or replace it: a correction is a new version. Drafts stay outside this collection. `publication` records who published it and when. |
 | Reads | The worker asks `product` for the exact pinned version, which is a lookup by `_id`. No other index is needed at first. |
 | Validation | `product` applies the [rules below](#validation-before-publication) before the insert. Cosmos DB for MongoDB [does not support `$jsonSchema`][cosmos-70], so the database cannot do it. |
-| PNPG | Creating the collection has the same [lock role problem](DESIGN_REVIEW.md) (R10) as `workflowExecutions`. |
+| PNPG | The collection has no Terraform lock, like `workflowExecutions`, because of [R10](DESIGN_REVIEW.md#should-change-before-rollout). |
 
 **Why every step is an object.** If an array mixes strings and objects, the MongoDB Java
 driver cannot map it to a typed list, and a query on `transitions.steps.step` misses the
@@ -212,7 +212,9 @@ also outside definitions.
 Reject a definition that breaks any of these rules:
 
 1. **Known names.** Every field, status, event, condition and step is registered and supported
-   by all running worker revisions.
+   by all running worker revisions. An event is accepted only in the statuses where it can
+   happen. The ID is made of lowercase words separated by hyphens. A definition has at most 20
+   transitions, 30 steps for each of them and 64 KB.
 2. **Entry.** Each entry status has a transition for its first event: `REQUEST_SUBMITTED` for
    `REQUEST`, `PROCESSING_REQUESTED` for `PENDING`.
 3. **One match.** At most one transition for each `from` and `on`, or several with different
@@ -224,7 +226,11 @@ Reject a definition that breaks any of these rules:
    same transition. The output of a conditional step is available only to steps with the same
    condition. The output of a step with `onFailure` is never available.
 7. **Allowed options.** `when` and `onFailure` appear only on steps that accept them.
-8. **Family rules.** The definition respects the table below.
+8. **Family rules.** The definition respects the table below. Steps that activate the onboarding
+   (institution, users, delegations, `STORE_ACTIVATED_AT`, completion email and similar) are
+   accepted only in a transition to `COMPLETED`. Where approval is required, no contract is built
+   or sent before it. A conditional transition to `COMPLETED` needs `ALL_SIGNATURES_COLLECTED`.
+9. **No repetition.** A step appears once in each transition.
 
 ### Diagram for reviewers
 

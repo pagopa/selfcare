@@ -24,7 +24,7 @@ Package root: `apps/product/src/main/java/it/pagopa/selfcare/product/`.
 
 | Package | Key classes |
 |---|---|
-| `controller` | `ProductController` (`/product`), `ContractTemplateController` (`/contract-template`), both `@Authenticated` |
+| `controller` | `ProductController` (`/product`), `ContractTemplateController` (`/contract-template`), `WorkflowDefinitionController`, `WorkflowBindingController`, all `@Authenticated` |
 | `service` | `ProductService`/`ProductServiceImpl`, `ContractTemplateService`/`ContractTemplateServiceImpl`, `OnboardingRules` |
 | `repository` | `ProductRepository`, `ContractTemplateRepository` (reactive Panache) |
 | `model` | `Product` (`products`), `ContractTemplate` (`contractTemplates`), workflow/signing/role-mapping models, enums |
@@ -55,6 +55,9 @@ All endpoints require a JWT. Spec: `apps/product/src/main/docs/openapi.json` / `
 | POST | `/contract-template` | Upload a contract template version | `external-v2` |
 | GET | `/contract-template/{contractTemplateId}` | Download a contract template version | `external-v2` |
 | GET | `/contract-template` | List contract templates | `external-v2` |
+| POST | `/workflow-definitions` | Validate and publish a version of a workflow definition (role `WORKFLOW_PUBLISHER_ROLE`) | |
+| GET | `/workflow-definitions/{definitionId}/versions/{definitionVersion}` | Published definition | |
+| GET / PUT / DELETE | `/product/{productId}/workflow-bindings/{workflowType}` | Definition used by the new onboardings of a product (changes need `WORKFLOW_ACTIVATOR_ROLE`) | |
 
 APIM exposure (external APIs, `infra/resources/_modules/apim_external_api/`):
 
@@ -63,7 +66,7 @@ APIM exposure (external APIs, `infra/resources/_modules/apim_external_api/`):
 
 ## Data and messaging
 
-- MongoDB (Cosmos DB) database `selcProduct`, collections `products` and `contractTemplates` (`infra/resources/product/*/product.tf`). The Mongo client is selected per tenant by `selfcare-sdk-tenant-mongodb` (`quarkus.mongodb.active=false`).
+- MongoDB (Cosmos DB) database `selcProduct`, collections `products`, `contractTemplates`, `workflowDefinitions` (published versions, never changed) and `workflowBindings` (active version for each product and workflow type, with its history) (`infra/resources/product/*/product.tf`). The Mongo client is selected per tenant by `selfcare-sdk-tenant-mongodb` (`quarkus.mongodb.active=false`).
 - Blob storage: contract templates go to the tenant storage binding `contracts` (AR: documents storage account, container `sc-<env>-documents-blob`). PNPG has no contract storage (`TENANT_STORAGE_MANDATORY_KEYS` empty), see [`apps/product/Readme.md`](../../apps/product/Readme.md).
 - Product changes are propagated by [product-cdc](product-cdc.md) from the `products` change stream.
 
