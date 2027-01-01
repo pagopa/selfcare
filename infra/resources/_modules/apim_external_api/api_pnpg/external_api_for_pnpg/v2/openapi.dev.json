@@ -1440,7 +1440,8 @@
               "PRV",
               "PRV_PF",
               "GPU",
-              "SCEC"
+              "SCEC",
+              "TSP"
             ]
           },
           "origin": {
@@ -1794,6 +1795,21 @@
               "type": "string"
             }
           },
+          "compatibleInstitutionTypes": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/InstitutionType1"
+              }
+            }
+          },
+          "delegationRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DelegationRule"
+            }
+          },
           "signingConfiguration": {
             "$ref": "#/components/schemas/SigningConfiguration"
           },
@@ -1918,6 +1934,7 @@
           "PRV_PF",
           "GPU",
           "SCEC",
+          "TSP",
           "DEFAULT"
         ],
         "type": "string"
@@ -2107,6 +2124,36 @@
             "type": "string"
           }
         }
+      },
+      "DelegationRule": {
+        "type": "object",
+        "properties": {
+          "delegationType": {
+            "$ref": "#/components/schemas/DelegationType"
+          },
+          "fromInstitutionTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstitutionType1"
+            }
+          },
+          "toInstitutionTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstitutionType1"
+            }
+          }
+        }
+      },
+      "DelegationType": {
+        "enum": [
+          "PT",
+          "AOO",
+          "EA",
+          "MEMBERSHIP",
+          "RECIPIENT"
+        ],
+        "type": "string"
       },
       "SigningConfiguration": {
         "type": "object",
@@ -2328,6 +2375,21 @@
               "type": "string"
             }
           },
+          "compatibleInstitutionTypes": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/InstitutionType1"
+              }
+            }
+          },
+          "delegationRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DelegationRule"
+            }
+          },
           "signingConfiguration": {
             "$ref": "#/components/schemas/SigningConfiguration"
           },
@@ -2439,6 +2501,21 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "compatibleInstitutionTypes": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/InstitutionType1"
+              }
+            }
+          },
+          "delegationRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DelegationRule"
             }
           },
           "signingConfiguration": {
