@@ -1138,9 +1138,6 @@
           },
           "legalForm": {
             "type": "string"
-          },
-          "idSeq": {
-            "type": "string"
           }
         }
       },
