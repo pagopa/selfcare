@@ -13,8 +13,8 @@ module "identity_ci" {
     subscription_roles = concat(var.environment_ci_roles.subscription, ["${var.app} ${var.env} ContainerApp Jobs Reader", "${var.app} ${var.env} APIM Integration Reader"])
     resource_groups = merge(var.environment_ci_roles.resource_groups,
       {
-        "selc-${var.env_short}-checkout-fe-rg"               = ["Storage Blob Data Contributor", "Storage Account Key Operator Service Role", "CDN Endpoint Contributor"],
-        "selc-${var.env_short}-weu-pnpg-checkout-fe-rg"      = ["Storage Blob Data Contributor", "Storage Account Key Operator Service Role", "CDN Endpoint Contributor"],
+        "selc-${var.env_short}-checkout-fe-rg"               = ["Storage Blob Data Contributor", "Storage Account Key Operator Service Role", "CDN Profile Contributor"],
+        "selc-${var.env_short}-weu-pnpg-checkout-fe-rg"      = ["Storage Blob Data Contributor", "Storage Account Key Operator Service Role", "CDN Profile Contributor"],
         "selc-${var.env_short}-weu-ar-srch-rg"               = ["Search Service Contributor"],
         "selc-${var.env_short}-cosmosdb-mongodb-rg"          = ["DocumentDB Account Contributor", "Cosmos DB Account Reader Role"],
         "selc-${var.env_short}-weu-pnpg-cosmosdb-mongodb-rg" = ["DocumentDB Account Contributor"],
@@ -77,7 +77,7 @@ module "identity_ci_fe" {
     subscription_roles = concat(var.environment_ci_roles_ms.subscription, ["${var.app} ${var.env} ContainerApp Jobs Reader", "${var.app} ${var.env} APIM Integration Reader"])
     resource_groups = merge(var.environment_ci_roles_ms.resource_groups,
       {
-        "selc-${var.env_short}-checkout-fe-rg"  = ["Storage Blob Data Contributor", "Storage Account Key Operator Service Role", "CDN Endpoint Contributor"]
+        "selc-${var.env_short}-checkout-fe-rg"  = ["Storage Blob Data Contributor", "Storage Account Key Operator Service Role", "CDN Profile Contributor"]
         "selc-${var.env_short}-logs-storage-rg" = ["Storage Blob Data Contributor", "Storage Account Key Operator Service Role"],
     })
   }
