@@ -192,14 +192,18 @@ If the worker stops between the two writes, the recovery scan completes the seco
 `FAILED` does not change `revision` or `pendingCommand`. A signature is refused, as today. A
 rejection is still accepted: it closes the incident and replaces the pending command.
 
+The incident also keeps the time of the command. Resuming renews the one on the onboarding, so the
+two differ from then on, and every write about the old incident is refused: a late `FAILED` of the
+worker, or the decision of a second operator.
+
 After fixing the cause, an [authorized operator](SECURITY.md#4-data-protection-replay-and-audit)
 chooses one action, with `/v1/workflow-executions` of `onboarding-ms`:
 
 - **Resume.** If the onboarding is `FAILED`, first restore the status saved with the command,
-  in one conditional update that also renews the time of the command. Every write of the worker
-  checks that time, so a failure decided earlier cannot win. Then reset the attempts and mark the
-  execution `READY`. Completed steps do not run again. For an uncertain effect, it means that the
-  effect did not happen: it is repeated.
+  in one conditional update that also renews the time of the command. Then reset the attempts and
+  mark the execution `READY`. Completed steps do not run again. For an uncertain effect, it means
+  that the effect did not happen: it is repeated. If `onboarding-ms` stops between the two writes,
+  only resuming again is accepted.
 - **Confirm the effect.** For an uncertain effect that did happen, record the step as completed
   with its output and continue.
 - **Close.** Apply `FAILED` unless the status is already final, clear the pending command and

@@ -31,6 +31,7 @@ import it.pagopa.selfcare.onboarding.exception.UncertainMailDeliveryException;
 import it.pagopa.selfcare.onboarding.worker.execution.Command;
 import it.pagopa.selfcare.onboarding.worker.execution.Execution;
 import it.pagopa.selfcare.onboarding.worker.execution.LeaseLostException;
+import it.pagopa.selfcare.onboarding.worker.execution.OnboardingRecord;
 import it.pagopa.selfcare.onboarding.worker.execution.PinnedPlan;
 import it.pagopa.selfcare.onboarding.worker.support.WorkerTest;
 import it.pagopa.selfcare.workflow.definition.StepCode;
@@ -40,6 +41,7 @@ import it.pagopa.selfcare.workflow.execution.CommandEvent;
 import it.pagopa.selfcare.workflow.execution.IncidentCause;
 import it.pagopa.selfcare.workflow.execution.WorkflowIds;
 import it.pagopa.selfcare.workflow.plan.BundledDefinitions;
+import jakarta.inject.Inject;
 import jakarta.ws.rs.core.Response;
 import java.time.Instant;
 import java.util.List;
@@ -57,6 +59,8 @@ import org.openapi.quarkus.product_json.model.SigningConfiguration;
 
 @QuarkusTest
 class ExecutionRunnerTest extends WorkerTest {
+
+  @Inject FailureReporter failureReporter;
 
   @Test
   void run_appliesTheCommandOnce() {
@@ -352,6 +356,50 @@ class ExecutionRunnerTest extends WorkerTest {
     verify(completionService, times(2)).persistActivatedAt(any());
     assertEquals("COMPLETED", storedOnboarding(ID).getString("status"));
     assertEquals("SUCCEEDED", storedExecution(command).getString("status"));
+  }
+
+  @Test
+  void report_ofAnIncidentResumedInTheMeantimeChangesNothing() {
+    Command command = accept(usersPg(), CommandEvent.PROCESSING_REQUESTED);
+    doThrow(new NonRetryableRestClientException("refused", Response.status(400).build()))
+        .doNothing()
+        .when(completionService)
+        .persistUsers(any());
+    runAll();
+    // Read by a recovery scan just before the decision of the operator
+    Execution stopped = new Execution(storedExecution(command));
+    resumeAsOperator(Updates.set("operatorActions", List.of(new Document("action", "RESUME"))));
+
+    failureReporter.report(stopped);
+
+    assertEquals("PENDING", storedOnboarding(ID).getString("status"));
+    runAll();
+    assertEquals("COMPLETED", storedOnboarding(ID).getString("status"));
+  }
+
+  @Test
+  void report_ofAnOldIncidentDoesNotHideANewOne() {
+    Command command = accept(usersPg(), CommandEvent.PROCESSING_REQUESTED);
+    doThrow(new NonRetryableRestClientException("refused", Response.status(400).build()))
+        .when(completionService)
+        .persistUsers(any());
+    runAll();
+    Execution old = new Execution(storedExecution(command));
+    resumeAsOperator(Updates.set("operatorActions", List.of(new Document("action", "RESUME"))));
+    executions.openIncident(
+        claim().orElseThrow(),
+        onboardings.find(ID).flatMap(OnboardingRecord::command).orElseThrow(),
+        IncidentCause.RETRIES_EXHAUSTED,
+        "CREATE_USERS",
+        5,
+        "error",
+        null,
+        Instant.now());
+
+    failureReporter.report(old);
+
+    assertEquals(
+        true, storedExecution(command).get("incident", Document.class).get("failurePending"));
   }
 
   @Test

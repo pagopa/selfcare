@@ -68,6 +68,23 @@ public record Execution(Document document) {
         .map(Date::toInstant);
   }
 
+  /** Time that identifies the open incident. */
+  public Instant incidentOpenedAt() {
+    return document.get(ExecutionFields.INCIDENT, Document.class)
+        .getDate(ExecutionFields.OPENED_AT)
+        .toInstant();
+  }
+
+  /** Whether the open incident is about this command, not resumed by an operator since then. */
+  public boolean isStoppedOn(Command command) {
+    Date recordedAt =
+        document.get(ExecutionFields.INCIDENT, Document.class)
+            .getDate(ExecutionFields.COMMAND_RECORDED_AT);
+    return commandId().equals(command.id())
+        && recordedAt != null
+        && recordedAt.toInstant().equals(command.recordedAt());
+  }
+
   /** Whether the onboarding was already activated when this execution started. */
   public boolean activatedAtPresent() {
     return document.getBoolean(ExecutionFields.ACTIVATED_AT_PRESENT, false);

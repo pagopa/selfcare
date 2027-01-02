@@ -73,7 +73,7 @@ public class ExecutionStore {
     return insert(
         newExecution(onboardingId, command, now)
             .append(WorkflowFields.STATUS, ExecutionStatus.NEEDS_REVIEW.name())
-            .append(ExecutionFields.INCIDENT, incident(cause, step, 0, error, now)));
+            .append(ExecutionFields.INCIDENT, incident(command, cause, step, 0, error, now)));
   }
 
   /**
@@ -240,10 +240,12 @@ public class ExecutionStore {
   }
 
   /**
+   * @param command null when the onboarding is not waiting for this execution
    * @param attempt null when the incident does not come from an attempt
    */
-  public void openIncident(
+  public Execution openIncident(
       Execution execution,
+      Command command,
       IncidentCause cause,
       String step,
       int attempts,
@@ -253,21 +255,26 @@ public class ExecutionStore {
     List<Bson> updates = new ArrayList<>();
     updates.add(Updates.set(WorkflowFields.STATUS, ExecutionStatus.NEEDS_REVIEW.name()));
     updates.add(
-        Updates.set(ExecutionFields.INCIDENT, incident(cause, step, attempts, error, now)));
+        Updates.set(
+            ExecutionFields.INCIDENT, incident(command, cause, step, attempts, error, now)));
     updates.add(Updates.unset(WorkflowFields.NEXT_ATTEMPT_AT));
     updates.add(Updates.unset(ExecutionFields.LEASE_OWNER));
     if (attempt != null) {
       updates.add(history(attempt));
     }
-    update(execution, now, updates.toArray(Bson[]::new));
+    return update(execution, now, updates.toArray(Bson[]::new));
   }
 
-  /** The incident is now visible on the onboarding, or it did not need to be. */
-  public void failureReported(String executionId, Instant now) {
+  /** This incident is now visible on the onboarding, or it did not need to be. */
+  public void failureReported(Execution stopped, Instant now) {
     collections
         .executions()
         .updateOne(
-            byId(executionId),
+            Filters.and(
+                byId(stopped.id()),
+                Filters.eq(
+                    ExecutionFields.incident(ExecutionFields.OPENED_AT),
+                    stopped.incidentOpenedAt())),
             Updates.combine(
                 Updates.unset(ExecutionFields.incident(ExecutionFields.FAILURE_PENDING)),
                 Updates.set(WorkflowFields.UPDATED_AT, now)));
@@ -434,15 +441,18 @@ public class ExecutionStore {
   }
 
   private static Document incident(
-      IncidentCause cause, String step, int attempts, String error, Instant now) {
+      Command command, IncidentCause cause, String step, int attempts, String error, Instant now) {
     Document incident =
         new Document(ExecutionFields.CAUSE, cause.name())
             .append(ExecutionFields.STEP, step)
             .append(ExecutionFields.ATTEMPTS, attempts)
             .append(ExecutionFields.OPENED_AT, now)
             .append(ExecutionFields.ERROR, error);
-    if (cause.failsOnboarding()) {
-      incident.append(ExecutionFields.FAILURE_PENDING, true);
+    if (command != null) {
+      incident.append(ExecutionFields.COMMAND_RECORDED_AT, command.recordedAt());
+      if (cause.failsOnboarding()) {
+        incident.append(ExecutionFields.FAILURE_PENDING, true);
+      }
     }
     return incident;
   }

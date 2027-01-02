@@ -116,12 +116,15 @@ class WorkflowExecutionMongoTest {
 
   @Test
   void resumeCompletesADecisionInterruptedHalfway() {
-    store(onboarding("PENDING", "PENDING"));
+    Document resumed = resumedHalfway();
+    store(resumed);
     storeExecution(failedOnUsers());
 
     resume();
 
     assertEquals("READY", execution().getString("status"));
+    // The worker may already be running the command: another write would refuse its result.
+    assertEquals(resumed, onboarding());
   }
 
   @ParameterizedTest
@@ -245,6 +248,18 @@ class WorkflowExecutionMongoTest {
   }
 
   @Test
+  void closeDoesNotUndoADecisionToResume() {
+    Document resumed = resumedHalfway();
+    store(resumed);
+    storeExecution(failedOnUsers());
+
+    assertThrows(ResourceConflictException.class, this::close);
+
+    assertEquals(resumed, onboarding());
+    assertEquals("NEEDS_REVIEW", execution().getString("status"));
+  }
+
+  @Test
   void closeDoesNotTouchAnOnboardingThatHasEnded() {
     store(onboarding("REJECTED", "REJECTED"));
     storeExecution(uncertainMail());
@@ -351,6 +366,15 @@ class WorkflowExecutionMongoTest {
                 .append("recordedAt", Date.from(RECORDED_AT)));
   }
 
+  /** The onboarding after the first of the two writes of a decision to resume. */
+  private static Document resumedHalfway() {
+    Document onboarding = onboarding("PENDING", "PENDING");
+    onboarding
+        .get("pendingCommand", Document.class)
+        .append("recordedAt", Date.from(RECORDED_AT.plusSeconds(300)));
+    return onboarding;
+  }
+
   private static Document failedOnUsers() {
     return stopped("RETRIES_EXHAUSTED", "CREATE_USERS")
         .append(
@@ -411,6 +435,7 @@ class WorkflowExecutionMongoTest {
                 .append("step", step)
                 .append("attempts", 5)
                 .append("openedAt", past)
+                .append("commandRecordedAt", past)
                 .append("error", "ProcessingException"));
   }
 

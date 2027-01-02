@@ -14,7 +14,6 @@ import it.pagopa.selfcare.onboarding.common.WorkflowType;
 import it.pagopa.selfcare.onboarding.entity.Onboarding;
 import it.pagopa.selfcare.onboarding.exception.GenericOnboardingException;
 import it.pagopa.selfcare.onboarding.worker.execution.Command;
-import it.pagopa.selfcare.onboarding.worker.execution.Execution;
 import it.pagopa.selfcare.onboarding.worker.support.WorkerTest;
 import it.pagopa.selfcare.workflow.execution.CommandEvent;
 import it.pagopa.selfcare.workflow.execution.CommandState;
@@ -187,9 +186,9 @@ class RecoveryScanTest extends WorkerTest {
   @Test
   void run_showsAnIncidentThatTheWorkerCouldNotReport() {
     Command command = accept(usersPg(ID), CommandEvent.PROCESSING_REQUESTED);
-    Execution execution = claim().orElseThrow();
     executions.openIncident(
-        execution,
+        claim().orElseThrow(),
+        command,
         IncidentCause.RETRIES_EXHAUSTED,
         "CREATE_USERS",
         5,
@@ -207,9 +206,10 @@ class RecoveryScanTest extends WorkerTest {
 
   @Test
   void run_anOldIncidentDoesNotFailANewCommand() {
-    accept(usersPg(ID), CommandEvent.PROCESSING_REQUESTED);
+    Command command = accept(usersPg(ID), CommandEvent.PROCESSING_REQUESTED);
     executions.openIncident(
         claim().orElseThrow(),
+        command,
         IncidentCause.RETRIES_EXHAUSTED,
         "CREATE_USERS",
         5,

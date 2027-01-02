@@ -40,8 +40,9 @@ import org.bson.conversions.Bson;
 import org.owasp.encoder.Encode;
 
 /**
- * The onboarding is always written before the execution. If the service stops in between the
- * incident is still open, and repeating the same decision completes it.
+ * The onboarding is always written before the execution, and only if its command was not resumed
+ * after the incident: the first of two decisions wins. If the service stops in between, the
+ * incident is still open and repeating the same decision completes it.
  */
 @Slf4j
 @ApplicationScoped
@@ -73,6 +74,10 @@ public class WorkflowExecutionServiceDefault implements WorkflowExecutionService
 
     Date openedAt() {
       return incident().getDate(ExecutionFields.OPENED_AT);
+    }
+
+    Date commandRecordedAt() {
+      return incident().getDate(ExecutionFields.COMMAND_RECORDED_AT);
     }
 
     /** Path of a field of the progress of the failed step. */
@@ -197,7 +202,7 @@ public class WorkflowExecutionServiceDefault implements WorkflowExecutionService
 
   /**
    * Gives the onboarding the status it had when the command was accepted. The new time on the
-   * command invalidates every write that the worker decided before the operator.
+   * command invalidates every write decided before: by the worker or by another operator.
    */
   private Uni<Void> restoreStatus(StoppedExecution execution) {
     return onboardingRepository
@@ -211,11 +216,12 @@ public class WorkflowExecutionServiceDefault implements WorkflowExecutionService
                 return conflict(WORKFLOW_INCIDENT_NOT_RESUMABLE, execution.onboardingId());
               }
               PendingCommand command = onboarding.getPendingCommand();
-              Document sameCommand =
-                  sameCommand(command)
-                      .append(
-                          WorkflowFields.STATUS,
-                          new Document("$in", List.of(command.getRecordedStatus(), FAILED)));
+              if (!Date.from(command.getRecordedAt()).equals(execution.commandRecordedAt())) {
+                // Already resumed by a decision that stopped before changing the execution.
+                return applied(
+                    command.getRecordedStatus().equals(onboarding.getStatus().name()),
+                    execution.onboardingId());
+              }
               Document restored =
                   new Document(WorkflowFields.STATUS, command.getRecordedStatus())
                       .append(UPDATED_AT, LocalDateTime.now())
@@ -223,7 +229,10 @@ public class WorkflowExecutionServiceDefault implements WorkflowExecutionService
                           WorkflowFields.pendingCommand(WorkflowFields.RECORDED_AT),
                           Instant.now().truncatedTo(ChronoUnit.MILLIS));
               return onboardingRepository
-                  .updateIf(onboarding.getId(), sameCommand, new Document("$set", restored))
+                  .updateIf(
+                      onboarding.getId(),
+                      stoppedOn(command, execution),
+                      new Document("$set", restored))
                   .chain(count -> applied(count > 0, execution.onboardingId()));
             });
   }
@@ -241,9 +250,6 @@ public class WorkflowExecutionServiceDefault implements WorkflowExecutionService
                   || ENDED.contains(onboarding.getStatus())) {
                 return Uni.createFrom().voidItem();
               }
-              Document sameState =
-                  sameCommand(onboarding.getPendingCommand())
-                      .append(WorkflowFields.STATUS, onboarding.getStatus().name());
               Document failure =
                   new Document(
                           "$set",
@@ -252,7 +258,10 @@ public class WorkflowExecutionServiceDefault implements WorkflowExecutionService
                       .append("$unset", new Document(WorkflowFields.PENDING_COMMAND, ""))
                       .append("$inc", new Document(WorkflowFields.REVISION, 1L));
               return onboardingRepository
-                  .updateIf(onboarding.getId(), sameState, failure)
+                  .updateIf(
+                      onboarding.getId(),
+                      stoppedOn(onboarding.getPendingCommand(), execution),
+                      failure)
                   .chain(count -> applied(count > 0, execution.onboardingId()));
             });
   }
@@ -289,13 +298,21 @@ public class WorkflowExecutionServiceDefault implements WorkflowExecutionService
         && execution.commandId().equals(onboarding.getPendingCommand().getCommandId());
   }
 
-  private static Document sameCommand(PendingCommand command) {
+  /**
+   * State left by the incident, before or after the worker writes {@code FAILED}. It does not match
+   * a command resumed since then.
+   */
+  private static Document stoppedOn(PendingCommand command, StoppedExecution execution) {
     return new Document(WorkflowFields.ENGINE, WorkflowEngine.WORKER.name())
+        .append(
+            WorkflowFields.STATUS,
+            new Document("$in", List.of(command.getRecordedStatus(), FAILED)))
         .append(WorkflowFields.REVISION, command.getExpectedRevision())
         .append(
             WorkflowFields.pendingCommand(WorkflowFields.COMMAND_ID), command.getCommandId())
         .append(
-            WorkflowFields.pendingCommand(WorkflowFields.RECORDED_AT), command.getRecordedAt());
+            WorkflowFields.pendingCommand(WorkflowFields.RECORDED_AT),
+            execution.commandRecordedAt());
   }
 
   private static <T> Uni<T> conflict(ErrorMessage error, String onboardingId) {

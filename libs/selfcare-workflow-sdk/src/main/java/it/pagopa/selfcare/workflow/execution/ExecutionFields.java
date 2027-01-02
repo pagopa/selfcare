@@ -52,6 +52,11 @@ public final class ExecutionFields {
 
   public static final String CAUSE = "cause";
   public static final String OPENED_AT = "openedAt";
+  /**
+   * {@code recordedAt} of the command when the incident was opened. Resuming changes the one on the
+   * onboarding: a failure or a decision that still refers to the old one comes too late.
+   */
+  public static final String COMMAND_RECORDED_AT = "commandRecordedAt";
 
   /** Present until the incident has been reported on the onboarding as {@code FAILED}. */
   public static final String FAILURE_PENDING = "failurePending";

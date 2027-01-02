@@ -351,22 +351,29 @@ public class ExecutionRunner {
 
     private void openIncident(
         IncidentCause cause, String step, int attemptCount, String error, Attempt attempt) {
-      executions.openIncident(
-          execution, cause, step, attemptCount, error, attempt, Instant.now());
+      Command failed = command == null ? readCommand() : command;
+      Execution stopped =
+          executions.openIncident(
+              execution, failed, cause, step, attemptCount, error, attempt, Instant.now());
       events.incidentOpened(execution, cause, step, error);
-      if (!cause.failsOnboarding()) {
+      if (failed == null || !cause.failsOnboarding()) {
         return;
       }
       try {
-        if (command == null) {
-          failureReporter.report(execution);
-        } else {
-          failureReporter.report(execution, command);
-        }
+        failureReporter.report(stopped, failed);
       } catch (RuntimeException exception) {
         // The incident is saved: the recovery scan completes the write.
         events.passFailed("failure_report", execution.tenantId(), exception);
       }
+    }
+
+    /** For an incident opened before the onboarding was checked. */
+    private Command readCommand() {
+      return onboardings
+          .find(execution.onboardingId())
+          .flatMap(OnboardingRecord::command)
+          .filter(pending -> execution.commandId().equals(pending.id()))
+          .orElse(null);
     }
 
     private void close(ExecutionStatus status, String reason) {
