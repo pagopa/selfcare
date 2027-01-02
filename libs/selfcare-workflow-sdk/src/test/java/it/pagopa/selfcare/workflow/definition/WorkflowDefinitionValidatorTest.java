@@ -191,6 +191,25 @@ class WorkflowDefinitionValidatorTest {
                     "PENDING_IN_REVIEW")
                 .replace("\"steps\"", "\"when\":\"MANAGING_INSTITUTION_NEXT\",\"steps\"")),
         invalid(
+            "second approval of the same onboarding",
+            4,
+            "CONTRACT_WITH_COUNTERSIGNATURE",
+            "REQUEST",
+            REQUEST,
+            transition("PENDING", "SIGNATURE_RECORDED", "\"NOTIFY_USERS\"", "TOBEVALIDATED")
+                .replace("\"steps\"", "\"when\":\"MORE_SIGNATURES_REQUIRED\",\"steps\""),
+            transition("TOBEVALIDATED", "APPROVAL_RECORDED", "\"NOTIFY_USERS\"", "PENDING"),
+            COMPLETE.replace("\"steps\"", "\"when\":\"ALL_SIGNATURES_COLLECTED\",\"steps\"")),
+        invalid(
+            "return to the request",
+            4,
+            "CONTRACT_WITH_COUNTERSIGNATURE",
+            "REQUEST",
+            REQUEST,
+            transition("PENDING", "SIGNATURE_RECORDED", "\"NOTIFY_USERS\"", "REQUEST")
+                .replace("\"steps\"", "\"when\":\"MORE_SIGNATURES_REQUIRED\",\"steps\""),
+            COMPLETE.replace("\"steps\"", "\"when\":\"ALL_SIGNATURES_COLLECTED\",\"steps\"")),
+        invalid(
             "aggregate users without their delegation",
             6,
             "CONFIRMATION_AGGREGATE",

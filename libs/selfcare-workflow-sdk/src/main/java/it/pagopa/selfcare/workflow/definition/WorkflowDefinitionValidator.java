@@ -249,10 +249,7 @@ public final class WorkflowDefinitionValidator {
     return needs;
   }
 
-  /**
-   * Follows every path from the entry statuses, remembering which decisions were recorded. {@code
-   * PROCESSING_REQUESTED} is followed only as the first event.
-   */
+  /** Follows every path from the entry statuses, remembering which decisions were recorded. */
   private static void checkPaths(WorkflowDefinition definition, List<Violation> violations) {
     WorkflowFamily family = definition.workflowType();
     Set<WorkflowStatus> reached = EnumSet.noneOf(WorkflowStatus.class);
@@ -273,7 +270,7 @@ public final class WorkflowDefinitionValidator {
       for (int i = 0; i < definition.transitions().size(); i++) {
         WorkflowTransition transition = definition.transitions().get(i);
         boolean processing = transition.on() == WorkflowEvent.PROCESSING_REQUESTED;
-        if (transition.from() != position.status() || (processing && !position.first())) {
+        if (transition.from() != position.status() || !position.accepts(transition.on())) {
           continue;
         }
         Position next = position.after(transition, family);
@@ -378,6 +375,15 @@ public final class WorkflowDefinitionValidator {
   }
 
   private record Position(WorkflowStatus status, boolean first, boolean approved, boolean signed) {
+
+    /** Every event but the signature has a single command for each onboarding. */
+    private boolean accepts(WorkflowEvent event) {
+      return switch (event) {
+        case REQUEST_SUBMITTED, PROCESSING_REQUESTED -> first;
+        case APPROVAL_RECORDED -> !approved;
+        case SIGNATURE_RECORDED -> true;
+      };
+    }
 
     /**
      * A signature counts only when no other one is missing and, where approval is required, only if

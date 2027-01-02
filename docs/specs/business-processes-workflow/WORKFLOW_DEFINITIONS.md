@@ -220,7 +220,8 @@ Reject a definition that breaks any of these rules:
 3. **One match.** At most one transition for each `from` and `on`, or several with different
    outcomes of the same decision.
 4. **Reachable.** Every `from` can be reached from an entry status. `COMPLETED` can be reached from
-   every point where an onboarding can be, and has no outgoing transitions.
+   every point where an onboarding can be, and has no outgoing transitions. Only a signature can be
+   recorded more than once: a path cannot go back to the request or to a second approval.
 5. **No empty shortcuts.** `steps` can be empty only if `to` equals `from`.
 6. **Inputs available.** Each value a step needs is already stored or is produced earlier in the
    same transition. The output of a conditional step is available only to steps with the same
