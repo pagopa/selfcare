@@ -163,7 +163,7 @@ public class OnboardingServiceImpl implements OnboardingService {
                 expirationDate);
     }
 
-    public void sendMailRegistrationForUser(Onboarding onboarding) {
+    public boolean sendMailRegistrationForUser(Onboarding onboarding) {
 
         log.info("Sending mail to user");
         User user = onboarding.getUsers().get(0);
@@ -172,10 +172,10 @@ public class OnboardingServiceImpl implements OnboardingService {
         sendMailDto.setProductId(onboarding.getProductId());
         sendMailDto.setUserMailUuid(user.getUserMailUuid());
 
-        userService.sendMailRequest(user.getId(), sendMailDto);
+        return userService.sendMailRequest(user.getId(), sendMailDto);
     }
 
-    public void sendMailRegistrationForUserRequester(Onboarding onboarding) {
+    public boolean sendMailRegistrationForUserRequester(Onboarding onboarding) {
 
         log.info("Sending mail to user requester");
         UserRequester userRequester = onboarding.getUserRequester();
@@ -184,10 +184,10 @@ public class OnboardingServiceImpl implements OnboardingService {
         sendMailDto.setProductId(onboarding.getProductId());
         sendMailDto.setUserMailUuid(userRequester.getUserMailUuid());
 
-        userService.sendMailRequest(userRequester.getUserRequestUid(), sendMailDto);
+        return userService.sendMailRequest(userRequester.getUserRequestUid(), sendMailDto);
     }
 
-    public void sendMailManagingInstitution(ManagingInstitutionSendEmail request) {
+    public boolean sendMailManagingInstitution(ManagingInstitutionSendEmail request) {
         log.info("Sending mail to managing institution");
         SendMailDto sendMailDto = new SendMailDto();
         sendMailDto.setInstitutionName(request.getOnboardingInstitutionDescription());
@@ -195,7 +195,7 @@ public class OnboardingServiceImpl implements OnboardingService {
         sendMailDto.setUserMailUuid(request.getUserMailUuid());
         sendMailDto.setType(EmailType.CONVENTION_REQUEST);
         sendMailDto.institutionId(request.getManagingInstitutionId());
-        userService.sendMailRequest(request.getUserId(), sendMailDto);
+        return userService.sendMailRequest(request.getUserId(), sendMailDto);
     }
 
 

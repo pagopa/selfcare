@@ -13,10 +13,10 @@ locals {
 
   alerts = {
     incidents = {
-      description = "An onboarding, one of its steps or one of its aggregates was not completed. Read the open incidents with GET /v1/workflow-executions of onboarding-ms."
+      description = "An onboarding, one of its steps, aggregates or notifications was not completed. Read the open incidents with GET /v1/workflow-executions of onboarding-ms, and the other events in the logs of the worker."
       query       = <<-KQL
         ${local.worker_events}
-        | where Event in ("incident_opened", "command_not_applied", "optional_step_failed", "child_failed")
+        | where Event in ("incident_opened", "command_not_applied", "optional_step_failed", "child_failed", "notification_failed")
       KQL
       window      = "PT5M"
       measure     = null

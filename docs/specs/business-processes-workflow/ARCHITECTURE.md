@@ -227,6 +227,7 @@ how it behaves when repeated.
 | Create delegation | Conflict if an active delegation exists. | On conflict, look it up, check that it matches and reuse its ID. |
 | Update expiry | Rewrites the whole document from an earlier copy. | Update only the expiry fields. |
 | Send email | No delivery key. | Checkpoint each recipient. If delivery is uncertain, open an incident. |
+| Ask `user-ms` to send an email | A failure is only logged. | Checkpoint each recipient. If it is refused, raise an alert and continue without repeating it. |
 
 The catalog also declares a timeout and a retry policy for each activity:
 

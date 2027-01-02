@@ -13,6 +13,7 @@ import it.pagopa.selfcare.workflow.execution.ExecutionFields;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.UnaryOperator;
 import org.apache.commons.lang3.StringUtils;
 import org.bson.Document;
@@ -42,6 +43,10 @@ public class StepContext {
 
   public Execution execution() {
     return execution;
+  }
+
+  public StepCode code() {
+    return code;
   }
 
   public String onboardingId() {
@@ -89,24 +94,44 @@ public class StepContext {
    * @param recipient stable key without personal data
    */
   public void deliverOnce(String recipient, Runnable delivery) {
-    if (sent(progress()).contains(recipient)) {
-      return;
+    requestOnce(
+        recipient,
+        () -> {
+          delivery.run();
+          return true;
+        });
+  }
+
+  /**
+   * Same as {@link #deliverOnce} for a message that can be refused without stopping the step.
+   *
+   * @param request returns false when the message is refused: this is saved and it is not sent again
+   * @return false when the message has just been refused
+   */
+  public boolean requestOnce(String recipient, BooleanSupplier request) {
+    Document current = progress();
+    if (recipients(current, ExecutionFields.SENT).contains(recipient)
+        || recipients(current, ExecutionFields.NOT_SENT).contains(recipient)) {
+      return true;
     }
     updateProgress(saved -> saved.append(ExecutionFields.SENDING, recipient));
+    boolean accepted;
     try {
-      delivery.run();
+      accepted = request.getAsBoolean();
     } catch (UncertainMailDeliveryException exception) {
       throw exception;
     } catch (RuntimeException exception) {
       updateProgress(StepContext::withoutSending);
       throw exception;
     }
+    String outcome = accepted ? ExecutionFields.SENT : ExecutionFields.NOT_SENT;
     updateProgress(
         saved -> {
-          List<String> sent = new ArrayList<>(sent(saved));
-          sent.add(recipient);
-          return withoutSending(saved).append(ExecutionFields.SENT, sent);
+          List<String> recipients = new ArrayList<>(recipients(saved, outcome));
+          recipients.add(recipient);
+          return withoutSending(saved).append(outcome, recipients);
         });
+    return accepted;
   }
 
   /**
@@ -124,7 +149,7 @@ public class StepContext {
     return progress;
   }
 
-  private static List<String> sent(Document progress) {
-    return progress.getList(ExecutionFields.SENT, String.class, List.of());
+  private static List<String> recipients(Document progress, String outcome) {
+    return progress.getList(outcome, String.class, List.of());
   }
 }

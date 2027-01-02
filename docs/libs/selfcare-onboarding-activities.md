@@ -32,6 +32,7 @@ REST clients are generated from the specs in `src/main/openapi/`. Defaults and v
 - Update the onboarding with conditional, field-level writes. The entity does not map every field written by the other services.
 - The status updates only match onboardings run by Durable Functions: the worker writes the status by itself.
 - `UncertainMailDeliveryException` means that an email may have been delivered: do not send it again.
+- The emails sent by `user-ms` return `false` when they are refused. The Function ignores it, the worker raises an alert: neither stops the workflow.
 - Do not log the message of a failed call: it contains the response body.
 
 ## Build and release

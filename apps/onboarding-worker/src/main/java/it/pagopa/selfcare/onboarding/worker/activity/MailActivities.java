@@ -23,11 +23,13 @@ import it.pagopa.selfcare.onboarding.service.DocumentService;
 import it.pagopa.selfcare.onboarding.service.OnboardingService;
 import it.pagopa.selfcare.onboarding.service.ProductService;
 import it.pagopa.selfcare.onboarding.service.UserService;
+import it.pagopa.selfcare.onboarding.worker.engine.WorkflowEvents;
 import it.pagopa.selfcare.workflow.definition.StepCode;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import org.openapi.quarkus.document_json.model.DocumentResponse;
@@ -49,6 +51,7 @@ public class MailActivities implements ActivityGroup {
   private final ProductService productService;
   private final UserService userService;
   private final OnboardingMapper onboardingMapper;
+  private final WorkflowEvents events;
 
   @Override
   public Map<StepCode, StepHandler> handlers() {
@@ -92,10 +95,18 @@ public class MailActivities implements ActivityGroup {
     return StepOutcome.completed();
   }
 
+  /** Email sent by user-ms. If it is refused the workflow goes on, with an alert. */
+  private void request(StepContext context, String recipient, BooleanSupplier email) {
+    if (!context.requestOnce(recipient, email)) {
+      events.notificationFailed(context.execution(), context.code().name(), recipient);
+    }
+  }
+
   private StepOutcome notifyUsers(StepContext context) {
     Onboarding onboarding = context.loadOnboarding();
     for (User user : onboarding.getUsers()) {
-      context.deliverOnce(
+      request(
+          context,
           user.getId() + ":" + user.getRole(),
           () ->
               onboardingService.sendMailRegistrationForUser(
@@ -108,8 +119,10 @@ public class MailActivities implements ActivityGroup {
     Onboarding onboarding = context.loadOnboarding();
     if (onboarding.getUserRequester() != null
         && onboarding.getUserRequester().getUserMailUuid() != null) {
-      context.deliverOnce(
-          ONBOARDING, () -> onboardingService.sendMailRegistrationForUserRequester(onboarding));
+      request(
+          context,
+          ONBOARDING,
+          () -> onboardingService.sendMailRegistrationForUserRequester(onboarding));
     }
     return StepOutcome.completed();
   }
@@ -139,7 +152,8 @@ public class MailActivities implements ActivityGroup {
         userService.findEmailByInstitutionAndProducts(
             next.getInstitutionId(), List.of(document.getProductId()));
     for (UserMail user : users) {
-      context.deliverOnce(
+      request(
+          context,
           user.getUserId(),
           () ->
               onboardingService.sendMailManagingInstitution(

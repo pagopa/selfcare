@@ -91,6 +91,17 @@ public class WorkflowEvents {
   }
 
   /** One aggregate that ends without its onboarding. The parent goes on. */
+  public void notificationFailed(Execution execution, String step, String recipient) {
+    log.error(
+        "event=notification_failed " + EXECUTION + "step={} recipient={}",
+        execution.tenantId(),
+        execution.onboardingId(),
+        execution.commandId(),
+        execution.correlationId(),
+        step,
+        recipient);
+  }
+
   public void childFailed(Execution execution, int index, String childId, String reason) {
     log.error(
         "event=child_failed " + EXECUTION + "index={} childId={} reason={}",

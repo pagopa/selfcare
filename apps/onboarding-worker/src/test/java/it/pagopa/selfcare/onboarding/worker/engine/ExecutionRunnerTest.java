@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
@@ -20,6 +21,7 @@ import static org.mockito.Mockito.when;
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Updates;
 import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.mockito.InjectSpy;
 import it.pagopa.selfcare.onboarding.common.InstitutionType;
 import it.pagopa.selfcare.onboarding.common.OnboardingStatus;
 import it.pagopa.selfcare.onboarding.common.WorkflowType;
@@ -61,6 +63,7 @@ import org.openapi.quarkus.product_json.model.SigningConfiguration;
 class ExecutionRunnerTest extends WorkerTest {
 
   @Inject FailureReporter failureReporter;
+  @InjectSpy WorkflowEvents events;
 
   @Test
   void run_appliesTheCommandOnce() {
@@ -403,16 +406,37 @@ class ExecutionRunnerTest extends WorkerTest {
   }
 
   @Test
+  void run_withoutANotificationOfUserMsContinuesAndRaisesAnAlert() {
+    Command command =
+        accept(
+            onboarding(ID, WorkflowType.CONTRACT_REGISTRATION, OnboardingStatus.REQUEST),
+            CommandEvent.REQUEST_SUBMITTED);
+    when(onboardingService.sendMailRegistrationForUser(any()))
+        .thenReturn(false)
+        .thenThrow(new GenericOnboardingException("step interrupted"))
+        .thenReturn(true);
+
+    runAll();
+
+    assertEquals("PENDING", storedOnboarding(ID).getString("status"));
+    // The refused email is not sent again, not even when the step is repeated.
+    verify(onboardingService, times(3)).sendMailRegistrationForUser(any());
+    Document progress = step(command, StepCode.NOTIFY_USERS).get("progress", Document.class);
+    assertEquals(List.of("user-1:MANAGER"), progress.getList("notSent", String.class));
+    assertEquals(List.of("user-2:MANAGER"), progress.getList("sent", String.class));
+    verify(events, times(1)).notificationFailed(any(), eq("NOTIFY_USERS"), eq("user-1:MANAGER"));
+  }
+
+  @Test
   void run_afterARefusedMailContinuesFromTheSameRecipient() {
     Command command =
         accept(
             onboarding(ID, WorkflowType.CONTRACT_REGISTRATION, OnboardingStatus.REQUEST),
             CommandEvent.REQUEST_SUBMITTED);
-    doNothing()
-        .doThrow(new GenericOnboardingException("refused"))
-        .doNothing()
-        .when(onboardingService)
-        .sendMailRegistrationForUser(any());
+    when(onboardingService.sendMailRegistrationForUser(any()))
+        .thenReturn(true)
+        .thenThrow(new GenericOnboardingException("refused"))
+        .thenReturn(true);
 
     runAll();
 

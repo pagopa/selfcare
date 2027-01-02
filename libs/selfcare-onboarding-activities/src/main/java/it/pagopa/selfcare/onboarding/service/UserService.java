@@ -18,5 +18,8 @@ public interface UserService {
             String productId,
             OnboardedProductResponse.StatusEnum status);
 
-    void sendMailRequest(String userId, SendMailDto sendMailDto);
+    /**
+     * @return false when user-ms did not accept the email. The failure is only logged.
+     */
+    boolean sendMailRequest(String userId, SendMailDto sendMailDto);
 }

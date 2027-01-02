@@ -63,6 +63,7 @@ messages of other services or personal data.
 | `incident_opened` | `ERROR` | An execution needs an operator. |
 | `command_not_applied` | `ERROR` | A command is still pending but its execution has ended. |
 | `optional_step_failed`, `child_failed` | `ERROR` | The workflow went on without a step or an aggregate. |
+| `notification_failed` | `ERROR` | `user-ms` did not accept an email: the workflow went on and the recipient was not notified. |
 | `worker_pass_failed` | `ERROR` | The worker could not work for a tenant and tries again. |
 | `backlog` | `INFO` | Open executions by status and age of the oldest due one, every minute. |
 | `recovered` | `WARN` | Something left halfway by a stopped process was completed. |

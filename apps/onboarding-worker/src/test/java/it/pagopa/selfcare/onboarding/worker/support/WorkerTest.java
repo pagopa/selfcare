@@ -1,5 +1,8 @@
 package it.pagopa.selfcare.onboarding.worker.support;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Updates;
 import io.quarkus.test.InjectMock;
@@ -78,6 +81,9 @@ public abstract class WorkerTest {
       }
     }
     tenant = TenantContext.open(TENANT);
+    when(onboardingService.sendMailRegistrationForUser(any())).thenReturn(true);
+    when(onboardingService.sendMailRegistrationForUserRequester(any())).thenReturn(true);
+    when(onboardingService.sendMailManagingInstitution(any())).thenReturn(true);
   }
 
   @AfterEach

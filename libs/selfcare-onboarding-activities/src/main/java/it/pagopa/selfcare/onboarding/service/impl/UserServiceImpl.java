@@ -86,12 +86,14 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public void sendMailRequest(String userId, SendMailDto sendMailDto) {
+    public boolean sendMailRequest(String userId, SendMailDto sendMailDto) {
         log.debug("Sending mail request to user service: userId={}", userId);
         try {
             userApi.sendMailRequest(userId, sendMailDto);
+            return true;
         } catch (Exception e) {
             log.error("Impossible to send mail to user {}", userId, e);
+            return false;
         }
     }
 }

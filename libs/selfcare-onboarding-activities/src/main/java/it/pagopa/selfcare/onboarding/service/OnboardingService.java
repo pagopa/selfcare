@@ -28,11 +28,20 @@ public interface OnboardingService {
 
   void sendMailRegistration(Onboarding onboarding);
 
-  void sendMailRegistrationForUser(Onboarding onboarding);
+  /**
+   * @return false when user-ms did not accept the email
+   */
+  boolean sendMailRegistrationForUser(Onboarding onboarding);
 
-  void sendMailRegistrationForUserRequester(Onboarding onboarding);
+  /**
+   * @return false when user-ms did not accept the email
+   */
+  boolean sendMailRegistrationForUserRequester(Onboarding onboarding);
 
-  void sendMailManagingInstitution(ManagingInstitutionSendEmail managingInstitutionEmailRequest);
+  /**
+   * @return false when user-ms did not accept the email
+   */
+  boolean sendMailManagingInstitution(ManagingInstitutionSendEmail managingInstitutionEmailRequest);
 
   void sendMailRegistrationForContract(OnboardingWorkflow onboardingWorkflow);
 

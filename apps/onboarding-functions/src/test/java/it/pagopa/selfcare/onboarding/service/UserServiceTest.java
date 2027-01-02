@@ -1,6 +1,7 @@
 package it.pagopa.selfcare.onboarding.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -195,9 +196,10 @@ class UserServiceTest {
     SendMailDto mailDto = new SendMailDto();
 
     // when
-    userService.sendMailRequest("user-id", mailDto);
+    boolean accepted = userService.sendMailRequest("user-id", mailDto);
 
     // then
+    assertTrue(accepted);
     verify(userApi).sendMailRequest("user-id", mailDto);
   }
 
@@ -208,9 +210,10 @@ class UserServiceTest {
     doThrow(new RuntimeException("boom")).when(userApi).sendMailRequest("user-id", mailDto);
 
     // when
-    userService.sendMailRequest("user-id", mailDto);
+    boolean accepted = userService.sendMailRequest("user-id", mailDto);
 
     // then
+    assertFalse(accepted);
     verify(userApi).sendMailRequest("user-id", mailDto);
   }
 

@@ -44,6 +44,7 @@ been so since the Function serves more than one tenant, and is fixed.
 | Closing an incident | The execution becomes `SUPERSEDED` with reason `CLOSED_BY_OPERATOR`; the revision increases. | It is the same end as a command replaced by another. |
 | HTTP statuses | `onboarding-ms` keeps `200` and `204`, also when the work continues after the wait. | `202` would be a change for the existing callers. |
 | Deployment | One worker for each environment, in the AR stacks, serves both tenants. | It follows the other services. Service tokens come from the internal listener of `auth`, so the access to the token proxies does not change. |
+| Emails sent by `user-ms` | A refused email raises an alert and is not repeated. The workflow continues. | It is the outcome of today, but no longer silent. An incident would stop onboardings that now complete. |
 | Pause | `ONBOARDING_WORKER_PAUSED` stops the whole worker, not a single cohort. | The pilot is the only cohort. Decide before adding others. |
 | Validation | Some [rules](WORKFLOW_DEFINITIONS.md#validation-before-publication) were added. | They stop definitions that would skip a decision. |
 
@@ -85,13 +86,11 @@ resume by an operator.
   `X-Tenant-Id` header chooses it.
 - **Database access.** The worker uses the same connection string as the other onboarding services:
   whoever has it can change the executions. Evaluate a dedicated database role.
-- **Alerts.** They cover incidents, commands not applied, optional steps and aggregates that failed,
-  age of the queue and a silent worker. Nothing warns when a binding changes: read its history.
+- **Alerts.** They cover incidents, commands not applied, optional steps, aggregates and notifications
+  that failed, age of the queue and a silent worker. Nothing warns when a binding changes: read its
+  history.
 - **Logs of the shared activities.** Remove addresses and error messages before the first workflow
   that sends emails. `USERS_PG` does not send any.
-- **Emails sent by `user-ms`** (`NOTIFY_USERS`, `NOTIFY_REQUESTER_IF_PRESENT`,
-  `NOTIFY_MANAGING_INSTITUTION`). As in the Function, a failure is only logged and the step counts as
-  done. Decide whether it must open an incident.
 - **Retention.** Closed executions are never deleted. Decide how long to keep them, and never delete
   one with an open incident.
 

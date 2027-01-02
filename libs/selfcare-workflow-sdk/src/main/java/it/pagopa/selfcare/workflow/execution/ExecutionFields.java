@@ -45,6 +45,8 @@ public final class ExecutionFields {
 
   /** Recipients already served. */
   public static final String SENT = "sent";
+  /** Recipients whose email was refused by user-ms: it is not sent again. */
+  public static final String NOT_SENT = "notSent";
 
   public static final String ATTEMPT = "attempt";
   public static final String ENDED_AT = "endedAt";

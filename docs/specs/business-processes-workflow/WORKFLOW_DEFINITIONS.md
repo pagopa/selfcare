@@ -145,6 +145,9 @@ steps. Every step can also read the onboarding. Names in parentheses are the
 | `NOTIFY_MANAGING_INSTITUTION` (`SendMailNotificationManagingInstitution`) | — | — | Find the managing institution for signing step `s + 1` and its users, then send one email each. |
 | `SEND_COMPLETION_MAIL` (`SendMailCompletion`) | — | — | Does nothing if the institution has no digital address. |
 
+`user-ms` sends the emails of the three `NOTIFY_*` steps. If it refuses one, the workflow continues and
+an alert is raised.
+
 ### Domain changes
 
 | Step | Needs | Produces | Behavior |
@@ -843,6 +846,7 @@ The definitions reproduce the current order of activities. Behavior differs in t
 | Workflow | Today | With the definition |
 |---|---|---|
 | `FOR_APPROVE_GPU` | Attachments and approval email run at the same time. A failed attachment does not stop the onboarding. | The email waits until the attachments finish or exhaust their retries. A failure still does not stop the onboarding, but it raises an alert. With the default retry settings, one failing activity delays the email by about 13 minutes. |
+| Every workflow with a `NOTIFY_*` step | If `user-ms` refuses the email, the error is only logged. | It also raises an alert. The workflow continues in both cases. |
 | `CONTRACT_WITH_COUNTERSIGNATURE` | All signatures present while still in `PENDING`: the managing institution is normally not found and the status stays unchanged, with no recorded outcome. | The execution fails with an alert. |
 | `CONTRACT_WITH_COUNTERSIGNATURE` | Too few signatures while in `PENDING_IN_REVIEW`: the next managing institution is notified. | The execution fails with an alert. This is expected only if the signing configuration changes during the process. |
 | `INCREMENT_REGISTRATION_AGGREGATOR` | User creation does not receive the resolved institution ID. For a product without a parent, the request is expected to be rejected. See [R12](DESIGN_REVIEW.md#should-change-before-rollout). | User creation receives the ID. |

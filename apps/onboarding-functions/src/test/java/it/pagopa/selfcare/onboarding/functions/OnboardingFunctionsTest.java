@@ -1968,7 +1968,8 @@ class OnboardingFunctionsTest {
   void sendMailRegistrationForUser() {
 
     when(executionContext.getLogger()).thenReturn(Logger.getGlobal());
-    doNothing().when(service).sendMailRegistrationForUser(any());
+    // An email refused by user-ms does not stop the workflow
+    when(service.sendMailRegistrationForUser(any())).thenReturn(false);
 
     function.sendMailRegistrationForUser(onboardingStringBase, executionContext);
 
@@ -2020,7 +2021,7 @@ class OnboardingFunctionsTest {
   void sendMailRegistrationForUserRequester() {
 
     when(executionContext.getLogger()).thenReturn(Logger.getGlobal());
-    doNothing().when(service).sendMailRegistrationForUserRequester(any());
+    when(service.sendMailRegistrationForUserRequester(any())).thenReturn(false);
 
     function.sendMailRegistrationForUserRequester(onboardingStringBase, executionContext);
 
