@@ -384,7 +384,7 @@ public class NotificationFunctionsTest {
 
         final ExecutionContext context = mock(ExecutionContext.class);
         doReturn(Logger.getGlobal()).when(context).getLogger();
-        when(onboardingService.countNotifications(null, from, to, context)).thenReturn(new ArrayList<>());
+        when(onboardingService.countNotifications(null, from, to)).thenReturn(new ArrayList<>());
 
         doAnswer((Answer<HttpResponseMessage.Builder>) invocation -> {
             HttpStatus status = (HttpStatus) invocation.getArguments()[0];
@@ -396,7 +396,7 @@ public class NotificationFunctionsTest {
 
         // Then
         assertEquals(HttpStatus.OK.value(), responseMessage.getStatusCode());
-        verify(onboardingService, times(1)).countNotifications(null, from, to, context);
+        verify(onboardingService, times(1)).countNotifications(null, from, to);
     }
 
 
@@ -416,7 +416,7 @@ public class NotificationFunctionsTest {
         final ExecutionContext context = mock(ExecutionContext.class);
         doReturn(Logger.getGlobal()).when(context).getLogger();
         List<NotificationCountResult> expectedResults = List.of(new NotificationCountResult("product1", 1L));
-        when(onboardingService.countNotifications(productId, from, to, context)).thenReturn(expectedResults);
+        when(onboardingService.countNotifications(productId, from, to)).thenReturn(expectedResults);
 
         doAnswer((Answer<HttpResponseMessage.Builder>) invocation -> {
             HttpStatus status = (HttpStatus) invocation.getArguments()[0];
@@ -429,7 +429,7 @@ public class NotificationFunctionsTest {
         // Then
         assertEquals(HttpStatus.OK.value(), responseMessage.getStatusCode());
         assertEquals(expectedResults, responseMessage.getBody());
-        verify(onboardingService, times(1)).countNotifications(productId, from, to, context);
+        verify(onboardingService, times(1)).countNotifications(productId, from, to);
     }
 
     private HttpResponseMessage callCountNotifications(String from, String to, ExecutionContext context) {
@@ -463,7 +463,7 @@ public class NotificationFunctionsTest {
         HttpResponseMessage responseMessage = callCountNotifications(from, to, context);
 
         assertEquals(HttpStatus.BAD_REQUEST.value(), responseMessage.getStatusCode());
-        verify(onboardingService, never()).countNotifications(any(), any(), any(), any());
+        verify(onboardingService, never()).countNotifications(any(), any(), any());
     }
 
     @ParameterizedTest
@@ -477,14 +477,14 @@ public class NotificationFunctionsTest {
         HttpResponseMessage responseMessage = callCountNotifications("2021-01-01", "2021-12-31", headers, context);
 
         assertEquals(HttpStatus.BAD_REQUEST.value(), responseMessage.getStatusCode());
-        verify(onboardingService, never()).countNotifications(any(), any(), any(), any());
+        verify(onboardingService, never()).countNotifications(any(), any(), any());
     }
 
     @Test
     public void countOnboardingShouldReturnTooManyRequestsWhenDatabaseIsThrottled() {
         final ExecutionContext context = mock(ExecutionContext.class);
         doReturn(Logger.getGlobal()).when(context).getLogger();
-        when(onboardingService.countNotifications(null, "2021-01-01", "2021-12-31", context))
+        when(onboardingService.countNotifications(null, "2021-01-01", "2021-12-31"))
             .thenThrow(new DatabaseThrottledException("throttled", 2500L, null));
 
         HttpResponseMessage responseMessage = callCountNotifications("2021-01-01", "2021-12-31", context);

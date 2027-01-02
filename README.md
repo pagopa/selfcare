@@ -115,13 +115,13 @@ Current workflow status is available in [GitHub Actions](https://github.com/pago
 | --- | --- |
 | Access and identity | `auth`, `iam` |
 | Institution | `institution-ms`, `institution-send-mail-scheduler`, `dashboard-bff` |
-| Onboarding | `onboarding-ms`, `onboarding-bff`, `onboarding-cdc`, `onboarding-functions` |
+| Onboarding | `onboarding-ms`, `onboarding-bff`, `onboarding-cdc`, `onboarding-functions`, `onboarding-worker` |
 | Products | `product`, `product-cdc` |
 | Users | `user-ms`, `user-cdc`, `user-group-ms`, `user-group-cdc` |
 | Documents and delegation | `document-ms`, `delegation-cdc`, `contracts-crm-ms` |
 | APIs and integration | `external-api`, `webhook`, `webhook-consumer` |
 | Registry proxy | `registry-proxy`, `registry-proxy-runner` |
-| Shared libraries | `selfcare-cucumber-sdk`, `selfcare-onboarding-sdk-*`, `selfcare-sdk-*`, `selfcare-user-sdk-*` |
+| Shared libraries | `selfcare-cucumber-sdk`, `selfcare-onboarding-sdk-*`, `selfcare-onboarding-activities`, `selfcare-workflow-sdk`, `selfcare-sdk-*`, `selfcare-user-sdk-*` |
 
 ## Links
 

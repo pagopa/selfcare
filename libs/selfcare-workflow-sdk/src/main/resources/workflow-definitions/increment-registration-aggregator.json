@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "definitionId": "increment-registration-aggregator",
+  "definitionVersion": 1,
+  "workflowType": "INCREMENT_REGISTRATION_AGGREGATOR",
+  "entryStates": ["PENDING"],
+  "transitions": [
+    {
+      "from": "PENDING",
+      "on": "PROCESSING_REQUESTED",
+      "steps": [
+        { "step": "RESOLVE_AGGREGATOR_INSTITUTION" },
+        { "step": "PROCESS_AGGREGATES" },
+        { "step": "CREATE_USERS" },
+        { "step": "STORE_ACTIVATED_AT" }
+      ],
+      "to": "COMPLETED"
+    }
+  ]
+}

@@ -24,6 +24,7 @@
 | ---- | ------ | ------- |
 | <a name="module_collection_onboardings"></a> [collection\_onboardings](#module\_collection\_onboardings) | ../../_modules/cosmosdb_collection | n/a |
 | <a name="module_collection_tokens"></a> [collection\_tokens](#module\_collection\_tokens) | ../../_modules/cosmosdb_collection | n/a |
+| <a name="module_collection_workflow_executions"></a> [collection\_workflow\_executions](#module\_collection\_workflow\_executions) | ../../_modules/cosmosdb_collection | n/a |
 | <a name="module_container_app_onboarding_ms"></a> [container\_app\_onboarding\_ms](#module\_container\_app\_onboarding\_ms) | ../../_modules/container_app_microservice | n/a |
 | <a name="module_cosmosdb"></a> [cosmosdb](#module\_cosmosdb) | ../../_modules/cosmosdb_database | n/a |
 | <a name="module_local"></a> [local](#module\_local) | ../../_modules/local-env | n/a |
@@ -36,8 +37,10 @@
 | [azurerm_key_vault_secret.encryption_key_secret](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/key_vault_secret) | resource |
 | [random_password.encryption_iv](https://registry.terraform.io/providers/hashicorp/random/latest/docs/resources/password) | resource |
 | [random_password.encryption_key](https://registry.terraform.io/providers/hashicorp/random/latest/docs/resources/password) | resource |
+| [azurerm_storage_account.pnpg_product_storage](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/storage_account) | data source |
 | [azurerm_storage_account.product_storage](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/storage_account) | data source |
 | [azurerm_user_assigned_identity.cae_identity](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/user_assigned_identity) | data source |
+| [azurerm_user_assigned_identity.pnpg_product_storage_blob_identity](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/user_assigned_identity) | data source |
 | [azurerm_user_assigned_identity.product_storage_blob_identity](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/data-sources/user_assigned_identity) | data source |
 
 ## Inputs

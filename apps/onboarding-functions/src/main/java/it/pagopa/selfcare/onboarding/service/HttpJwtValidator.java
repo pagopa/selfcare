@@ -9,6 +9,7 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import it.pagopa.selfcare.onboarding.config.JwtValidationConfig;
+import it.pagopa.selfcare.onboarding.context.HttpTenantContext;
 import it.pagopa.selfcare.onboarding.context.TenantContext;
 import it.pagopa.selfcare.tenant.InvalidTenantClaimException;
 import it.pagopa.selfcare.tenant.JwtTenantClaimResolver;
@@ -58,7 +59,7 @@ public class HttpJwtValidator {
       HttpRequestMessage<?> request, ExecutionContext context, String functionName) {
     final String headerTenant;
     try {
-      headerTenant = TenantContext.resolve(TenantContext.tenantHeader(request));
+      headerTenant = TenantContext.resolve(HttpTenantContext.tenantHeader(request));
     } catch (IllegalArgumentException exception) {
       context.getLogger().warning("Rejected request with missing or unsupported tenant");
       return HttpAuthorization.rejected(

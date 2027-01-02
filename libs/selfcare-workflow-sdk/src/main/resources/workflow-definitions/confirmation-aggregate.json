@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "definitionId": "confirmation-aggregate",
+  "definitionVersion": 1,
+  "workflowType": "CONFIRMATION_AGGREGATE",
+  "entryStates": ["PENDING"],
+  "transitions": [
+    {
+      "from": "PENDING",
+      "on": "PROCESSING_REQUESTED",
+      "steps": [
+        { "step": "CREATE_INSTITUTION" },
+        { "step": "CREATE_ONBOARDING" },
+        { "step": "CREATE_DELEGATION" },
+        { "step": "CREATE_USERS" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "CREATE_TEST_PRODUCT_ONBOARDINGS" }
+      ],
+      "to": "COMPLETED"
+    }
+  ]
+}

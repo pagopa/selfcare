@@ -1,9 +1,10 @@
 # BUSINESS_PROCESSES_WORKFLOW — Adding a workflow
 
-**Worked example for phase 2 of the [proposed architecture](ARCHITECTURE.md).**
-The JSON below uses the proposed [definition format](WORKFLOW_DEFINITIONS.md), which also
-contains the definitions of the 16 current workflows. The current application does not load
-these documents. Do not insert them into a running product database.
+**Worked example for phase 2 of the [architecture](ARCHITECTURE.md).**
+The JSON below uses the [definition format](WORKFLOW_DEFINITIONS.md), which also contains the
+definitions of the 16 current workflows. Publish definitions with the API of `product`, never by
+writing to its database. They apply only to onboardings assigned to the worker, and today
+[there are none](IMPLEMENTATION.md).
 
 ## 1. Identify the change
 
@@ -15,7 +16,7 @@ Create a definition named `approval-with-receipt`. Keep `workflowType: FOR_APPRO
 the admission decision, authorization rules and public status vocabulary have not changed.
 The only new behavior is the first step of `REQUEST_SUBMITTED`.
 
-The example assumes the worker already exposes a receipt handler based on
+The worker already has a receipt handler based on
 [the registration email used by `FOR_APPROVE_PT`][pt]. Confirm that the tenant's template,
 institution digital address, requester information and product expiry are suitable for
 this product; see [OnboardingServiceImpl.sendMailRegistration][mail]. If not, add and
@@ -107,20 +108,21 @@ failure and recovery are engine responsibilities, not editable transitions.
        COMPLETED --> [*]
    ```
 
-4. Publish the approved version through `product`. Publication makes it readable;
-   it does not route traffic. Keep the previous binding for rollback.
+4. Publish the approved version with `POST /workflow-definitions` of `product`, sending the JSON
+   above. Publication makes it readable; it does not route traffic. A version already published
+   is refused with `409`. The answer lists the cases that the reviewer must confirm.
 
 ## 4. Activate for a single product
 
-Example binding for a fictitious product in DEV, separate from the definition:
+Bind it to a fictitious product in DEV with
+`PUT /product/example-product/workflow-bindings/FOR_APPROVE`. The tenant is the one of the
+operator who sends the request:
 
 ```json
 {
-  "tenantId": "AR",
-  "productId": "example-product",
-  "workflowType": "FOR_APPROVE",
   "definitionId": "approval-with-receipt",
-  "definitionVersion": 1
+  "definitionVersion": 1,
+  "reason": "Receipt requested by the product team"
 }
 ```
 
@@ -141,7 +143,8 @@ the onboarding. The worker reads that exact version on every subsequent event.
 | Change the binding while waiting for signature | The onboarding finishes with `approval-with-receipt` version 1. |
 | Submit the same product under a different tenant | The AR binding cannot be selected. |
 
-Restore the previous binding for **new onboardings only** if the rollout fails.
+Restore the previous binding for **new onboardings only** if the rollout fails: send its version
+again, or `DELETE` the binding to return to the plan in the code.
 Keep version 1 and its handlers available for existing work. If the definition itself is
 unsafe, pause affected executions for reviewed recovery rather than silently switching plans.
 Any correction is a new immutable version.
@@ -162,4 +165,4 @@ support before publishing a dependent definition. Update API specifications and 
 contract changes. Never configure an arbitrary URL, script or Java method as a step.
 
 [pt]: ../../../apps/onboarding-functions/src/main/java/it/pagopa/selfcare/onboarding/workflow/WorkflowExecutorForApprovePt.java
-[mail]: ../../../apps/onboarding-functions/src/main/java/it/pagopa/selfcare/onboarding/service/impl/OnboardingServiceImpl.java
+[mail]: ../../../libs/selfcare-onboarding-activities/src/main/java/it/pagopa/selfcare/onboarding/service/impl/OnboardingServiceImpl.java

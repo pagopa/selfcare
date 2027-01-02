@@ -26,6 +26,15 @@ onboarding-ms:
       - any-glob-to-any-file:
           ["apps/onboarding-ms/**", "infra/resources/onboarding-ms/**"]
 
+onboarding-worker:
+  - changed-files:
+      - any-glob-to-any-file:
+          [
+            "apps/onboarding-worker/**",
+            "infra/resources/onboarding-worker/**",
+            "infra/resources/_modules/onboarding_worker/**",
+          ]
+
 product:
   - changed-files:
       - any-glob-to-any-file: ["apps/product/**", "infra/resources/product/**"]

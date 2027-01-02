@@ -1,8 +1,8 @@
 # BUSINESS_PROCESSES_WORKFLOW — Workflow definitions
 
-**Status: proposed format for phase 2 of the [architecture](ARCHITECTURE.md).** The current
-application does not load these documents. This page describes the JSON format and uses it
-to express all [16 current workflows](CURRENT_WORKFLOWS.md). To create a new one, follow
+**Status: [implemented](IMPLEMENTATION.md), no definition is published.** This page describes the
+JSON format of phase 2 of the [architecture](ARCHITECTURE.md) and uses it to express all
+[16 current workflows](CURRENT_WORKFLOWS.md). To create a new one, follow
 [adding a workflow](ADDING_A_WORKFLOW.md).
 
 The first version of the format had only statuses, three events and an ordered list of steps.
@@ -42,16 +42,16 @@ A step is always an object, even without options, so that it can be
 ## Storage in MongoDB
 
 JSON is the only source of a workflow. `product` stores each version as one document in the
-proposed `selcProduct.workflowDefinitions` collection:
+`selcProduct.workflowDefinitions` collection:
 
 | Aspect | Rule |
 |---|---|
 | Content | Store the JSON as a native document, not as a string, so that its fields can be queried. Diagrams are [generated from it](#diagram-for-reviewers) and never stored as a source. |
 | `_id` | `tenantId:definitionId:definitionVersion`, for example `AR:approval-with-receipt:1`. `product` builds it. A second insert of the same version fails. |
-| Publication | Insert the document once, after validation and approval. Never update or replace it: a correction is a new version. Drafts stay outside this collection. |
+| Publication | Insert the document once, after validation and approval. Never update or replace it: a correction is a new version. Drafts stay outside this collection. `publication` records who published it and when. |
 | Reads | The worker asks `product` for the exact pinned version, which is a lookup by `_id`. No other index is needed at first. |
 | Validation | `product` applies the [rules below](#validation-before-publication) before the insert. Cosmos DB for MongoDB [does not support `$jsonSchema`][cosmos-70], so the database cannot do it. |
-| PNPG | Creating the collection has the same [lock role problem](DESIGN_REVIEW.md) (R10) as `workflowExecutions`. |
+| PNPG | The collection has no Terraform lock, like `workflowExecutions`, because of [R10](DESIGN_REVIEW.md#should-change-before-rollout). |
 
 **Why every step is an object.** If an array mixes strings and objects, the MongoDB Java
 driver cannot map it to a typed list, and a query on `transitions.steps.step` misses the
@@ -145,6 +145,9 @@ steps. Every step can also read the onboarding. Names in parentheses are the
 | `NOTIFY_MANAGING_INSTITUTION` (`SendMailNotificationManagingInstitution`) | — | — | Find the managing institution for signing step `s + 1` and its users, then send one email each. |
 | `SEND_COMPLETION_MAIL` (`SendMailCompletion`) | — | — | Does nothing if the institution has no digital address. |
 
+`user-ms` sends the emails of the three `NOTIFY_*` steps. If it refuses one, the workflow continues and
+an alert is raised.
+
 ### Domain changes
 
 | Step | Needs | Produces | Behavior |
@@ -153,7 +156,7 @@ steps. Every step can also read the onboarding. Names in parentheses are the
 | `RESOLVE_AGGREGATOR_INSTITUTION` (`ResolveAggregatorInstitutionId`) | — | `institutionId` | Find the existing aggregator. Fail if it is missing. |
 | `CREATE_ONBOARDING` (`CreateOnboarding`) | `institutionId` | — | Record the product onboarding on the institution. |
 | `CREATE_DELEGATION` (`CreateDelegation`) | `institutionId` | `delegationId` | Link the aggregate to its aggregator. |
-| `CREATE_USERS` (`CreateUsers`) | `institutionId` | — | Use `delegationId` too, if an earlier step produced it. |
+| `CREATE_USERS` (`CreateUsers`) | `institutionId` | — | Also needs `delegationId` for an aggregate, and wherever the transition creates a delegation: the users keep a reference to it. |
 | `CREATE_AGGREGATE_USERS` (`RetrieveAggregates`, `CreateUsers`) | `institutionId` | — | Create the users on every delegating institution. All must succeed. |
 | `SYNC_PRODUCT_USERS` (`SyncProductUsers`) | `institutionId` | — | Update the users of the product after a contract update. |
 | `PROCESS_AGGREGATES` (`OnboardingsAggregateBatch`) | `institutionId` | — | Create one child onboarding per aggregate, in batches. A failed child does not stop the parent. |
@@ -212,19 +215,27 @@ also outside definitions.
 Reject a definition that breaks any of these rules:
 
 1. **Known names.** Every field, status, event, condition and step is registered and supported
-   by all running worker revisions.
+   by all running worker revisions. An event is accepted only in the statuses where it can
+   happen. The ID is made of lowercase words separated by hyphens. A definition has at most 20
+   transitions, 30 steps for each of them and 64 KB.
 2. **Entry.** Each entry status has a transition for its first event: `REQUEST_SUBMITTED` for
    `REQUEST`, `PROCESSING_REQUESTED` for `PENDING`.
 3. **One match.** At most one transition for each `from` and `on`, or several with different
    outcomes of the same decision.
-4. **Reachable.** Every `from` can be reached from an entry status. `COMPLETED` is reachable and
-   has no outgoing transitions.
+4. **Reachable.** Every `from` can be reached from an entry status. `COMPLETED` can be reached from
+   every point where an onboarding can be, and has no outgoing transitions. Only a signature can be
+   recorded more than once: a path cannot go back to the request or to a second approval.
 5. **No empty shortcuts.** `steps` can be empty only if `to` equals `from`.
 6. **Inputs available.** Each value a step needs is already stored or is produced earlier in the
    same transition. The output of a conditional step is available only to steps with the same
    condition. The output of a step with `onFailure` is never available.
 7. **Allowed options.** `when` and `onFailure` appear only on steps that accept them.
-8. **Family rules.** The definition respects the table below.
+8. **Family rules.** The definition respects the table below. Steps that activate the onboarding
+   (institution, users, delegations, `STORE_ACTIVATED_AT`, completion email and similar) are
+   accepted only in a transition to `COMPLETED`. Where approval is required, no contract is built
+   or sent before it. With a signing decision, only `ALL_SIGNATURES_COLLECTED` counts as the
+   signature required to complete.
+9. **No repetition.** A step appears once in each transition.
 
 ### Diagram for reviewers
 
@@ -835,6 +846,7 @@ The definitions reproduce the current order of activities. Behavior differs in t
 | Workflow | Today | With the definition |
 |---|---|---|
 | `FOR_APPROVE_GPU` | Attachments and approval email run at the same time. A failed attachment does not stop the onboarding. | The email waits until the attachments finish or exhaust their retries. A failure still does not stop the onboarding, but it raises an alert. With the default retry settings, one failing activity delays the email by about 13 minutes. |
+| Every workflow with a `NOTIFY_*` step | If `user-ms` refuses the email, the error is only logged. | It also raises an alert. The workflow continues in both cases. |
 | `CONTRACT_WITH_COUNTERSIGNATURE` | All signatures present while still in `PENDING`: the managing institution is normally not found and the status stays unchanged, with no recorded outcome. | The execution fails with an alert. |
 | `CONTRACT_WITH_COUNTERSIGNATURE` | Too few signatures while in `PENDING_IN_REVIEW`: the next managing institution is notified. | The execution fails with an alert. This is expected only if the signing configuration changes during the process. |
 | `INCREMENT_REGISTRATION_AGGREGATOR` | User creation does not receive the resolved institution ID. For a product without a parent, the request is expected to be rejected. See [R12](DESIGN_REVIEW.md#should-change-before-rollout). | User creation receives the ID. |

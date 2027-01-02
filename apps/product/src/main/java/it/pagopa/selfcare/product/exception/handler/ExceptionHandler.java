@@ -2,6 +2,8 @@ package it.pagopa.selfcare.product.exception.handler;
 
 import it.pagopa.selfcare.product.exception.*;
 import it.pagopa.selfcare.product.model.dto.response.Problem;
+import it.pagopa.selfcare.product.model.dto.response.WorkflowDefinitionProblem;
+import it.pagopa.selfcare.workflow.definition.InvalidWorkflowDefinitionException;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.NotAllowedException;
@@ -32,6 +34,31 @@ public class ExceptionHandler {
   public RestResponse<String> toResponse(InvalidRequestException exception) {
     LOGGER.warn(PREFIX_LOGGER, SOMETHING_HAS_GONE_WRONG_IN_THE_SERVER, exception.getMessage());
     return RestResponse.status(Response.Status.BAD_REQUEST, exception.getMessage());
+  }
+
+  @ServerExceptionMapper
+  public Response toResponse(InvalidWorkflowDefinitionException exception) {
+    LOGGER.warn("Workflow definition refused: {} violations", exception.violations().size());
+    WorkflowDefinitionProblem problem =
+        WorkflowDefinitionProblem.builder()
+            .title("Bad Request")
+            .detail("The workflow definition is not valid")
+            .status(Response.Status.BAD_REQUEST.getStatusCode())
+            .violations(
+                exception.violations().stream()
+                    .map(
+                        violation ->
+                            WorkflowDefinitionProblem.Violation.builder()
+                                .rule(violation.rule())
+                                .path(violation.path())
+                                .message(violation.message())
+                                .build())
+                    .toList())
+            .build();
+    return Response.status(Response.Status.BAD_REQUEST)
+        .type("application/problem+json")
+        .entity(problem)
+        .build();
   }
 
   @ServerExceptionMapper

@@ -18,7 +18,7 @@ installed or load tested, and costs were not estimated.
 | Keep running processes stable | A running instance [keeps its version][c-versions] | [Pinned][t-versions] workflow version | Definition ID and version pinned on the onboarding |
 | Survive a crash | State saved by the engine | [Event History][t-events] | Outcome saved after each step |
 | Repeat a step safely | Handlers can run more than once | Activities should be [idempotent][t-activity] | [Rule for each activity](ARCHITECTURE.md#activity-retries) |
-| Wait briefly for a result | — | Update, where the sender can wait | Bounded wait, then `202` |
+| Wait briefly for a result | — | Update, where the sender can wait | Bounded wait, then the work continues |
 
 ## Ideas we add
 

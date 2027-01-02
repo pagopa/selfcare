@@ -30,9 +30,10 @@ More on the infrastructure in [infrastructure.md](./infrastructure.md).
 ## Stack split
 
 - **Quarkus** (parent `it.pagopa.selfcare:apps`, version set per app in its `pom.xml`, from 3.5.1 in
-  onboarding-functions to 3.36.2 in the newest CDC services): auth, iam, product, product-cdc,
+  onboarding-functions and onboarding-worker to 3.36.2 in the newest CDC services): auth, iam, product, product-cdc,
   webhook, webhook-consumer, institution-cdc, institution-send-mail-scheduler, user-ms, user-cdc,
-  user-group-cdc, onboarding-ms, onboarding-cdc, onboarding-functions, document-ms, delegation-cdc,
+  user-group-cdc, onboarding-ms, onboarding-cdc, onboarding-functions, onboarding-worker, document-ms,
+  delegation-cdc,
   registry-proxy-runner, log-availability-runner.
 - **Spring Boot 3.3** (parent `selc-starter-parent`, see `libs/selfcare-starter-parent/pom.xml`):
   dashboard-bff, external-api, institution-ms, onboarding-bff, registry-proxy, user-group-ms.
@@ -60,6 +61,7 @@ More on the infrastructure in [infrastructure.md](./infrastructure.md).
 | [onboarding-bff](./apps/onboarding-bff.md) | Spring | Backend for the onboarding frontend. |
 | [onboarding-cdc](./apps/onboarding-cdc.md) | Quarkus | Streams onboarding changes to notifications and the registry index. |
 | [onboarding-functions](./apps/onboarding-functions.md) | Quarkus (Azure Functions) | Durable orchestration of onboarding: contracts, institution, users, mails, events. |
+| [onboarding-worker](./apps/onboarding-worker.md) | Quarkus | Runs the workflows of the onboardings assigned to it, in place of the Durable orchestration. Paused until the [migration](./specs/business-processes-workflow/MIGRATION.md) starts. |
 | [document-ms](./apps/document-ms.md) | Quarkus | Contracts and attachments, document signing. |
 | [delegation-cdc](./apps/delegation-cdc.md) | Quarkus | Streams delegation changes to Event Hub and webhook. |
 | [registry-proxy](./apps/registry-proxy.md) | Spring | Proxy to public registries (IPA, ANAC, IVASS, InfoCamere, AdE) and search. |
@@ -125,6 +127,10 @@ sequenceDiagram
 ```
 
 Changes on `onboardings` are then picked up by onboarding-cdc (see below).
+
+The onboardings assigned to [onboarding-worker](./apps/onboarding-worker.md) (`engine: WORKER`) follow
+another path: onboarding-ms saves a command and adds an execution to `workflowExecutions`, the worker
+runs the same activities. No onboarding is assigned to it until the migration starts.
 
 ## Dashboard read path
 

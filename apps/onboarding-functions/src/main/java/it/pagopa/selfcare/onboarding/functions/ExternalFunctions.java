@@ -8,6 +8,7 @@ import com.microsoft.azure.functions.annotation.BindingName;
 import com.microsoft.azure.functions.annotation.FunctionName;
 import com.microsoft.azure.functions.annotation.HttpTrigger;
 import it.pagopa.selfcare.onboarding.dto.AckPayloadRequest;
+import it.pagopa.selfcare.onboarding.context.HttpTenantContext;
 import it.pagopa.selfcare.onboarding.context.TenantContext;
 import it.pagopa.selfcare.onboarding.service.CheckOrganizationService;
 import it.pagopa.selfcare.onboarding.service.HttpAuthorization;
@@ -44,7 +45,7 @@ public class ExternalFunctions {
 
         TenantContext.Scope tenantScope;
         try {
-            tenantScope = TenantContext.open(request, context);
+            tenantScope = HttpTenantContext.open(request, context);
         } catch (IllegalArgumentException exception) {
             return invalidTenantResponse(request, context);
         }
@@ -77,7 +78,7 @@ public class ExternalFunctions {
 
         TenantContext.Scope tenantScope;
         try {
-            tenantScope = TenantContext.open(request, context);
+            tenantScope = HttpTenantContext.open(request, context);
         } catch (IllegalArgumentException exception) {
             return invalidTenantResponse(request, context);
         }

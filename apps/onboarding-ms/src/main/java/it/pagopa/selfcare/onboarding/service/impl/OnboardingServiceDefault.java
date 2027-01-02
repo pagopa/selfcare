@@ -30,6 +30,7 @@ import it.pagopa.selfcare.onboarding.entity.registry.RegistryResourceFactory;
 import it.pagopa.selfcare.onboarding.exception.IncrementRequiredException;
 import it.pagopa.selfcare.onboarding.exception.InvalidRequestException;
 import it.pagopa.selfcare.onboarding.exception.OnboardingNotAllowedException;
+import it.pagopa.selfcare.onboarding.exception.PayloadTooLargeException;
 import it.pagopa.selfcare.onboarding.exception.ResourceConflictException;
 import it.pagopa.selfcare.onboarding.exception.ResourceNotFoundException;
 import it.pagopa.selfcare.onboarding.factory.OnboardingResponseFactory;
@@ -48,6 +49,8 @@ import it.pagopa.selfcare.onboarding.service.helper.OnboardingPgHelper;
 import it.pagopa.selfcare.onboarding.service.helper.OnboardingQueryHelper;
 import it.pagopa.selfcare.onboarding.service.helper.OnboardingValidationHelper;
 import it.pagopa.selfcare.onboarding.service.helper.UserRegistryHelper;
+import it.pagopa.selfcare.onboarding.service.helper.WorkflowAssignmentHelper;
+import it.pagopa.selfcare.onboarding.service.helper.WorkflowCommandHelper;
 import it.pagopa.selfcare.onboarding.service.util.OnboardingUtils;
 import it.pagopa.selfcare.onboarding.service.util.ProductConfigUtils;
 import it.pagopa.selfcare.onboarding.util.QueryUtils;
@@ -58,9 +61,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections.CollectionUtils;
 import org.bson.Document;
 import it.pagopa.selfcare.tenant.TenantContext;
+import it.pagopa.selfcare.workflow.execution.CommandState;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.rest.client.inject.RestClient;
 import org.openapi.quarkus.core_json.api.OnboardingApi;
+import org.openapi.quarkus.document_json.api.DocumentContentControllerApi;
 import org.openapi.quarkus.product_json.model.OnboardingChannel;
 import org.openapi.quarkus.product_json.model.OnboardingDecisionResponse;
 import org.openapi.quarkus.product_json.model.ProductResponse;
@@ -109,6 +114,8 @@ public class OnboardingServiceDefault implements OnboardingService {
     @Inject OnboardingDocumentMapper onboardingDocumentMapper;
     @Inject RegistryResourceFactory registryResourceFactory;
     @Inject OrchestrationService orchestrationService;
+    @Inject WorkflowAssignmentHelper workflowAssignmentHelper;
+    @Inject WorkflowCommandHelper workflowCommandHelper;
     @Inject DocumentService documentService;
     @Inject it.pagopa.selfcare.onboarding.service.ProductService productService;
 
@@ -312,8 +319,10 @@ public class OnboardingServiceDefault implements OnboardingService {
               onboarding.getInstitution(), product))
           .replaceWith(onboarding))
       .call(onboarding ->
-        queryHelper.updateApproverUserUuid(onboardingId, approveRequest))
-      .call(onboarding -> orchestrationService.triggerOrchestrationIfEnabled(onboardingId, null))
+        WorkflowCommandHelper.isRunByWorker(onboarding)
+          ? workflowCommandHelper.recordApproval(onboarding, approveRequest)
+          : queryHelper.updateApproverUserUuid(onboardingId, approveRequest))
+      .call(onboarding -> workflowCommandHelper.start(onboarding, null))
       .flatMap(onboardingResponseFactory::toGetResponse);
   }
 
@@ -360,9 +369,11 @@ public class OnboardingServiceDefault implements OnboardingService {
                                 ? Uni.createFrom().failure(new InvalidRequestException(
                                         String.format("Onboarding with id %s is COMPLETED!", onboardingId)))
                                 : Uni.createFrom().item(o))
-                .onItem().transformToUni(id ->
-                        queryHelper.updateReasonForRejectAndUpdateStatus(onboardingId, reason))
-                .onItem().call(onboarding -> orchestrationService.triggerOrchestrationIfEnabled(onboardingId, "60"));
+                .onItem().transformToUni(onboarding ->
+                        (WorkflowCommandHelper.isRunByWorker(onboarding)
+                                ? workflowCommandHelper.recordRejection(onboarding, reason).replaceWith(1L)
+                                : queryHelper.updateReasonForRejectAndUpdateStatus(onboardingId, reason))
+                                .onItem().call(() -> workflowCommandHelper.start(onboarding, "60")));
     }
 
     @Override
@@ -375,12 +386,12 @@ public class OnboardingServiceDefault implements OnboardingService {
                                 ? Uni.createFrom().failure(new InvalidRequestException(
                                         String.format("Onboarding with id %s can't be deleted", onboardingId)))
                                 : Uni.createFrom().item(o))
-                .onItem().transformToUni(id -> {
+                .onItem().transformToUni(o -> {
                     Map<String, Object> params = Map.of(
                       STATUS, OnboardingStatus.DELETED.name(),
                             UPDATED_AT, LocalDateTime.now(),
                             "deletedAt", LocalDateTime.now());
-                    return queryHelper.updateOnboardingStatus(onboardingId, params);
+                    return queryHelper.overrideStatus(o, params);
                 })
                 .onItem().transformToUni(onboarding ->
                         orchestrationService.triggerOrchestrationDeleteInstitutionAndUser(onboardingId)
@@ -412,7 +423,7 @@ public class OnboardingServiceDefault implements OnboardingService {
                       STATUS, OnboardingStatus.DELETED.name(),
                             UPDATED_AT, LocalDateTime.now(),
                             "deletedAt", LocalDateTime.now());
-                    return queryHelper.updateOnboardingStatus(onboardingId, params);
+                    return queryHelper.overrideStatus(o, params);
                 });
     }
 
@@ -515,7 +526,11 @@ public class OnboardingServiceDefault implements OnboardingService {
                                 ? Uni.createFrom().failure(new InvalidRequestException(
                                         String.format("Onboarding with id %s is not present!", onboardingId)))
                                 : Uni.createFrom().item(o))
-                .onItem().transformToUni(id -> queryHelper.updateOnboardingValues(onboardingId, onboarding));
+                .onItem().transformToUni(current ->
+                        Objects.isNull(onboarding.getStatus()) || onboarding.getStatus().equals(current.getStatus())
+                                ? queryHelper.updateOnboardingValues(onboardingId, onboarding)
+                                : queryHelper.overrideStatus(current,
+                                        QueryUtils.createMapForOnboardingUpdate(onboarding)));
     }
 
     @Override
@@ -616,15 +631,17 @@ public class OnboardingServiceDefault implements OnboardingService {
                 .runSubscriptionOn(Infrastructure.getDefaultWorkerPool())
                 .onItem().transformToUni(rm -> admissionHelper.confirm(onboarding, admission)
                         .onItem().transformToUni(admitted -> validateAndPersistOnboarding(rm, onboarding,
-                                userRequests, aggregates, admitted.product(), parentProduct,
+                                userRequests, aggregates, admitted.decision(), parentProduct,
                                 managerTaxCode, userRequester)));
     }
 
     private Uni<OnboardingResponse> validateAndPersistOnboarding(RegistryManager<?> rm, Onboarding onboarding,
                                                                    List<UserRequest> userRequests,
                                                                    List<AggregateInstitutionRequest> aggregates,
-                                                                    ProductResponse product, ProductResponse parentProduct,
+                                                                    OnboardingDecisionResponse decision,
+                                                                    ProductResponse parentProduct,
                                                                     String managerTaxCode, UserRequesterDto userRequester) {
+        ProductResponse product = decision.getProduct();
         log.info("Starting validateAndPersistOnboarding for institution: {}",
                 onboarding.getInstitution().getDescription());
         return rm.isValid()
@@ -637,11 +654,13 @@ public class OnboardingServiceDefault implements OnboardingService {
                 .onItem().invoke(() -> onboarding.setTestEnvProductIds(product.getTestEnvProductIds()))
                 .onItem().transformToUni(ignored -> validationHelper.validateAggregates(aggregates, managerTaxCode))
                 .onItem().transformToUni(current ->
+                        workflowAssignmentHelper.assign(onboarding, decision.getWorkflowBinding(), CommandState.READY))
+                .onItem().transformToUni(current ->
                         persistenceHelper.persistOnboarding(onboarding, userRequests, product, aggregates, parentProduct))
                 .onItem().call(persisted ->
                         OnboardingStatus.REQUESTING.equals(persisted.getStatus())
-                                ? Uni.createFrom().nullItem()
-                                : orchestrationService.triggerOrchestrationIfEnabled(persisted.getId(), null))
+                                ? Uni.createFrom().voidItem()
+                                : workflowCommandHelper.start(persisted, null))
                 .onItem().transform(onboardingMapper::toResponse);
     }
 
@@ -681,19 +700,23 @@ public class OnboardingServiceDefault implements OnboardingService {
                 .runSubscriptionOn(Infrastructure.getDefaultWorkerPool())
                 .onItem().transformToUni(rm -> admissionHelper.confirm(onboarding, admission)
                         .onItem().transformToUni(admitted -> validateAndPersistOnboardingForImport(rm, onboarding,
-                                userRequests, aggregates, admitted.product(), parentProduct, contract)));
+                                userRequests, aggregates, admitted.decision(), parentProduct, contract)));
     }
 
     private Uni<OnboardingResponse> validateAndPersistOnboardingForImport(RegistryManager<?> rm,
                                                                             Onboarding onboarding,
                                                                             List<UserRequest> userRequests,
                                                                             List<AggregateInstitutionRequest> aggregates,
-                                                                             ProductResponse product,
+                                                                            OnboardingDecisionResponse decision,
                                                                             ProductResponse parentProduct,
                                                                             OnboardingImportContract contract) {
+        ProductResponse product = decision.getProduct();
         return rm.isValid()
                 .onItem().transformToUni(ignored -> rm.customValidation(product))
                 .onItem().invoke(() -> onboarding.setTestEnvProductIds(product.getTestEnvProductIds()))
+                .onItem().transformToUni(ignored ->
+                        workflowAssignmentHelper.assign(onboarding, decision.getWorkflowBinding(),
+                                CommandState.PREPARING))
                 .onItem().transformToUni(ignored ->
                         persistenceHelper.persistOnboarding(onboarding, userRequests, product, aggregates, parentProduct))
                 .onItem().call(persisted ->
@@ -701,8 +724,9 @@ public class OnboardingServiceDefault implements OnboardingService {
                                 documentService.persistDocumentForImport(
                                         onboardingDocumentMapper.toRequest(persisted, product, contract)),
                                 "persistDocumentForImport", persisted.getId()))
+                .onItem().call(workflowCommandHelper::confirmPrepared)
                 .onItem().call(persisted ->
-                        orchestrationService.triggerOrchestrationIfEnabled(persisted.getId(), TIMEOUT_ORCHESTRATION_RESPONSE))
+                        workflowCommandHelper.start(persisted, TIMEOUT_ORCHESTRATION_RESPONSE))
                 .onItem().transform(onboardingMapper::toResponse);
     }
 
@@ -719,10 +743,10 @@ public class OnboardingServiceDefault implements OnboardingService {
                                                 .replaceWith(current)
                                         : Uni.createFrom().item(current)
                                                 .invoke(() -> validationHelper.verifyAllowManagerAsDelegate(userRequests)))
+                                .onItem().transformToUni(current -> workflowAssignmentHelper.assign(onboarding))
                                 .onItem().transformToUni(current ->
                                         persistenceHelper.persistOnboarding(onboarding, userRequests, product, null))
-                                .onItem().call(persisted ->
-                                        orchestrationService.triggerOrchestrationIfEnabled(persisted.getId(), null))
+                                .onItem().call(persisted -> workflowCommandHelper.start(persisted, null))
                                 .onItem().transform(onboardingMapper::toResponse));
     }
 
@@ -735,8 +759,7 @@ public class OnboardingServiceDefault implements OnboardingService {
                 .onItem().transformToUni(onboarding ->
                         userRegistryHelper.retrieveOnboardingUserFiscalCodeList(onboarding)
                                 .onItem().transformToUni(fiscalCodes ->
-                                        uploadSignedContractAndUpdateDocument(onboarding, formItem,
-                                                skipSignatureVerification,
+                                        uploadSignature(onboarding, formItem, skipSignatureVerification,
                                                 isUsersFlow ? DocumentType.USER : DocumentType.INSTITUTION,
                                                 fiscalCodes)
                                                 .replaceWith(onboarding)))
@@ -777,8 +800,15 @@ public class OnboardingServiceDefault implements OnboardingService {
             : validationHelper.verifyAlreadyOnboarding(onboarding.getInstitution(), product).replaceWith(Boolean.TRUE)));
     }
     private Uni<Onboarding> triggerOrchestrationIfEnabled(Onboarding onboarding) {
-        return orchestrationService.triggerOrchestrationIfEnabled(onboarding.getId(), null)
-                .replaceWith(onboarding);
+        return workflowCommandHelper.start(onboarding, null).replaceWith(onboarding);
+    }
+
+    private Uni<Void> uploadSignature(Onboarding onboarding, FormItem formItem, boolean skipSignatureVerification,
+                                      DocumentType documentType, List<String> fiscalCodes) {
+        return WorkflowCommandHelper.isRunByWorker(onboarding)
+                ? uploadAndRecordSignature(onboarding, formItem, skipSignatureVerification, documentType, fiscalCodes)
+                : uploadSignedContractAndUpdateDocument(onboarding, formItem, skipSignatureVerification,
+                        documentType, fiscalCodes);
     }
 
     private Uni<Void> uploadSignedContractAndUpdateDocument(Onboarding onboarding, FormItem formItem,
@@ -795,6 +825,58 @@ public class OnboardingServiceDefault implements OnboardingService {
     }
 
     /**
+     * Uploads a signature of an onboarding run by the worker. The signature is reserved before the upload and
+     * confirmed after it: if the service stops in between, the same request or the worker can complete it.
+     */
+    private Uni<Void> uploadAndRecordSignature(Onboarding onboarding, FormItem formItem,
+                                               boolean skipSignatureVerification,
+                                               DocumentType documentType, List<String> fiscalCodes) {
+        return getProductByOnboarding(onboarding)
+                .flatMap(product -> findNextSigningStep(onboarding.getId())
+                        .flatMap(nextStep -> workflowCommandHelper.resumeSignature(onboarding, nextStep - 1)
+                                .flatMap(alreadyUploaded -> Boolean.TRUE.equals(alreadyUploaded)
+                                        ? Uni.createFrom().voidItem()
+                                        : verifySigningStep(onboarding.getId(), nextStep, product)
+                                                .flatMap(step -> onboardingUtils.buildUploadSignedContractRequest(
+                                                        onboarding, skipSignatureVerification, formItem, product,
+                                                        documentType, fiscalCodes, step))
+                                                .flatMap(request ->
+                                                        uploadReservedSignature(onboarding, request, nextStep)))));
+    }
+
+    private Uni<Void> uploadReservedSignature(
+            Onboarding onboarding, DocumentContentControllerApi.UploadSignedContractMultipartForm request,
+            int signingStep) {
+        return workflowCommandHelper.prepareSignature(onboarding, signingStep)
+                .chain(() -> onboardingUtils.ensureSuccessfulDocumentResponse(
+                                documentService.uploadSignedContract(request, onboarding.getId()),
+                                "uploadSignedContract", onboarding.getId())
+                        .onFailure(OnboardingServiceDefault::isRefusedByDocumentService)
+                        .call(() -> releaseRefusedSignature(onboarding, signingStep)))
+                .chain(() -> workflowCommandHelper.confirmPrepared(onboarding));
+    }
+
+    /** Any other failure leaves the outcome of the upload unknown: the reservation stays. */
+    private static boolean isRefusedByDocumentService(Throwable failure) {
+        if (failure instanceof WebApplicationException exception) {
+            int status = exception.getResponse().getStatus();
+            return status >= 400 && status < 500;
+        }
+        return failure instanceof InvalidRequestException || failure instanceof PayloadTooLargeException;
+    }
+
+    /** Checks that nothing was stored before releasing the reservation, and never hides the original failure. */
+    private Uni<Void> releaseRefusedSignature(Onboarding onboarding, int signingStep) {
+        return findNextSigningStep(onboarding.getId())
+                .flatMap(nextStep -> nextStep <= signingStep
+                        ? workflowCommandHelper.discardPrepared(onboarding)
+                        : Uni.createFrom().voidItem())
+                .onFailure().invoke(failure -> log.warn("Signature {} of onboarding {} still reserved: {}",
+                        signingStep, onboarding.getId(), failure.getMessage()))
+                .onFailure().recoverWithNull();
+    }
+
+    /**
      * Calculates the next signing step for the given onboarding by querying document-ms
      * for the latest document. Validates that the next step does not exceed the required
      * number of signatures defined in the product's signing configuration.
@@ -805,6 +887,11 @@ public class OnboardingServiceDefault implements OnboardingService {
      * @throws InvalidRequestException if all required signatures have already been collected
      */
     private Uni<Integer> resolveNextSigningStep(String onboardingId, ProductResponse product) {
+        return findNextSigningStep(onboardingId)
+                .onItem().transformToUni(nextStep -> verifySigningStep(onboardingId, nextStep, product));
+    }
+
+    private Uni<Integer> findNextSigningStep(String onboardingId) {
         return documentService.getDocumentByOnboardingId(onboardingId)
                 .onItem().transform(doc -> {
                     if (doc == null || doc.getSigningStep() == null) {
@@ -815,18 +902,19 @@ public class OnboardingServiceDefault implements OnboardingService {
                 .onFailure(WebApplicationException.class)
                 .recoverWithUni(ex -> ((WebApplicationException) ex).getResponse().getStatus() == 404
                         ? Uni.createFrom().item(1)
-                        : Uni.createFrom().failure(ex))
-                .onItem().transformToUni(nextStep -> {
-                    int requiredSignatures = resolveRequiredSignatures(product);
-                    if (nextStep > requiredSignatures) {
-                        return Uni.createFrom().failure(new InvalidRequestException(
-                                String.format("All required signatures already collected for onboarding %s " +
-                                        "(nextStep=%d, requiredSignatures=%d)", onboardingId, nextStep, requiredSignatures)));
-                    }
-                    log.info("resolveNextSigningStep for onboardingId={}: nextStep={}, requiredSignatures={}",
-                            onboardingId, nextStep, requiredSignatures);
-                    return Uni.createFrom().item(nextStep);
-                });
+                        : Uni.createFrom().failure(ex));
+    }
+
+    private Uni<Integer> verifySigningStep(String onboardingId, int nextStep, ProductResponse product) {
+        int requiredSignatures = resolveRequiredSignatures(product);
+        if (nextStep > requiredSignatures) {
+            return Uni.createFrom().failure(new InvalidRequestException(
+                    String.format("All required signatures already collected for onboarding %s " +
+                            "(nextStep=%d, requiredSignatures=%d)", onboardingId, nextStep, requiredSignatures)));
+        }
+        log.info("resolveNextSigningStep for onboardingId={}: nextStep={}, requiredSignatures={}",
+                onboardingId, nextStep, requiredSignatures);
+        return Uni.createFrom().item(nextStep);
     }
 
     private int resolveRequiredSignatures(ProductResponse product) {
@@ -973,6 +1061,10 @@ public class OnboardingServiceDefault implements OnboardingService {
         if (missingDocs.isEmpty()) {
             log.info("triggerDocumentGate: all {} mandatory documents present for onboarding {}, set OnboardingStatus to REQUEST and triggering orchestration",
                     mandatoryDocIds.size(), onboarding.getId());
+            if (WorkflowCommandHelper.isRunByWorker(onboarding)) {
+                return workflowCommandHelper.recordSubmission(onboarding)
+                        .chain(() -> workflowCommandHelper.start(onboarding, null));
+            }
             onboarding.setStatus(OnboardingStatus.REQUEST);
             Map<String, Object> params = Map.of(
               STATUS, OnboardingStatus.REQUEST.name(),

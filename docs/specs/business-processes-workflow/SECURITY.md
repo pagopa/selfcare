@@ -1,8 +1,9 @@
 # BUSINESS_PROCESSES_WORKFLOW — Security
 
-**Status: proposed controls.** Inputs: [requirements](REQUIREMENTS.md) and
-[architecture](ARCHITECTURE.md). These controls apply to both Java and declarative plans,
-including the period when the worker and Durable Functions coexist.
+**Status: controls of the design.** The [implementation status](IMPLEMENTATION.md) lists the
+open points. Inputs: [requirements](REQUIREMENTS.md) and [architecture](ARCHITECTURE.md).
+These controls apply to both Java and declarative plans, including the period when the worker
+and Durable Functions coexist.
 
 ## Required Security Inputs
 

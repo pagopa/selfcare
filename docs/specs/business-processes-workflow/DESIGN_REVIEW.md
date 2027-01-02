@@ -1,8 +1,9 @@
 # BUSINESS_PROCESSES_WORKFLOW — Design review
 
 **Status: review of the first draft, with a revised proposal.** The other documents in this
-folder already include the corrections below. Nothing is implemented, and the
-[open decisions](#decisions-to-confirm) still need confirmation.
+folder already include the corrections below. The [implementation status](IMPLEMENTATION.md)
+says what was done for each finding. The [open decisions](#decisions-to-confirm) still need
+confirmation: the code follows the recommendations, but the Durable Task SDK was not tested.
 
 ## Verdict
 
@@ -138,9 +139,9 @@ These changes are useful even if the migration stops. Each can be released on it
 - **Current volumes and latency per workflow.** They are an exit condition of the baseline
   stage in the [migration strategy](MIGRATION.md#2-prepare-and-prove-compatibility).
 
-[completion]: ../../../apps/onboarding-functions/src/main/java/it/pagopa/selfcare/onboarding/service/impl/CompletionServiceImpl.java
-[service]: ../../../apps/onboarding-functions/src/main/java/it/pagopa/selfcare/onboarding/service/impl/OnboardingServiceImpl.java
-[mapper]: ../../../apps/onboarding-functions/src/main/java/it/pagopa/selfcare/onboarding/mapper/OnboardingMapper.java
+[completion]: ../../../libs/selfcare-onboarding-activities/src/main/java/it/pagopa/selfcare/onboarding/service/impl/CompletionServiceImpl.java
+[service]: ../../../libs/selfcare-onboarding-activities/src/main/java/it/pagopa/selfcare/onboarding/service/impl/OnboardingServiceImpl.java
+[mapper]: ../../../libs/selfcare-onboarding-activities/src/main/java/it/pagopa/selfcare/onboarding/mapper/OnboardingMapper.java
 [fn]: ../../../apps/onboarding-functions/src/main/java/it/pagopa/selfcare/onboarding/functions/OnboardingFunctions.java
 [increment]: ../../../apps/onboarding-functions/src/main/java/it/pagopa/selfcare/onboarding/workflow/WorkflowExecutorIncrementRegistrationAggregator.java
 [persistence]: ../../../apps/onboarding-ms/src/main/java/it/pagopa/selfcare/onboarding/service/helper/OnboardingPersistenceHelper.java

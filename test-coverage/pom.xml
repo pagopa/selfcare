@@ -316,7 +316,46 @@
         </dependency>
         <dependency>
           <groupId>it.pagopa.selfcare</groupId>
+          <artifactId>selfcare-workflow-sdk</artifactId>
+          <version>0.1.0</version>
+        </dependency>
+        <dependency>
+          <groupId>it.pagopa.selfcare</groupId>
+          <artifactId>selfcare-onboarding-activities</artifactId>
+          <version>0.1.0</version>
+        </dependency>
+        <dependency>
+          <groupId>it.pagopa.selfcare</groupId>
           <artifactId>onboarding-functions</artifactId>
+          <version>1.0.0-SNAPSHOT</version>
+        </dependency>
+      </dependencies>
+    </profile>
+    <profile>
+      <id>onboarding-worker</id>
+      <activation>
+        <activeByDefault>false</activeByDefault>
+      </activation>
+      <dependencies>
+        <dependency>
+          <groupId>it.pagopa.selfcare</groupId>
+          <artifactId>libs</artifactId>
+          <version>0.0.1</version>
+          <type>pom</type>
+        </dependency>
+        <dependency>
+          <groupId>it.pagopa.selfcare</groupId>
+          <artifactId>selfcare-workflow-sdk</artifactId>
+          <version>0.1.0</version>
+        </dependency>
+        <dependency>
+          <groupId>it.pagopa.selfcare</groupId>
+          <artifactId>selfcare-onboarding-activities</artifactId>
+          <version>0.1.0</version>
+        </dependency>
+        <dependency>
+          <groupId>it.pagopa.selfcare</groupId>
+          <artifactId>onboarding-worker</artifactId>
           <version>1.0.0-SNAPSHOT</version>
         </dependency>
       </dependencies>

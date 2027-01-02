@@ -1,8 +1,9 @@
 # BUSINESS_PROCESSES_WORKFLOW — Migration strategy
 
-**Status: proposed rollout plan.** No routing switch or migration tool described here is
-available yet. This plan implements [SELC-4.1–4.4](REQUIREMENTS.md) and the
-[target architecture](ARCHITECTURE.md) under the [security rules](SECURITY.md).
+**Status: proposed rollout plan, not started.** The switches described here are
+[available](IMPLEMENTATION.md) and off; there is no tool for the assisted handover. This plan
+implements [SELC-4.1–4.4](REQUIREMENTS.md) and the [target architecture](ARCHITECTURE.md)
+under the [security rules](SECURITY.md).
 
 Change **where a transition runs** before changing **how its activities are defined**.
 First reproduce the [16 current workflows](CURRENT_WORKFLOWS.md) on the Quarkus worker

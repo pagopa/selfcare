@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "definitionId": "for-approve-pt",
+  "definitionVersion": 1,
+  "workflowType": "FOR_APPROVE_PT",
+  "entryStates": ["REQUEST"],
+  "transitions": [
+    {
+      "from": "REQUEST",
+      "on": "REQUEST_SUBMITTED",
+      "steps": [
+        { "step": "SEND_REGISTRATION_RECEIPT" },
+        { "step": "SEND_PT_APPROVAL_REQUEST" }
+      ],
+      "to": "TOBEVALIDATED"
+    },
+    {
+      "from": "TOBEVALIDATED",
+      "on": "APPROVAL_RECORDED",
+      "steps": [
+        { "step": "CREATE_INSTITUTION" },
+        { "step": "CREATE_ONBOARDING" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "CREATE_USERS" },
+        { "step": "CREATE_TEST_PRODUCT_ONBOARDINGS" },
+        { "step": "SEND_COMPLETION_MAIL" },
+        { "step": "OVERRIDE_PENDING_ONBOARDINGS" }
+      ],
+      "to": "COMPLETED"
+    }
+  ]
+}

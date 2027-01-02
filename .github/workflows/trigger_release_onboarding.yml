@@ -103,9 +103,23 @@ jobs:
       POM: pom.xml
     secrets: inherit
 
+  # After onboarding-ms: its stacks create the collections used by the worker
+  release_onboarding_worker_ar:
+    name: Release Onboarding Worker (AR)
+    needs: [release, release_onboarding_ms_ar, release_onboarding_ms_pnpg]
+    uses: ./.github/workflows/call_release_app.yml
+    with:
+      env: ${{ inputs.env }}
+      target: ar
+      app: onboarding-worker
+      APP_PATH: apps/onboarding-worker
+      APPS_POM: apps/pom.xml
+      POM: pom.xml
+    secrets: inherit
+
   update_uat_variable:
     name: Update UAT Version Variable
-    needs: [release, release_onboarding_ms_ar, release_onboarding_cdc_ar, release_onboarding_ms_pnpg]
+    needs: [release, release_onboarding_ms_ar, release_onboarding_cdc_ar, release_onboarding_ms_pnpg, release_onboarding_worker_ar]
     if: ${{ inputs.env == 'uat' }}
     uses: ./.github/workflows/call_update_gh_variable.yml
     with:
@@ -116,7 +130,7 @@ jobs:
 
   update_prod_variable:
     name: "Update PROD Version Variable"
-    needs: [release, release_onboarding_ms_ar, release_onboarding_cdc_ar, release_onboarding_ms_pnpg]
+    needs: [release, release_onboarding_ms_ar, release_onboarding_cdc_ar, release_onboarding_ms_pnpg, release_onboarding_worker_ar]
     if: ${{ inputs.env == 'prod' }}
     permissions:
       contents: read

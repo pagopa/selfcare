@@ -108,6 +108,17 @@
       </modules>
     </profile>
     <profile>
+      <id>onboarding-worker</id>
+      <activation>
+        <file>
+          <exists>onboarding-worker/pom.xml</exists>
+        </file>
+      </activation>
+      <modules>
+        <module>onboarding-worker</module>
+      </modules>
+    </profile>
+    <profile>
       <id>onboarding-cdc</id>
       <activation>
         <file>

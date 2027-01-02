@@ -82,10 +82,10 @@ The same concepts for Spring apps: a `ThreadLocal` `TenantContext`, `TenantRegis
 | `SUPPORTED_TENANTS` | `JwtTenantValidator` (default `AR,PNPG`), onboarding-functions, onboarding-cdc | Accepted tenant ids |
 | `DEFAULT_TENANT` | `JwtTenantValidator` (default `PNPG`), iam, onboarding-functions, onboarding-cdc | Tenant assumed for claim-less SPID tokens |
 | `JWT_TENANT_CLAIM_REQUIRED` | `JwtTenantValidator` (default `false`), external-api (set to `"false"` in Terraform) | Reject tokens without `tenant_id` |
-| `TENANT_SUPPORTED_TENANTS` | dashboard-bff, document-ms, external-api, iam, institution-ms, onboarding-ms, product, product-cdc, registry-proxy, user-group-ms, user-ms | `tenant.supported-tenants` of the registry |
-| `TENANT_REGISTRY_JSON` | auth, iam, onboarding-ms, product, product-cdc, user-ms | Tenant resource registry (Quarkus) |
+| `TENANT_SUPPORTED_TENANTS` | dashboard-bff, document-ms, external-api, iam, institution-ms, onboarding-ms, onboarding-worker, product, product-cdc, registry-proxy, user-group-ms, user-ms | `tenant.supported-tenants` of the registry |
+| `TENANT_REGISTRY_JSON` | auth, iam, onboarding-ms, onboarding-worker, product, product-cdc, user-ms | Tenant resource registry (Quarkus) |
 | `SELFCARE_TENANT_DATA_ISOLATION` | dashboard-bff, external-api, institution-ms, user-group-ms | Tenant resource registry (Spring) |
-| `SELFCARE_TENANT_STRICT_DATA_ISOLATION` | auth, document-ms, iam, onboarding-functions, user-ms | Strict mode (no `tenantId IS NULL` fallback) |
+| `SELFCARE_TENANT_STRICT_DATA_ISOLATION` | auth, document-ms, iam, onboarding-functions, onboarding-worker, user-ms | Strict mode (no `tenantId IS NULL` fallback) |
 | `TENANT_<ID>_*` | user-ms | OneMail credentials, sender, templates, frontend URL, webhook/Event Hub flags and internal-event receivers; see the app configuration |
 
 Terraform wiring is in `infra/resources/<app>/*.tf`.
@@ -131,7 +131,8 @@ not that the app is out of scope.
 | [product](./apps/product.md) | Resolution filter on | Registry, storage `contracts` | `apps/product/src/main/resources/application.properties` |
 | [product-cdc](./apps/product-cdc.md) | — | Registry, storage `products` | `apps/product-cdc/src/main/resources/application.properties` |
 | [webhook](./apps/webhook.md) | JWT tenant validation on, resolution filter off | Registry `{"AR":{},"PNPG":{}}`, `tenant.mongo.mandatory=false` | `apps/webhook/src/main/resources/application.properties` |
-| [onboarding-functions](./apps/onboarding-functions.md) | Own JWT validation (`JWT_PUBLIC_KEY_AR/PNPG`, default tenant PNPG) | Per-tenant contract storage, SMTP mailer, sender, links and onboarding mail templates (`config/TenantMailSettings`); institution persist and notification flags (`config/TenantBehaviourSettings`) | `apps/onboarding-functions/src/main/resources/application.properties` |
+| [onboarding-functions](./apps/onboarding-functions.md) | Own JWT validation (`JWT_PUBLIC_KEY_AR/PNPG`, default tenant PNPG) | Per-tenant contract storage, SMTP mailer, sender, links and onboarding mail templates (`config/TenantMailSettings`); institution persist and notification flags (`config/TenantBehaviourSettings`), all in [selfcare-onboarding-activities](./libs/selfcare-onboarding-activities.md) | `apps/onboarding-functions/src/main/resources/application.properties` |
+| [onboarding-worker](./apps/onboarding-worker.md) | None: it has no API. Each queue is read in the scope of its tenant | Registry with Mongo and storage `contracts`; same settings as onboarding-functions. One deployment serves both tenants | `libs/selfcare-onboarding-activities/src/main/resources/META-INF/microprofile-config.properties`, `infra/resources/_modules/onboarding_worker/main.tf` |
 | [onboarding-cdc](./apps/onboarding-cdc.md) | `SUPPORTED_TENANTS` / `DEFAULT_TENANT` | — | `apps/onboarding-cdc/src/main/resources/application.properties` |
 | [external-api](./apps/external-api.md) | `jwt.tenant-audience-resolution-enabled=true` | `selc-commons-tenant` registry | `apps/external-api/README.md` "Tenant isolation", `config/tenant-config.properties` |
 | [registry-proxy](./apps/registry-proxy.md) | — | `selc-commons-tenant` | `apps/registry-proxy/README.md` "Multitenancy (Step 2)" |

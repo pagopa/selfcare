@@ -287,6 +287,17 @@ APP_ROWS = [
         },
     },
     {
+        "label": "onboarding-worker",
+        "definition_workflow": "trigger_release_onboarding.yml",
+        "variables": ["env", "branch", "app=onboarding-worker", "target=ar"],
+        "combos": AR_ONLY_COLUMNS,
+        "source": {
+            "type": "release_dispatch",
+            "workflow": "release_app.yml",
+            "app": "onboarding-worker",
+        },
+    },
+    {
         "label": "registry-proxy",
         "definition_workflow": "trigger_release_registry_proxy.yml",
         "variables": ["env", "branch", "app=registry-proxy", "targets=ar,pnpg"],

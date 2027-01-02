@@ -15,7 +15,8 @@
 - Accept onboarding requests for every institution type and flow: standard, PA, PSP, PG, aggregators, users-only, contract update, imports and "completion" (already signed) requests.
 - Validate requests against the product catalogue, registries (IPA, Infocamere, national registries) and the admission rules owned by `product` (see [ONBOARDING_ADMISSION_RULES](../specs/ONBOARDING_ADMISSION_RULES/REQUIREMENTS.md)).
 - Persist onboardings and contract tokens (`onboardings`, `tokens` collections) and expose search, approve/reject, delete and update operations.
-- Start the Durable Functions orchestration on onboarding-functions for each state change (unless `ONBOARDING_ORCHESTRATION_ENABLED=false`).
+- Start the Durable Functions orchestration on onboarding-functions for each state change (unless `ONBOARDING_ORCHESTRATION_ENABLED=false`). For the onboardings assigned to [onboarding-worker](onboarding-worker.md), save a command and enqueue its execution instead (`service/helper/WorkflowAssignmentHelper`, `WorkflowCommandHelper`).
+- Let operators read the workflow executions and decide on their incidents.
 - Handle signed contract upload and verification (`selfcare-onboarding-sdk-crypto`) and PagoPA signature settings.
 - Expose the onboarding part of the external APIs published by APIM (external v2, internal, billing portal, support, contracts, PNPG).
 
@@ -41,6 +42,7 @@ flowchart LR
   APIM[APIM external APIs] --> MS
   MS --> DB[(Mongo selcOnboarding)]
   MS --> FN[onboarding-functions]
+  DB -. workflowExecutions .-> W[onboarding-worker]
   MS --> PROD[product]
   MS --> CORE[institution-ms]
   MS --> USR[user-ms]
@@ -58,13 +60,14 @@ Spec: `apps/onboarding-ms/src/main/docs/openapi.{json,yaml}` (title "Onboarding 
 |---|---|
 | `/v1/onboarding` | `POST` per flow (`""`, `/pa`, `/psp`, `/users`, `/users/pg`, `/users/aggregator`, `/contract-update`, `/pa/aggregation`, `/aggregation/increment`, `*/completion`, `*/import`, `/check-manager`); `PUT /{id}/complete`, `/{id}/completeOnboardingUsers`, `/{id}/consume`, `/{id}/approve`, `/{id}/reject`, `/{id}/update`, `/{id}/recipient-code`, `/{id}/upload-contract-signed`, `/{id}`; `GET` list, `/{id}`, `/{id}/withUserInfo`, `/{id}/pending`, `/institutionOnboardings`, `/checkRecipientCode`, `/institutions/{institutionId}`; `HEAD /verify`; `DELETE /{id}`, `/{id}/user/{userId}` |
 | `/v1/institutions` | Institution onboarding operations (`POST`) |
+| `/v1/workflow-executions` | `GET` (by onboarding, or open incidents of the tenant); `POST /{onboardingId}/{commandId}/resume`, `/confirm-effect`, `/close`. Roles `WORKFLOW_READER_ROLE` and `WORKFLOW_OPERATOR_ROLE`; not published in APIM |
 | `/v1/aggregates` | `POST /verification/prod-io`, `/verification/prod-pagopa`, `/verification/prod-pn` (aggregates CSV checks) |
 
 APIM exposure (external APIs, `infra/resources/_modules/apim_external_api/apim.tf` and `apim_pnpg.tf`): the spec is merged by tag into `external` (tag `external-v2`), `external/internal` (`internal-v1`), `external/billing-portal` (`billing-portal`), `external/support` (`support`), `external/contracts` and, on PNPG, `external/internal/pn-pg` (`internal-pnpg`) plus the PNPG external and support APIs. Backend URL: `selc-<env>-onboarding-ms-ca.../v1/`.
 
 ## Data and messaging
 
-- MongoDB database `selcOnboarding`, collections `onboardings` and `tokens`; indexes (e.g. `createdAt`, `origin`, `originId`, `taxCode`, `subunitCode`, `productId`, `status`, `activatedAt`, `deletedAt`) are declared in Terraform (`infra/resources/onboarding-ms/*`).
+- MongoDB database `selcOnboarding`, collections `onboardings`, `tokens` and `workflowExecutions` (queue and history of [onboarding-worker](onboarding-worker.md)); indexes (e.g. `createdAt`, `origin`, `originId`, `taxCode`, `subunitCode`, `productId`, `status`, `activatedAt`, `deletedAt`) are declared in Terraform (`infra/resources/onboarding-ms/*`).
 - Contract documents are handled through the [document-ms](document-ms.md) clients (`service/impl/DocumentServiceImpl`).
 - No direct Event Hub publishing: changes on `onboardings` are consumed by [onboarding-cdc](onboarding-cdc.md), which triggers notifications on onboarding-functions.
 - Terraform also creates the Key Vault secrets `onboarding-data-encryption-iv` and `onboarding-data-encryption-key`.
@@ -97,6 +100,7 @@ Main env vars (`apps/onboarding-ms/src/main/resources/application.properties`, `
 | Clients | `MS_CORE_URL`, `MS_DOCUMENT_URL`, `MS_PARTY_REGISTRY_URL`, `MS_PRODUCT_URL`, `MS_USER_URL`, `USER_REGISTRY_URL`, `USER-REGISTRY-API-KEY`, `ONBOARDING_FUNCTIONS_URL`, `ONBOARDING-FUNCTIONS-API-KEY` |
 | Client credentials per tenant (multi-tenant stacks) | `USER_REGISTRY_API_KEY_<TENANT>`, `JWT_BEARER_TOKEN_<TENANT>` |
 | Workflow / features | `ONBOARDING_ORCHESTRATION_ENABLED`, `ONBOARDING-UPDATE-USER-REQUESTER`, `ONBOARDING-REQUIRED-DOCUMENTS-ENABLED`, `ONBOARDING_REQUIRED_DOCUMENTS_TENANTS`, `ISTAT_CACHE_DURATION_MIN` |
+| Workflow worker | `ONBOARDING_WORKER_ENABLED` (default `false`), `ONBOARDING_WORKER_ASSIGNMENTS`, `ONBOARDING_WORKER_SIGNATURE_LEASE`, `ONBOARDING_WORKER_POLL_INTERVAL`, `ONBOARDING_WORKER_MAX_WAIT`, `WORKFLOW_READER_ROLE`, `WORKFLOW_OPERATOR_ROLE` |
 | Signature | `PAGOPA_SIGNATURE_SOURCE`, `PAGOPA_SIGNATURE_SIGNER`, `PAGOPA_SIGNATURE_LOCATION`, `PAGOPA_SIGNATURE_ONBOARDING_REASON_TEMPLATE`, `NAMIRIAL_BASE_URL`, `NAMIRIAL_SIGN_SERVICE_IDENTITY_USER`, `NAMIRIAL_SIGN_SERVICE_IDENTITY_PASSWORD` |
 | Runtime (some set only in Terraform) | `STORAGE_CONTAINER_PRODUCT`, `AZURE_STORAGE_ACCOUNT_NAME`, `AZURE_CLIENT_ID`, `HTTP_IDLE_TIMEOUT`, `HTTP_READ_TIMEOUT`, `APPLICATIONINSIGHTS_CONNECTION_STRING`, `APPLICATIONINSIGHTS_ROLE_NAME` |
 
@@ -130,7 +134,7 @@ mvn --projects :onboarding-ms --also-make test \
 
 - Container App `selc-<env>-onboarding-ms`, image `selfcare-onboarding-ms`; Terraform stacks `infra/resources/onboarding-ms/{dev,uat,prod}-{ar,pnpg}`.
 - PR checks: `pr_onboarding_ms.yml` (`call_code_review.yml` + `call_openapi_verification.yml` on `apps/onboarding-ms/src/main/docs/openapi.json`), `pr_onboarding_infra_ms.yml`.
-- Release: `trigger_release_onboarding.yml` releases onboarding-ms on AR and PNPG together with onboarding-functions and onboarding-cdc (also reached via `release_app.yml` with app `onboarding`), through `call_release_app.yml`.
+- Release: `trigger_release_onboarding.yml` releases onboarding-ms on AR and PNPG together with onboarding-functions and onboarding-cdc, then onboarding-worker (also reached via `release_app.yml` with app `onboarding`), through `call_release_app.yml`.
 - See [CI/CD](../ci-cd.md) and [infrastructure](../infrastructure.md).
 
 ## References

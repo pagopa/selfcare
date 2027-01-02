@@ -5,6 +5,8 @@
   }, {
     "name" : "Product"
   }, {
+    "name" : "WorkflowDefinition"
+  }, {
     "name" : "external-pnpg"
   }, {
     "name" : "external-v2"
@@ -263,6 +265,10 @@
           }
         }
       },
+      "OnFailure" : {
+        "enum" : [ "CONTINUE" ],
+        "type" : "string"
+      },
       "OnboardingChannel" : {
         "enum" : [ "SELF_SERVICE", "MANAGED" ],
         "type" : "string"
@@ -306,6 +312,9 @@
           },
           "workflowType" : {
             "$ref" : "#/components/schemas/WorkflowType"
+          },
+          "workflowBinding" : {
+            "$ref" : "#/components/schemas/WorkflowBindingResponse"
           },
           "requiredDocuments" : {
             "type" : "array",
@@ -947,6 +956,10 @@
           }
         }
       },
+      "SigningOutcome" : {
+        "enum" : [ "MORE_SIGNATURES_REQUIRED", "MANAGING_INSTITUTION_NEXT", "ALL_SIGNATURES_COLLECTED" ],
+        "type" : "string"
+      },
       "SigningStep" : {
         "type" : "object",
         "properties" : {
@@ -965,6 +978,14 @@
           }
         }
       },
+      "StepCode" : {
+        "enum" : [ "CREATE_AGGREGATES_CSV", "BUILD_ATTACHMENTS", "BUILD_CONTRACT", "SAVE_TOKEN_WITH_CONTRACT", "SEND_CONTRACT_MAIL", "SEND_APPROVED_REGISTRATION_MAIL", "SEND_REGISTRATION_RECEIPT", "SEND_APPROVAL_REQUEST", "SEND_PT_APPROVAL_REQUEST", "NOTIFY_USERS", "NOTIFY_REQUESTER_IF_PRESENT", "NOTIFY_MANAGING_INSTITUTION", "SEND_COMPLETION_MAIL", "CREATE_INSTITUTION", "RESOLVE_AGGREGATOR_INSTITUTION", "CREATE_ONBOARDING", "CREATE_DELEGATION", "CREATE_USERS", "CREATE_AGGREGATE_USERS", "SYNC_PRODUCT_USERS", "PROCESS_AGGREGATES", "CREATE_TEST_PRODUCT_ONBOARDINGS", "STORE_ACTIVATED_AT", "UPDATE_EXPIRY", "ACTIVATE_CONTRACT", "CLEAR_CONTRACT_UPDATE_FLAG", "OVERRIDE_PENDING_ONBOARDINGS", "SEND_REJECTION_MAIL" ],
+        "type" : "string"
+      },
+      "StepCondition" : {
+        "enum" : [ "INSTITUTION_IS_NOT_PG", "IMPORT_MAIL_REQUESTED" ],
+        "type" : "string"
+      },
       "StorageOrigin" : {
         "enum" : [ "SYSTEM", "USER" ],
         "type" : "string"
@@ -972,6 +993,21 @@
       "UserRole" : {
         "enum" : [ "MANAGER", "DELEGATE", "SUB_DELEGATE", "OPERATOR", "ADMIN_EA" ],
         "type" : "string"
+      },
+      "Violation" : {
+        "type" : "object",
+        "properties" : {
+          "rule" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          }
+        }
       },
       "VisualConfiguration" : {
         "type" : "object",
@@ -987,6 +1023,120 @@
           }
         }
       },
+      "WorkflowBindingRequest" : {
+        "required" : [ "definitionId", "definitionVersion", "reason" ],
+        "type" : "object",
+        "properties" : {
+          "definitionId" : {
+            "pattern" : "\\S",
+            "type" : "string"
+          },
+          "definitionVersion" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "exclusiveMinimum" : true,
+            "type" : "integer"
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "pattern" : "\\S",
+            "type" : "string"
+          }
+        }
+      },
+      "WorkflowBindingResponse" : {
+        "type" : "object",
+        "properties" : {
+          "definitionId" : {
+            "type" : "string"
+          },
+          "definitionVersion" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }
+      },
+      "WorkflowDefinition" : {
+        "type" : "object",
+        "properties" : {
+          "schemaVersion" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "tenantId" : {
+            "type" : "string"
+          },
+          "definitionId" : {
+            "type" : "string"
+          },
+          "definitionVersion" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "workflowType" : {
+            "$ref" : "#/components/schemas/WorkflowFamily"
+          },
+          "entryStates" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/WorkflowStatus"
+            }
+          },
+          "transitions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/WorkflowTransition"
+            }
+          }
+        }
+      },
+      "WorkflowDefinitionProblem" : {
+        "type" : "object",
+        "properties" : {
+          "title" : {
+            "type" : "string"
+          },
+          "status" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "detail" : {
+            "type" : "string"
+          },
+          "violations" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Violation"
+            }
+          }
+        }
+      },
+      "WorkflowDefinitionPublishedResponse" : {
+        "type" : "object",
+        "properties" : {
+          "definitionId" : {
+            "type" : "string"
+          },
+          "definitionVersion" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "WorkflowEvent" : {
+        "enum" : [ "REQUEST_SUBMITTED", "PROCESSING_REQUESTED", "APPROVAL_RECORDED", "SIGNATURE_RECORDED" ],
+        "type" : "string"
+      },
+      "WorkflowFamily" : {
+        "enum" : [ "CONTRACT_REGISTRATION", "CONTRACT_WITH_COUNTERSIGNATURE", "FOR_APPROVE", "FOR_APPROVE_GPU", "FOR_APPROVE_PT", "CONFIRMATION", "CONTRACT_REGISTRATION_AGGREGATOR", "CONFIRMATION_AGGREGATOR", "CONFIRMATION_AGGREGATE", "INCREMENT_REGISTRATION_AGGREGATOR", "IMPORT", "IMPORT_AGGREGATION", "USERS", "USERS_EA", "USERS_PG", "CONTRACT_UPDATE" ],
+        "type" : "string"
+      },
       "WorkflowRule" : {
         "type" : "object",
         "properties" : {
@@ -998,6 +1148,47 @@
           },
           "workflowType" : {
             "$ref" : "#/components/schemas/WorkflowType"
+          }
+        }
+      },
+      "WorkflowStatus" : {
+        "enum" : [ "REQUEST", "TOBEVALIDATED", "PENDING", "PENDING_IN_REVIEW", "COMPLETED" ],
+        "type" : "string"
+      },
+      "WorkflowStep" : {
+        "type" : "object",
+        "properties" : {
+          "step" : {
+            "$ref" : "#/components/schemas/StepCode"
+          },
+          "when" : {
+            "$ref" : "#/components/schemas/StepCondition"
+          },
+          "onFailure" : {
+            "$ref" : "#/components/schemas/OnFailure"
+          }
+        }
+      },
+      "WorkflowTransition" : {
+        "type" : "object",
+        "properties" : {
+          "from" : {
+            "$ref" : "#/components/schemas/WorkflowStatus"
+          },
+          "on" : {
+            "$ref" : "#/components/schemas/WorkflowEvent"
+          },
+          "when" : {
+            "$ref" : "#/components/schemas/SigningOutcome"
+          },
+          "steps" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/WorkflowStep"
+            }
+          },
+          "to" : {
+            "$ref" : "#/components/schemas/WorkflowStatus"
           }
         }
       },
@@ -2288,6 +2479,458 @@
           },
           "404" : {
             "description" : "Product not found or not valid",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal Server Error",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Not Authorized"
+          },
+          "403" : {
+            "description" : "Not Allowed"
+          }
+        },
+        "security" : [ {
+          "SecurityScheme" : [ ]
+        } ]
+      }
+    },
+    "/product/{productId}/workflow-bindings/{workflowType}" : {
+      "delete" : {
+        "summary" : "Remove the workflow definition of a product",
+        "description" : "New onboardings return to the default plan. Existing onboardings keep their version. The history of the binding is preserved.",
+        "operationId" : "unbindWorkflowDefinition",
+        "tags" : [ "WorkflowDefinition" ],
+        "parameters" : [ {
+          "name" : "productId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "workflowType",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/WorkflowFamily"
+          }
+        }, {
+          "description" : "Why the definition is removed, recorded in the history",
+          "name" : "reason",
+          "in" : "query",
+          "schema" : {
+            "maxLength" : 500,
+            "pattern" : "\\S",
+            "type" : "string"
+          },
+          "required" : true
+        }, {
+          "description" : "Optional. Defaults to the X-Tenant-Id header, or to the JWT tenant_id claim when the header is absent.",
+          "name" : "tenantId",
+          "in" : "query",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "Removed"
+          },
+          "400" : {
+            "description" : "Bad Request",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Operator not authorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Binding not found",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Binding changed by someone else",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal Server Error",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Not Authorized"
+          }
+        },
+        "security" : [ {
+          "SecurityScheme" : [ ]
+        } ]
+      },
+      "get" : {
+        "summary" : "Get the workflow definition used by new onboardings",
+        "description" : "Returns the definition bound to the product and workflow type, without any admission check. Not found means that new onboardings use the default plan.",
+        "operationId" : "getWorkflowBinding",
+        "tags" : [ "WorkflowDefinition" ],
+        "parameters" : [ {
+          "name" : "productId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "workflowType",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/WorkflowFamily"
+          }
+        }, {
+          "description" : "Optional. Defaults to the X-Tenant-Id header, or to the JWT tenant_id claim when the header is absent.",
+          "name" : "tenantId",
+          "in" : "query",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "Active binding",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WorkflowBindingResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Bad Request",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "No active binding",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal Server Error",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Not Authorized"
+          },
+          "403" : {
+            "description" : "Not Allowed"
+          }
+        },
+        "security" : [ {
+          "SecurityScheme" : [ ]
+        } ]
+      },
+      "put" : {
+        "summary" : "Bind a published workflow definition to a product",
+        "description" : "Selects the definition version for new onboardings only. Use the same operation with the previous version to roll back. Every change is recorded with its author.",
+        "operationId" : "bindWorkflowDefinition",
+        "tags" : [ "WorkflowDefinition" ],
+        "parameters" : [ {
+          "name" : "productId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "workflowType",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "$ref" : "#/components/schemas/WorkflowFamily"
+          }
+        }, {
+          "description" : "Optional. Defaults to the X-Tenant-Id header, or to the JWT tenant_id claim when the header is absent.",
+          "name" : "tenantId",
+          "in" : "query",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WorkflowBindingRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "Bound",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WorkflowBindingResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Bad Request",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Operator not authorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Product or definition version not found",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Binding changed by someone else",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal Server Error",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Not Authorized"
+          }
+        },
+        "security" : [ {
+          "SecurityScheme" : [ ]
+        } ]
+      }
+    },
+    "/workflow-definitions" : {
+      "post" : {
+        "summary" : "Publish a workflow definition version",
+        "description" : "Validates the definition and stores it as an immutable version. A published version is used only after it is bound to a product. A correction requires a new version.",
+        "operationId" : "publishWorkflowDefinition",
+        "tags" : [ "WorkflowDefinition" ],
+        "parameters" : [ {
+          "description" : "Optional. Defaults to the X-Tenant-Id header, or to the JWT tenant_id claim when the header is absent.",
+          "name" : "tenantId",
+          "in" : "query",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WorkflowDefinition"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Published",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WorkflowDefinitionPublishedResponse"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Definition not valid",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WorkflowDefinitionProblem"
+                }
+              }
+            }
+          },
+          "403" : {
+            "description" : "Operator not authorized",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409" : {
+            "description" : "Version already published",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500" : {
+            "description" : "Internal Server Error",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401" : {
+            "description" : "Not Authorized"
+          }
+        },
+        "security" : [ {
+          "SecurityScheme" : [ ]
+        } ]
+      }
+    },
+    "/workflow-definitions/{definitionId}/versions/{definitionVersion}" : {
+      "get" : {
+        "summary" : "Get a workflow definition version",
+        "description" : "Returns exactly the requested version. Another version is never returned in its place.",
+        "operationId" : "getWorkflowDefinition",
+        "tags" : [ "WorkflowDefinition" ],
+        "parameters" : [ {
+          "name" : "definitionId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "definitionVersion",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "description" : "Optional. Defaults to the X-Tenant-Id header, or to the JWT tenant_id claim when the header is absent.",
+          "name" : "tenantId",
+          "in" : "query",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "Published definition",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WorkflowDefinition"
+                }
+              }
+            }
+          },
+          "400" : {
+            "description" : "Bad Request",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404" : {
+            "description" : "Version not found",
             "content" : {
               "application/problem+json" : {
                 "schema" : {

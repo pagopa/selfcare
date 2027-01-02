@@ -21,6 +21,10 @@ public class OnboardingDecisionResponse {
   private OnboardingDecisionReason reason;
   private String message;
   private WorkflowType workflowType;
+
+  /** Definition to pin on the new onboarding. Null means the default plan. */
+  private WorkflowBindingResponse workflowBinding;
+
   private List<RequiredDocumentResponse> requiredDocuments;
   private Integer expirationDays;
   private ProductResponse product;

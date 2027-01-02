@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "definitionId": "contract-registration-aggregator",
+  "definitionVersion": 1,
+  "workflowType": "CONTRACT_REGISTRATION_AGGREGATOR",
+  "entryStates": ["REQUEST"],
+  "transitions": [
+    {
+      "from": "REQUEST",
+      "on": "REQUEST_SUBMITTED",
+      "steps": [
+        { "step": "CREATE_AGGREGATES_CSV" },
+        { "step": "BUILD_CONTRACT" },
+        { "step": "SAVE_TOKEN_WITH_CONTRACT" },
+        { "step": "SEND_CONTRACT_MAIL" },
+        { "step": "NOTIFY_USERS" },
+        { "step": "NOTIFY_REQUESTER_IF_PRESENT" }
+      ],
+      "to": "PENDING"
+    },
+    {
+      "from": "PENDING",
+      "on": "SIGNATURE_RECORDED",
+      "steps": [
+        { "step": "CREATE_INSTITUTION" },
+        { "step": "CREATE_ONBOARDING" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "PROCESS_AGGREGATES" },
+        { "step": "CREATE_USERS" },
+        { "step": "SEND_COMPLETION_MAIL" },
+        { "step": "OVERRIDE_PENDING_ONBOARDINGS" }
+      ],
+      "to": "COMPLETED"
+    }
+  ]
+}

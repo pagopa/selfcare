@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "definitionId": "confirmation",
+  "definitionVersion": 1,
+  "workflowType": "CONFIRMATION",
+  "entryStates": ["REQUEST", "PENDING"],
+  "transitions": [
+    {
+      "from": "REQUEST",
+      "on": "REQUEST_SUBMITTED",
+      "steps": [
+        { "step": "BUILD_CONTRACT", "when": "INSTITUTION_IS_NOT_PG" },
+        { "step": "SAVE_TOKEN_WITH_CONTRACT", "when": "INSTITUTION_IS_NOT_PG" }
+      ],
+      "to": "PENDING"
+    },
+    {
+      "from": "PENDING",
+      "on": "PROCESSING_REQUESTED",
+      "steps": [
+        { "step": "CREATE_INSTITUTION" },
+        { "step": "CREATE_ONBOARDING" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "CREATE_USERS" },
+        { "step": "CREATE_TEST_PRODUCT_ONBOARDINGS" },
+        { "step": "SEND_COMPLETION_MAIL" },
+        { "step": "OVERRIDE_PENDING_ONBOARDINGS" }
+      ],
+      "to": "COMPLETED"
+    },
+    {
+      "from": "PENDING",
+      "on": "SIGNATURE_RECORDED",
+      "steps": [
+        { "step": "CREATE_INSTITUTION" },
+        { "step": "CREATE_ONBOARDING" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "CREATE_USERS" },
+        { "step": "CREATE_TEST_PRODUCT_ONBOARDINGS" },
+        { "step": "SEND_COMPLETION_MAIL" },
+        { "step": "OVERRIDE_PENDING_ONBOARDINGS" }
+      ],
+      "to": "COMPLETED"
+    }
+  ]
+}

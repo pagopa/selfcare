@@ -21,6 +21,7 @@ on:
       - ready_for_review
     paths:
       - 'apps/onboarding-ms/**'
+      - 'libs/selfcare-workflow-sdk/**'
       - '.github/workflows/pr_onboarding_ms.yml'
       - '.github/workflows/call_code_review.yml'
       - '.github/workflows/call_openapi_verification.yml'

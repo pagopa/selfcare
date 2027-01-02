@@ -40,6 +40,9 @@ jobs:
               - 'apps/onboarding-ms/**'
               - 'apps/onboarding-cdc/**'
               - 'apps/onboarding-functions/**'
+              - 'apps/onboarding-worker/**'
+              - 'libs/selfcare-onboarding-activities/**'
+              - 'libs/selfcare-workflow-sdk/**'
             onboarding_bff:
               - 'apps/onboarding-bff/**'
             auth:
@@ -48,6 +51,7 @@ jobs:
               - 'apps/iam/**'
             product:
               - 'apps/product/**'
+              - 'libs/selfcare-workflow-sdk/**'
             product_cdc:
               - 'apps/product-cdc/**'
             webhook:

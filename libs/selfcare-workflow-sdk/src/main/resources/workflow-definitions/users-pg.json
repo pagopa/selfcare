@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "definitionId": "users-pg",
+  "definitionVersion": 1,
+  "workflowType": "USERS_PG",
+  "entryStates": ["PENDING"],
+  "transitions": [
+    {
+      "from": "PENDING",
+      "on": "PROCESSING_REQUESTED",
+      "steps": [
+        { "step": "CREATE_USERS" },
+        { "step": "STORE_ACTIVATED_AT" }
+      ],
+      "to": "COMPLETED"
+    }
+  ]
+}

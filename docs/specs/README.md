@@ -47,13 +47,14 @@ This folder has no `SECURITY.md`.
 
 | File | Summary |
 |------|---------|
-| [REQUIREMENTS.md](./business-processes-workflow/REQUIREMENTS.md) | Proposed replacement of Durable Functions and migration to versioned workflow definitions. |
+| [IMPLEMENTATION.md](./business-processes-workflow/IMPLEMENTATION.md) | What is implemented and where, differences from the design, checks to do before the pilot. |
+| [REQUIREMENTS.md](./business-processes-workflow/REQUIREMENTS.md) | Replacement of Durable Functions and migration to versioned workflow definitions. |
 | [ARCHITECTURE.md](./business-processes-workflow/ARCHITECTURE.md) | Quarkus worker, execution claiming from MongoDB, recovery, retries and retirement of the onboarding Function App. |
 | [DESIGN_REVIEW.md](./business-processes-workflow/DESIGN_REVIEW.md) | Findings on the first draft, revised proposal without a broker, required code changes and open decisions. |
 | [ENGINE_COMPARISON.md](./business-processes-workflow/ENGINE_COMPARISON.md) | What the proposal takes from Camunda and Temporal, what it leaves out, and the Durable Task SDK alternative to test first. |
 | [SECURITY.md](./business-processes-workflow/SECURITY.md) | Tenant isolation, command authorization, publication and replay controls. |
 | [CURRENT_WORKFLOWS.md](./business-processes-workflow/CURRENT_WORKFLOWS.md) | Current entry points, transitions and activities of the 16 onboarding workflows. |
-| [WORKFLOW_DEFINITIONS.md](./business-processes-workflow/WORKFLOW_DEFINITIONS.md) | Proposed JSON format, step catalog, validation rules and the definitions of all 16 workflows. |
+| [WORKFLOW_DEFINITIONS.md](./business-processes-workflow/WORKFLOW_DEFINITIONS.md) | JSON format, step catalog, validation rules and the definitions of all 16 workflows. |
 | [MIGRATION.md](./business-processes-workflow/MIGRATION.md) | Rollout waves, in-flight onboarding ownership, rollback and Function App retirement gates. |
 | [ADDING_A_WORKFLOW.md](./business-processes-workflow/ADDING_A_WORKFLOW.md) | Worked example: define, validate, activate and roll back a new approval workflow. |
 

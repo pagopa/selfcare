@@ -157,7 +157,7 @@ Sources: [all Java executors][workflows], [admission rules](../ONBOARDING_ADMISS
 [workflows]: ../../../apps/onboarding-functions/src/main/java/it/pagopa/selfcare/onboarding/workflow/
 [executor]: ../../../apps/onboarding-functions/src/main/java/it/pagopa/selfcare/onboarding/workflow/WorkflowExecutor.java
 [sign]: ../../../apps/onboarding-functions/src/main/java/it/pagopa/selfcare/onboarding/workflow/WorkflowExecutorContractWithCountersignature.java
-[completion]: ../../../apps/onboarding-functions/src/main/java/it/pagopa/selfcare/onboarding/service/impl/CompletionServiceImpl.java
+[completion]: ../../../libs/selfcare-onboarding-activities/src/main/java/it/pagopa/selfcare/onboarding/service/impl/CompletionServiceImpl.java
 [ms]: ../../../apps/onboarding-ms/src/main/java/it/pagopa/selfcare/onboarding/service/impl/OnboardingServiceDefault.java
 [client]: ../../../apps/onboarding-ms/src/main/java/it/pagopa/selfcare/onboarding/service/impl/OrchestrationServiceDefault.java
 [mapper]: ../../../apps/onboarding-ms/src/main/java/it/pagopa/selfcare/onboarding/mapper/OnboardingMapper.java

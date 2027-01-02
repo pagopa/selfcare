@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "definitionId": "contract-update",
+  "definitionVersion": 1,
+  "workflowType": "CONTRACT_UPDATE",
+  "entryStates": ["REQUEST"],
+  "transitions": [
+    {
+      "from": "REQUEST",
+      "on": "REQUEST_SUBMITTED",
+      "steps": [
+        { "step": "BUILD_CONTRACT" },
+        { "step": "SAVE_TOKEN_WITH_CONTRACT" },
+        { "step": "SEND_CONTRACT_MAIL" }
+      ],
+      "to": "PENDING"
+    },
+    {
+      "from": "PENDING",
+      "on": "SIGNATURE_RECORDED",
+      "steps": [
+        { "step": "SYNC_PRODUCT_USERS" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "ACTIVATE_CONTRACT" },
+        { "step": "SEND_COMPLETION_MAIL" },
+        { "step": "OVERRIDE_PENDING_ONBOARDINGS" },
+        { "step": "CLEAR_CONTRACT_UPDATE_FLAG" }
+      ],
+      "to": "COMPLETED"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "definitionId": "users-ea",
+  "definitionVersion": 1,
+  "workflowType": "USERS_EA",
+  "entryStates": ["REQUEST"],
+  "transitions": [
+    {
+      "from": "REQUEST",
+      "on": "REQUEST_SUBMITTED",
+      "steps": [
+        { "step": "BUILD_CONTRACT" },
+        { "step": "SAVE_TOKEN_WITH_CONTRACT" },
+        { "step": "SEND_CONTRACT_MAIL" }
+      ],
+      "to": "PENDING"
+    },
+    {
+      "from": "PENDING",
+      "on": "SIGNATURE_RECORDED",
+      "steps": [
+        { "step": "CREATE_USERS" },
+        { "step": "CREATE_AGGREGATE_USERS" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "SEND_COMPLETION_MAIL" }
+      ],
+      "to": "COMPLETED"
+    }
+  ]
+}

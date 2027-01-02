@@ -33,7 +33,7 @@ Environments: **DEV** (auto-deploy from `main`), **UAT** (auto-deploy from `rele
 |---|---|
 | Identity and access | [auth](apps/auth.md), [iam](apps/iam.md) |
 | Product catalogue | [product](apps/product.md), [product-cdc](apps/product-cdc.md) |
-| Onboarding | [onboarding-ms](apps/onboarding-ms.md), [onboarding-bff](apps/onboarding-bff.md), [onboarding-functions](apps/onboarding-functions.md), [onboarding-cdc](apps/onboarding-cdc.md), [document-ms](apps/document-ms.md) |
+| Onboarding | [onboarding-ms](apps/onboarding-ms.md), [onboarding-bff](apps/onboarding-bff.md), [onboarding-functions](apps/onboarding-functions.md), [onboarding-worker](apps/onboarding-worker.md), [onboarding-cdc](apps/onboarding-cdc.md), [document-ms](apps/document-ms.md) |
 | Institutions | [institution-ms](apps/institution-ms.md), [institution-cdc](apps/institution-cdc.md), [institution-send-mail-scheduler](apps/institution-send-mail-scheduler.md), [delegation-cdc](apps/delegation-cdc.md) |
 | Users and groups | [user-ms](apps/user-ms.md), [user-cdc](apps/user-cdc.md), [user-group-ms](apps/user-group-ms.md), [user-group-cdc](apps/user-group-cdc.md) |
 | Dashboard | [dashboard-bff](apps/dashboard-bff.md) |
@@ -50,6 +50,7 @@ Environments: **DEV** (auto-deploy from `main`), **UAT** (auto-deploy from `rele
 | Spring commons | [selfcare-commons](libs/selfcare-commons.md) |
 | Health | [selfcare-sdk-health](libs/selfcare-sdk-health.md), [selfcare-sdk-health-spring](libs/selfcare-sdk-health-spring.md) |
 | Onboarding SDK | [selfcare-onboarding-sdk-common](libs/selfcare-onboarding-sdk-common.md), [selfcare-onboarding-sdk-product](libs/selfcare-onboarding-sdk-product.md), [selfcare-onboarding-sdk-crypto](libs/selfcare-onboarding-sdk-crypto.md), [selfcare-onboarding-sdk-azure-storage](libs/selfcare-onboarding-sdk-azure-storage.md) |
+| Onboarding workflows | [selfcare-workflow-sdk](libs/selfcare-workflow-sdk.md), [selfcare-onboarding-activities](libs/selfcare-onboarding-activities.md) |
 | User SDK | [selfcare-user-sdk-model](libs/selfcare-user-sdk-model.md), [selfcare-user-sdk-event](libs/selfcare-user-sdk-event.md) |
 | Events | [selfcare-internal-events-sdk](libs/selfcare-internal-events-sdk.md) |
 | Testing | [selfcare-cucumber-sdk](libs/selfcare-cucumber-sdk.md) |

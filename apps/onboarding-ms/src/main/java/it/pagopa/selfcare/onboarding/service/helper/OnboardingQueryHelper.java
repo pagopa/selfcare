@@ -165,6 +165,11 @@ public class OnboardingQueryHelper {
     return performUpdate(onboardingId, query);
   }
 
+  /** Sets a status outside the workflow, stopping the transition in progress, if any. */
+  public Uni<Long> overrideStatus(Onboarding current, Map<String, Object> changes) {
+    return performUpdate(current.getId(), WorkflowCommandHelper.statusOverride(current, changes));
+  }
+
   private Uni<Long> performUpdate(String id, Document query) {
     return onboardingRepository
         .update(query, id)

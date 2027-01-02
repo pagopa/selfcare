@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "definitionId": "contract-with-countersignature",
+  "definitionVersion": 1,
+  "workflowType": "CONTRACT_WITH_COUNTERSIGNATURE",
+  "entryStates": ["REQUEST"],
+  "transitions": [
+    {
+      "from": "REQUEST",
+      "on": "REQUEST_SUBMITTED",
+      "steps": [
+        { "step": "BUILD_CONTRACT" },
+        { "step": "SAVE_TOKEN_WITH_CONTRACT" },
+        { "step": "SEND_CONTRACT_MAIL" },
+        { "step": "NOTIFY_USERS" },
+        { "step": "NOTIFY_REQUESTER_IF_PRESENT" }
+      ],
+      "to": "PENDING"
+    },
+    {
+      "from": "PENDING",
+      "on": "SIGNATURE_RECORDED",
+      "when": "MORE_SIGNATURES_REQUIRED",
+      "steps": [],
+      "to": "PENDING"
+    },
+    {
+      "from": "PENDING",
+      "on": "SIGNATURE_RECORDED",
+      "when": "MANAGING_INSTITUTION_NEXT",
+      "steps": [
+        { "step": "NOTIFY_MANAGING_INSTITUTION" }
+      ],
+      "to": "PENDING_IN_REVIEW"
+    },
+    {
+      "from": "PENDING_IN_REVIEW",
+      "on": "SIGNATURE_RECORDED",
+      "when": "MANAGING_INSTITUTION_NEXT",
+      "steps": [
+        { "step": "NOTIFY_MANAGING_INSTITUTION" }
+      ],
+      "to": "PENDING_IN_REVIEW"
+    },
+    {
+      "from": "PENDING_IN_REVIEW",
+      "on": "SIGNATURE_RECORDED",
+      "when": "ALL_SIGNATURES_COLLECTED",
+      "steps": [
+        { "step": "CREATE_INSTITUTION" },
+        { "step": "CREATE_ONBOARDING" },
+        { "step": "STORE_ACTIVATED_AT" },
+        { "step": "CREATE_USERS" },
+        { "step": "CREATE_TEST_PRODUCT_ONBOARDINGS" },
+        { "step": "SEND_COMPLETION_MAIL" },
+        { "step": "OVERRIDE_PENDING_ONBOARDINGS" }
+      ],
+      "to": "COMPLETED"
+    }
+  ]
+}

@@ -15,6 +15,7 @@ import com.microsoft.durabletask.azurefunctions.DurableOrchestrationTrigger;
 import it.pagopa.selfcare.onboarding.common.OnboardingStatus;
 import it.pagopa.selfcare.onboarding.config.AggregateBatchConfig;
 import it.pagopa.selfcare.onboarding.config.RetryPolicyConfig;
+import it.pagopa.selfcare.onboarding.context.HttpTenantContext;
 import it.pagopa.selfcare.onboarding.context.TenantContext;
 import it.pagopa.selfcare.onboarding.context.TenantDataIsolation;
 import it.pagopa.selfcare.onboarding.dto.ManagingInstitutionSendEmail;
@@ -44,6 +45,7 @@ import it.pagopa.selfcare.onboarding.utils.InstitutionUtils;
 import it.pagopa.selfcare.onboarding.utils.ProductConfigUtils;
 import it.pagopa.selfcare.onboarding.dto.AttachmentTemplate;
 import it.pagopa.selfcare.onboarding.workflow.*;
+import it.pagopa.selfcare.workflow.execution.WorkflowEngine;
 import jakarta.ws.rs.core.Response;
 import org.apache.commons.lang3.StringUtils;
 import org.openapi.quarkus.core_json.model.DelegationResponse;
@@ -183,7 +185,7 @@ public class OnboardingFunctions {
 
     final String tenantId;
     try {
-      tenantId = TenantContext.resolve(TenantContext.tenantHeader(request));
+      tenantId = TenantContext.resolve(HttpTenantContext.tenantHeader(request));
     } catch (IllegalArgumentException exception) {
       context.getLogger().warning("Rejected orchestration start with invalid tenant");
       return request.createResponseBuilder(HttpStatus.BAD_REQUEST).body("Invalid tenant context").build();
@@ -287,7 +289,8 @@ public class OnboardingFunctions {
       }
     } catch (TaskFailedException | ResourceNotFoundException ex) {
       if (onboardingId != null) {
-        handleOrchestratorException(ctx, functionContext, onboardingId, ex);
+        handleOrchestratorException(
+            ctx, functionContext, aggregateInput.getTenantId(), onboardingId, ex);
       }
       throw ex;
     }
@@ -413,6 +416,13 @@ public class OnboardingFunctions {
           .equals(TenantContext.requiredTenant())) {
         throw new IllegalArgumentException("Conflicting tenant context");
       }
+      // Not a TaskFailedException: the status of an onboarding owned by the worker must not change here.
+      if (WorkflowEngine.fromMarker(onboarding.getEngine()) != WorkflowEngine.DURABLE) {
+        throw new IllegalArgumentException(
+            String.format(
+                "Onboarding %s is owned by engine %s: refused before any effect",
+                onboardingId, onboarding.getEngine()));
+      }
 
       switch (onboarding.getWorkflowType()) {
         case CONTRACT_REGISTRATION ->
@@ -483,11 +493,15 @@ public class OnboardingFunctions {
         return;
       }
 
+      OnboardingStatus startingStatus = onboarding.getStatus();
       optNextStatus = workflowExecutor.execute(ctx, onboarding);
       optNextStatus.ifPresent(
-          onboardingStatus -> onboardingService.updateOnboardingStatus(onboardingId, onboardingStatus));
+          onboardingStatus ->
+              onboardingService.updateOnboardingStatus(
+                  onboardingId, startingStatus, onboardingStatus));
     } catch (TaskFailedException | ResourceNotFoundException ex) {
-      handleOrchestratorException(ctx, functionContext, onboardingId, ex);
+      handleOrchestratorException(
+          ctx, functionContext, orchestrationInput.getTenantId(), onboardingId, ex);
       throw ex;
     }
   }
@@ -661,14 +675,22 @@ public class OnboardingFunctions {
   }
 
   private void handleOrchestratorException(
-      TaskOrchestrationContext ctx, ExecutionContext fCtx, String onboardingId, Exception ex) {
+      TaskOrchestrationContext ctx,
+      ExecutionContext fCtx,
+      String tenantId,
+      String onboardingId,
+      Exception ex) {
     log(
         ctx,
         fCtx,
         SeverityLevel.Warning,
         "Error during workflow execution: " + ex.getMessage(),
         Map.of(ONBOARDING_ID, onboardingId));
-    onboardingService.updateOnboardingStatusAndInstanceId(onboardingId, OnboardingStatus.FAILED, ctx.getInstanceId());
+    // The scope of the orchestrator is already closed when its catch block runs.
+    try (TenantContext.Scope ignored = TenantContext.open(tenantId)) {
+      onboardingService.updateOnboardingStatusAndInstanceId(
+          onboardingId, OnboardingStatus.FAILED, ctx.getInstanceId());
+    }
   }
 
   /** This is the activity function that gets invoked by the orchestrator function. */
@@ -1062,7 +1084,7 @@ public class OnboardingFunctions {
         Map.of(
             ONBOARDING_ID, onboarding.getId(),
             PRODUCT_ID, onboarding.getProductId()));
-    runWithTenant(onboarding, () -> completionService.sendMailRejection(context, onboarding));
+    runWithTenant(onboarding, () -> completionService.sendMailRejection(onboarding));
   }
 
   @FunctionName(CREATE_USERS_ACTIVITY)
@@ -1172,7 +1194,7 @@ public class OnboardingFunctions {
     }
     TenantContext.Scope tenantScope;
     try {
-      tenantScope = TenantContext.open(request, context);
+      tenantScope = HttpTenantContext.open(request, context);
     } catch (IllegalArgumentException exception) {
       return request
           .createResponseBuilder(HttpStatus.BAD_REQUEST)
@@ -1180,7 +1202,7 @@ public class OnboardingFunctions {
           .build();
     }
     try (TenantContext.Scope ignored = tenantScope) {
-      completionService.sendTestEmail(context);
+      completionService.sendTestEmail();
     }
     return request.createResponseBuilder(HttpStatus.OK).build();
   }
