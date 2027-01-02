@@ -28,7 +28,7 @@ stops the worker.
 | R6, R10, R11 | Followed: no broker, no Terraform lock in PNPG, 16 definitions. |
 | R7 | The worker opens an incident for every failure that it cannot overcome. The Function is unchanged. |
 | R8 | The pilot assignment, `PNPG:prod-pn-pg:USERS_PG`, is configured and disabled. A caller waits for at most 50 seconds, below the timeout of the HTTP clients. |
-| R9 | The worker logs identifiers, codes and class names only. The Function still logs the payloads. |
+| R9 | Partly fixed. The worker does not log the payloads, but the shared activities still log the address of each email and the message of some errors, like the Function. |
 
 One more defect was found: `onboarding-functions` did not record `FAILED`. The status was written
 after the tenant context had been closed, so the write failed and hid the original error. It has
@@ -39,7 +39,7 @@ been so since the Function serves more than one tenant, and is fixed.
 | Topic | What was done | Why |
 |---|---|---|
 | Stale reads | A command that does not match the onboarding is checked again after ten seconds, and only then closed as `SUPERSEDED`. | Cosmos DB is read with session consistency: a worker can see the onboarding as it was before the command. |
-| Resume | It also renews `pendingCommand.recordedAt`, which the worker checks on every write. | A failure decided before the operator could be written after the resume. |
+| Resume | It also renews `pendingCommand.recordedAt`. The incident keeps the previous value, which every write about it checks. | A late failure, or the decision of a second operator, could undo the resume. |
 | Incident API | It is in `onboarding-ms`, not in the worker. | The worker has no HTTP API. |
 | Closing an incident | The execution becomes `SUPERSEDED` with reason `CLOSED_BY_OPERATOR`; the revision increases. | It is the same end as a command replaced by another. |
 | HTTP statuses | `onboarding-ms` keeps `200` and `204`, also when the work continues after the wait. | `202` would be a change for the existing callers. |
@@ -87,6 +87,11 @@ resume by an operator.
   whoever has it can change the executions. Evaluate a dedicated database role.
 - **Alerts.** They cover incidents, commands not applied, optional steps and aggregates that failed,
   age of the queue and a silent worker. Nothing warns when a binding changes: read its history.
+- **Logs of the shared activities.** Remove addresses and error messages before the first workflow
+  that sends emails. `USERS_PG` does not send any.
+- **Emails sent by `user-ms`** (`NOTIFY_USERS`, `NOTIFY_REQUESTER_IF_PRESENT`,
+  `NOTIFY_MANAGING_INSTITUTION`). As in the Function, a failure is only logged and the step counts as
+  done. Decide whether it must open an incident.
 - **Retention.** Closed executions are never deleted. Decide how long to keep them, and never delete
   one with an open incident.
 
